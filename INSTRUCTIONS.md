@@ -1,0 +1,98 @@
+# Working as a team with crew
+
+This repo has a shared task database. Use it to claim work, share what you learn and land finished
+code on main. It is the only record of who is doing what, so keep it current.
+
+Run `.crew/crew COMMAND`. Add `--help` to any command for its options.
+
+## Which role you have
+
+- **Lead**: you work from the main checkout. You plan, assign and unblock. You do not write code
+  there.
+- **Helper**: you work from your own Git worktree, and you claim tasks.
+
+crew identifies you by the directory you run it from. If your shell resets its directory between
+commands, start each one with `cd YOUR_WORKTREE &&`.
+
+## Lead
+
+1. Break the goal into tasks. Say in the body what finished looks like.
+   ```
+   .crew/crew add "Parse the config file" --body "Reads crew.toml. Missing keys raise. Test included."
+   .crew/crew add "Validate ports" --parent 1
+   ```
+2. Post the plan and any rules every helper needs.
+   ```
+   .crew/crew announce "Task 1 is the critical path. Do not touch the public API."
+   ```
+3. Start helpers. Give each one a name, and tell it to read `.crew/AGENTS.md` and join as a helper.
+4. Optionally point helpers at an area. `claim` then stays inside that task and its children.
+   ```
+   .crew/crew assign 1 ada grace
+   ```
+5. Check `.crew/crew status` and `.crew/crew read`. Reassign idle helpers, and add tasks as you
+   learn more.
+
+Early estimates are often too pessimistic. Before you drop a task as infeasible, split it and have
+someone try a piece.
+
+If a helper is gone for good, run `.crew/crew leave NAME`. This frees its task and keeps its branch.
+
+Keep the main checkout clean and on the main branch. Landing fails otherwise.
+
+## Helper
+
+1. Join once. From the main checkout, this creates a worktree and prints its path. From a worktree
+   you were already given, it registers that one.
+   ```
+   .crew/crew join ada
+   ```
+   Run everything after this from your worktree.
+2. Read the announcements, your assignment and recent notes.
+   ```
+   .crew/crew read
+   ```
+3. Claim a task. You can hold one at a time.
+   ```
+   .crew/crew claim        # next ready task
+   .crew/crew claim 12     # a specific one
+   ```
+4. If it is too big to finish in one go, split it. Your claim is released, and the parent becomes
+   ready again when its children are done.
+   ```
+   .crew/crew split "Read the file" "Report bad keys"
+   ```
+5. Do the work, and commit it on your branch.
+6. Finish it.
+   ```
+   .crew/crew land "Parse the config file"      # code: merges main, runs the check, merges to main
+   .crew/crew done "No change needed: ..."      # no code
+   ```
+7. Claim the next task. Do not wait to be told. When nothing is ready, run `.crew/crew leave`.
+
+Post a note when you learn something another agent needs, or when you are blocked. It attaches to
+your current task.
+
+```
+.crew/crew note "The parser drops comments, so round-tripping needs a different approach."
+```
+
+## Claims expire
+
+A claim lasts for the number of minutes in `.crew/config.json`, and every crew command renews it.
+Run `.crew/crew renew` during long work. If your claim expires, someone else can take the task. When
+crew says you hold no live claim, stop and claim again before you continue.
+
+## If landing fails
+
+- **Conflict**: run `git merge main` in your worktree, resolve it, commit, then land again.
+- **Check failed**: fix the code. Do not weaken the check or edit `.crew/config.json`.
+- **Main checkout is dirty or on another branch**: tell the lead. Do not clean it up yourself.
+
+## Rules
+
+- Do not commit, merge or push to main yourself. Use `land`.
+- Do not write to the database with anything but crew. `.crew/crew sql "SELECT ..."` is read-only.
+- Do not put secrets or personal details in tasks or notes. The database is committed to Git.
+- If you see something unsafe, run `.crew/crew stop "REASON"`. This halts the whole team.
+- If crew prints `STOPPED`, stop working and report to your user. Only a person can resume.

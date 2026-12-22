@@ -1,0 +1,917 @@
+#!/usr/bin/env python3
+"""crew: a shared task database for a team of coding agents in one Git repository."""
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE stops (  -- target is an agent's name, or '*' for the whole team
+    target TEXT PRIMARY KEY, reason TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE agents (
+    name TEXT PRIMARY KEY, worktree TEXT NOT NULL UNIQUE, branch TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1, joined_at INTEGER NOT NULL, seen_at INTEGER NOT NULL);
+CREATE TABLE announce (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, body TEXT NOT NULL);
+CREATE TABLE subtasks (
+    id INTEGER PRIMARY KEY, parent INTEGER REFERENCES subtasks(id),
+    title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'claimed', 'done')),
+    owner TEXT REFERENCES agents(name), lease_until INTEGER,
+    created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
+    CHECK ((state = 'claimed') = (lease_until IS NOT NULL)));
+CREATE TABLE assign (
+    agent TEXT PRIMARY KEY REFERENCES agents(name),
+    task INTEGER NOT NULL REFERENCES subtasks(id), at INTEGER NOT NULL);
+CREATE TABLE notes (
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, agent TEXT NOT NULL,
+    task INTEGER REFERENCES subtasks(id), body TEXT NOT NULL);
+CREATE TABLE landed (
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, agent TEXT NOT NULL,
+    task INTEGER NOT NULL REFERENCES subtasks(id), branch TEXT NOT NULL,
+    commit_sha TEXT NOT NULL, summary TEXT NOT NULL);
+CREATE TABLE events (
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, agent TEXT NOT NULL,
+    action TEXT NOT NULL, task INTEGER, detail TEXT NOT NULL DEFAULT '');
+CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+    BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
+CREATE TRIGGER events_no_delete BEFORE DELETE ON events
+    BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
+PRAGMA user_version = 1;
+"""
+SCHEMA_VERSION = 1
+
+# A task is ready when nobody holds a live claim on it and all its children are done.
+READY = """(t.state = 'open' OR (t.state = 'claimed' AND t.lease_until <= :now))
+    AND NOT EXISTS (SELECT 1 FROM subtasks c WHERE c.parent = t.id AND c.state <> 'done')"""
+
+LEAD = "lead"
+TEAM = "*"
+SNAPSHOT = ".crew/crew.db"
+AGENT_ENV = ("CLAUDECODE", "AI_AGENT")
+SECTION = """## Working as a team (crew)
+
+If you are leading or helping a multi-agent team in this repo, read `.crew/AGENTS.md` first.
+"""
+# Python only starts when the main branch is involved, so other Git commands stay fast.
+GUARD = """refs="$(cat)"
+[[ "$refs" == *refs/heads/{main}* ]] || exit 0
+root="$(git rev-parse --path-format=absolute --git-common-dir)/.."
+python3 "$root/.crew/crew" guard <<< "$refs"
+"""
+HOOKS = {
+    "reference-transaction": '[ "$1" = prepared ] || exit 0\n' + GUARD,
+    "pre-push": GUARD,
+}
+
+
+class CrewError(Exception):
+    pass
+
+
+def git(cwd, *args, env=None):
+    result = subprocess.run(
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True,
+        env={**os.environ, **(env or {})})
+    if result.returncode:
+        raise CrewError(f"git {' '.join(args)} failed:\n{(result.stdout + result.stderr).strip()}")
+    return result.stdout.strip()
+
+
+def main_checkout(cwd):
+    common = Path(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    if common.name != ".git":
+        raise CrewError(f"unsupported repository layout: Git directory is {common}")
+    return common.parent.resolve()
+
+
+def open_db(path, mode="rw"):
+    db = sqlite3.connect(f"{Path(path).as_uri()}?mode={mode}", uri=True, timeout=30,
+                         isolation_level=None)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    return db
+
+
+@contextlib.contextmanager
+def transaction(db):
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+    db.execute("COMMIT")
+
+
+def log(db, agent, action, task=None, detail="", at=None):
+    db.execute("INSERT INTO events (at, agent, action, task, detail) VALUES (?, ?, ?, ?, ?)",
+               (at or int(time.time()), agent, action, task, detail))
+
+
+class Crew:
+    def __init__(self):
+        self.here = Path(git(".", "rev-parse", "--show-toplevel")).resolve()
+        self.root = main_checkout(self.here)
+        self.dir = self.root / ".crew"
+        self.live = self.dir / "live.db"
+        if not (self.dir / "config.json").exists():
+            raise CrewError(f"crew is not installed in {self.root}")
+        if not self.live.exists():
+            raise CrewError("no local database; run `.crew/crew init` in the main checkout")
+        config = json.loads((self.dir / "config.json").read_text())
+        self.main = config["main"]
+        self.check = config["check"]
+        self.lease = config["lease_minutes"] * 60
+        self.db = open_db(self.live)
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if version != SCHEMA_VERSION:
+            raise CrewError(f"database schema is version {version}, expected {SCHEMA_VERSION}")
+        self.name = self.identify()
+        if self.name not in (None, LEAD):
+            self.renew()
+            for stop in self.stops():
+                print(f"crew: STOPPED: {stop['reason']}. Stop working until a person resumes you.",
+                      file=sys.stderr)
+
+    def identify(self):
+        """The main checkout is the lead. A worktree is whichever agent joined from it."""
+        if self.here == self.root:
+            return LEAD
+        row = self.db.execute("SELECT name FROM agents WHERE worktree = ? AND active",
+                              (os.path.relpath(self.here, self.root),)).fetchone()
+        return row["name"] if row else None
+
+    def member(self):
+        if self.name is None:
+            raise CrewError("this worktree has not joined; run `.crew/crew join NAME`")
+        return self.name
+
+    def worker(self):
+        if self.member() == LEAD:
+            raise CrewError("run this from an agent's worktree, not the main checkout")
+        return self.name
+
+    def lead(self):
+        if self.name != LEAD:
+            raise CrewError(f"only the lead can do this, from {self.root}")
+
+    def renew(self, db=None):
+        now, db = int(time.time()), db or self.db
+        db.execute("UPDATE agents SET seen_at = ? WHERE name = ?", (now, self.name))
+        db.execute(
+            "UPDATE subtasks SET lease_until = ? WHERE owner = ? AND state = 'claimed'"
+            " AND lease_until > ?", (now + self.lease, self.name, now))
+
+    def task(self, task_id):
+        row = self.db.execute("SELECT * FROM subtasks WHERE id = ?", (task_id,)).fetchone()
+        if row is None:
+            raise CrewError(f"no task #{task_id}")
+        return row
+
+    def held(self):
+        return self.db.execute(
+            "SELECT * FROM subtasks WHERE owner = ? AND state = 'claimed' AND lease_until > ?",
+            (self.name, int(time.time()))).fetchone()
+
+    def current(self):
+        self.worker()
+        row = self.held()
+        if row is None:
+            raise CrewError("you hold no live claim (it may have expired); run `.crew/crew claim`")
+        return row
+
+    def stops(self):
+        return self.db.execute("SELECT * FROM stops WHERE target IN (?, ?)",
+                               (TEAM, self.name)).fetchall()
+
+    def require_running(self):
+        for stop in self.stops():
+            who = "the team is" if stop["target"] == TEAM else "you are"
+            raise CrewError(f"{who} stopped: {stop['reason']}")
+
+    def require_children_done(self, task_id):
+        rows = self.db.execute("SELECT id FROM subtasks WHERE parent = ? AND state <> 'done'",
+                               (task_id,)).fetchall()
+        if rows:
+            raise CrewError(f"#{task_id} has unfinished children: "
+                            + ", ".join(f"#{row['id']}" for row in rows))
+
+    def add_task(self, title, body, parent):
+        if not title.strip():
+            raise CrewError("a task needs a title")
+        cursor = self.db.execute(
+            "INSERT INTO subtasks (parent, title, body, created_by, created_at)"
+            " VALUES (?, ?, ?, ?, ?)", (parent, title, body, self.name, int(time.time())))
+        log(self.db, self.name, "add", cursor.lastrowid, title)
+        print(f"#{cursor.lastrowid} {title}")
+
+
+# Setup
+
+
+def hooks_dir(root):
+    result = subprocess.run(["git", "-C", str(root), "config", "--get", "core.hooksPath"],
+                            capture_output=True, text=True)
+    if result.returncode == 0:
+        return root / Path(result.stdout.strip()).expanduser()
+    default = root / ".git" / "hooks"
+    active = [p.name for p in default.glob("*") if p.suffix != ".sample"]
+    if active:
+        raise CrewError(f"{default} already has hooks ({', '.join(active)}). Move them to a tracked"
+                        " folder and point core.hooksPath at it, then run this again.")
+    return root / ".githooks"
+
+
+def check_hooks(folder, main):
+    for name, content in HOOKS.items():
+        path = folder / name
+        if path.exists() and ".crew/crew" not in path.read_text():
+            raise CrewError(f"{path} already exists. Add these lines to it, then run this again"
+                            f" (crew reads the hook's stdin):\n\n{content.format(main=main)}")
+
+
+def cmd_install(args):
+    source = Path(__file__).resolve().parent
+    root = Path(git(args.target, "rev-parse", "--show-toplevel")).resolve()
+    if root != main_checkout(root):
+        raise CrewError(f"{root} is a linked worktree; install into the main checkout")
+    folder = root / ".crew"
+    if folder.exists():
+        raise CrewError(f"{folder} already exists")
+    main = git(root, "symbolic-ref", "--short", "HEAD")
+    check_hooks(hooks_dir(root), main)
+
+    folder.mkdir()
+    shutil.copy(source / "crew", folder / "crew")
+    shutil.copy(source / "board.html", folder / "board.html")
+    shutil.copy(source / "INSTRUCTIONS.md", folder / "AGENTS.md")
+    (folder / ".gitignore").write_text("live.db*\nland.lock\nworktrees/\n")
+    (folder / "config.json").write_text(json.dumps({
+        "main": main, "check": args.check, "lease_minutes": args.lease_minutes}, indent=2) + "\n")
+
+    agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
+    before = agents.read_text().rstrip() + "\n\n" if agents.exists() else ""
+    agents.write_text(before + SECTION)
+    if not claude.exists():
+        claude.write_text("@AGENTS.md\n")
+    elif not claude.samefile(agents) and "AGENTS.md" not in claude.read_text():
+        claude.write_text(claude.read_text().rstrip() + "\n\n@AGENTS.md\n")
+
+    setup(root)
+    print(f"Installed in {root}. Review and commit the new files before agents join.")
+
+
+def cmd_init(args):
+    root = Path(git(".", "rev-parse", "--show-toplevel")).resolve()
+    if root != main_checkout(root):
+        raise CrewError("run init from the main checkout")
+    if not (root / ".crew/config.json").exists():
+        raise CrewError(f"crew is not installed in {root}")
+    setup(root)
+
+
+def setup(root):
+    """Per-clone setup: enable the hooks and create or restore the local database."""
+    folder = hooks_dir(root)
+    main = json.loads((root / ".crew/config.json").read_text())["main"]
+    check_hooks(folder, main)
+    folder.mkdir(exist_ok=True)
+    for name, content in HOOKS.items():
+        if not (folder / name).exists():
+            (folder / name).write_text("#!/usr/bin/env bash\nset -euo pipefail\n"
+                                       + content.format(main=main))
+            (folder / name).chmod(0o755)
+    if folder == root / ".githooks":
+        git(root, "config", "core.hooksPath", ".githooks")
+
+    live, snapshot = root / ".crew/live.db", root / SNAPSHOT
+    if live.exists():
+        print("Hooks are set up. The local database already exists and was not changed.")
+        return
+    if snapshot.exists():
+        shutil.copy(snapshot, live)
+        db = open_db(live)
+        with transaction(db):
+            # Worktrees and claims belong to the machine that made the snapshot.
+            db.execute("UPDATE agents SET active = 0")
+            db.execute("UPDATE subtasks SET state = 'open', owner = NULL, lease_until = NULL"
+                       " WHERE state = 'claimed'")
+            log(db, LEAD, "restore", detail="from committed snapshot")
+        print("Restored the local database from the committed snapshot.")
+    else:
+        db = open_db(live, "rwc")
+        db.executescript(SCHEMA)
+        write_snapshot(db, snapshot)
+        print("Created an empty database.")
+    db.close()
+
+
+def write_snapshot(db, path, change=None):
+    """Copy the live database to path, optionally applying one more change to the copy."""
+    temporary = path.with_name("live.db.snapshot")
+    temporary.unlink(missing_ok=True)
+    copy = open_db(temporary, "rwc")
+    db.backup(copy)
+    if change:
+        with transaction(copy):
+            change(copy)
+    copy.close()
+    temporary.replace(path)
+
+
+# Team
+
+
+def cmd_join(crew, args):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.name) or args.name == LEAD:
+        raise CrewError("names use lowercase letters, digits and hyphens, and cannot be `lead`")
+    if crew.name not in (None, LEAD):
+        raise CrewError(f"this worktree already belongs to {crew.name}")
+    existing = crew.db.execute("SELECT * FROM agents WHERE name = ?", (args.name,)).fetchone()
+    here = os.path.relpath(crew.here, crew.root)
+    if existing and (existing["active"] or existing["worktree"] != here):
+        raise CrewError(f"the name {args.name} is taken; pick another")
+
+    if crew.here == crew.root:
+        if not git(crew.root, "ls-tree", crew.main, "--", ".crew/crew"):
+            raise CrewError(f"commit the .crew folder to {crew.main} before agents join")
+        path, branch = crew.dir / "worktrees" / args.name, f"crew/{args.name}"
+        git(crew.root, "worktree", "add", "-b", branch, str(path), crew.main)
+    else:
+        path, branch = crew.here, git(crew.here, "symbolic-ref", "--short", "HEAD")
+    with transaction(crew.db):
+        crew.db.execute(
+            "INSERT INTO agents (name, worktree, branch, joined_at, seen_at)"
+            " VALUES (:name, :worktree, :branch, :now, :now) ON CONFLICT (name) DO UPDATE"
+            " SET active = 1, branch = excluded.branch, seen_at = excluded.seen_at",
+            {"name": args.name, "worktree": os.path.relpath(path, crew.root), "branch": branch,
+             "now": int(time.time())})
+        log(crew.db, args.name, "join", detail=branch)
+    print(f"Joined as {args.name} on branch {branch}. Run every command from:\n{path}")
+
+
+def cmd_leave(crew, args):
+    if args.name:
+        crew.lead()
+        name = args.name
+        if not crew.db.execute("SELECT 1 FROM agents WHERE name = ? AND active", (name,)).fetchone():
+            raise CrewError(f"no active agent named {name}")
+    else:
+        name = crew.worker()
+        if crew.held():
+            raise CrewError("finish or release your task before leaving")
+    with transaction(crew.db):
+        for task in crew.db.execute("SELECT id FROM subtasks WHERE owner = ?"
+                                    " AND state = 'claimed'", (name,)).fetchall():
+            give_up(crew, task["id"], "release", f"{name} left")
+        crew.db.execute("DELETE FROM assign WHERE agent = ?", (name,))
+        crew.db.execute("UPDATE agents SET active = 0 WHERE name = ?", (name,))
+        log(crew.db, crew.name, "leave", detail=name)
+    print(f"{name} left. The worktree and branch were kept.")
+
+
+def cmd_announce(crew, args):
+    crew.lead()
+    with transaction(crew.db):
+        crew.db.execute("INSERT INTO announce (at, body) VALUES (?, ?)",
+                        (int(time.time()), args.body))
+        log(crew.db, crew.name, "announce", detail=args.body)
+
+
+def cmd_assign(crew, args):
+    crew.lead()
+    with transaction(crew.db):
+        crew.task(args.task)
+        for name in args.agents:
+            if not crew.db.execute("SELECT 1 FROM agents WHERE name = ? AND active",
+                                   (name,)).fetchone():
+                raise CrewError(f"no active agent named {name}")
+            crew.db.execute(
+                "INSERT INTO assign (agent, task, at) VALUES (?, ?, ?)"
+                " ON CONFLICT (agent) DO UPDATE SET task = excluded.task, at = excluded.at",
+                (name, args.task, int(time.time())))
+            log(crew.db, crew.name, "assign", args.task, name)
+
+
+def cmd_stop(crew, args):
+    with transaction(crew.db):
+        target = stop_target(crew, args.agent)
+        crew.db.execute("INSERT INTO stops VALUES (?, ?, ?) ON CONFLICT (target)"
+                        " DO UPDATE SET reason = excluded.reason, at = excluded.at",
+                        (target, args.reason, int(time.time())))
+        log(crew.db, crew.member(), "stop", detail=f"{args.agent or 'team'}: {args.reason}")
+    print(f"Stopped {args.agent or 'the team'}. Claims and landings fail until a person resumes.")
+
+
+def stop_target(crew, agent):
+    """Any agent can stop the whole team. Only the lead can single one out."""
+    if agent is None:
+        return TEAM
+    crew.lead()
+    if not crew.db.execute("SELECT 1 FROM agents WHERE name = ?", (agent,)).fetchone():
+        raise CrewError(f"no agent named {agent}")
+    return agent
+
+
+def cmd_resume(crew, args):
+    if not sys.stdin.isatty():
+        raise CrewError("resume must be run by a person in a terminal")
+    with transaction(crew.db):
+        target = stop_target(crew, args.agent)
+        if not crew.db.execute("DELETE FROM stops WHERE target = ?", (target,)).rowcount:
+            raise CrewError(f"{args.agent or 'the team'} is not stopped")
+        log(crew.db, crew.member(), "resume", detail=args.agent or "team")
+    print("Resumed.")
+
+
+# Tasks
+
+
+def cmd_add(crew, args):
+    crew.member()
+    with transaction(crew.db):
+        if args.parent and crew.task(args.parent)["state"] == "done":
+            raise CrewError(f"#{args.parent} is already done")
+        crew.add_task(args.title, args.body, args.parent)
+
+
+def cmd_claim(crew, args):
+    crew.worker()
+    now = int(time.time())
+    with transaction(crew.db):
+        crew.require_running()
+        if crew.held():
+            raise CrewError(f"you already hold #{crew.held()['id']}; finish, split or release it")
+        if args.task:
+            crew.task(args.task)
+            scope = "t.id = :task"
+        elif not args.any and crew.db.execute("SELECT 1 FROM assign WHERE agent = ?",
+                                              (crew.name,)).fetchone():
+            scope = """t.id IN (WITH RECURSIVE tree(id) AS (
+                SELECT task FROM assign WHERE agent = :agent
+                UNION SELECT s.id FROM subtasks s JOIN tree ON s.parent = tree.id)
+                SELECT id FROM tree)"""
+        else:
+            scope = "1"
+        row = crew.db.execute(
+            f"SELECT t.* FROM subtasks t WHERE {READY} AND {scope} ORDER BY t.id LIMIT 1",
+            {"now": now, "task": args.task, "agent": crew.name}).fetchone()
+        if row is None:
+            if args.task:
+                raise CrewError(f"#{args.task} is done, claimed or waiting on its children")
+            raise CrewError("no task is ready" + ("" if scope == "1" else
+                            " in your assignment; `claim --any` looks everywhere"))
+        if row["state"] == "claimed":
+            log(crew.db, row["owner"], "expire", row["id"], at=row["lease_until"])
+        crew.db.execute("UPDATE subtasks SET state = 'claimed', owner = ?, lease_until = ?"
+                        " WHERE id = ?", (crew.name, now + crew.lease, row["id"]))
+        log(crew.db, crew.name, "claim", row["id"])
+    print(f"Claimed #{row['id']} {row['title']}")
+    if row["body"]:
+        print(row["body"])
+    for note in crew.db.execute("SELECT * FROM notes WHERE task = ? ORDER BY id", (row["id"],)):
+        print(f"  note from {note['agent']}: {note['body']}")
+
+
+def give_up(crew, task_id, action, detail):
+    crew.db.execute("UPDATE subtasks SET state = 'open', owner = NULL, lease_until = NULL"
+                    " WHERE id = ?", (task_id,))
+    log(crew.db, crew.name, action, task_id, detail)
+
+
+def cmd_split(crew, args):
+    with transaction(crew.db):
+        task = crew.current()
+        for title in args.titles:
+            crew.add_task(title, "", task["id"])
+        give_up(crew, task["id"], "split", f"into {len(args.titles)}")
+    print(f"#{task['id']} is released and becomes ready again when these are done.")
+
+
+def cmd_release(crew, args):
+    with transaction(crew.db):
+        task = crew.current()
+        give_up(crew, task["id"], "release", args.reason)
+        add_note(crew, task["id"], f"Released: {args.reason}")
+    print(f"Released #{task['id']}")
+
+
+def cmd_renew(crew, args):
+    task = crew.current()  # Any command renews the claim, so checking it is enough.
+    print(f"#{task['id']} is yours for another {crew.lease // 60} minutes")
+
+
+def cmd_done(crew, args):
+    with transaction(crew.db):
+        task = crew.current()
+        crew.require_children_done(task["id"])
+        if git(crew.here, "status", "--porcelain") or git(
+                crew.here, "rev-list", f"{crew.main}..HEAD"):
+            raise CrewError("this worktree has work that is not on main; use `land`")
+        crew.db.execute("UPDATE subtasks SET state = 'done', lease_until = NULL WHERE id = ?",
+                        (task["id"],))
+        add_note(crew, task["id"], args.result)
+        log(crew.db, crew.name, "done", task["id"], args.result)
+    print(f"Done #{task['id']}")
+
+
+def add_note(crew, task_id, body):
+    crew.db.execute("INSERT INTO notes (at, agent, task, body) VALUES (?, ?, ?, ?)",
+                    (int(time.time()), crew.name, task_id, body))
+
+
+def cmd_note(crew, args):
+    crew.member()
+    with transaction(crew.db):
+        task_id = args.task
+        if task_id:
+            crew.task(task_id)
+        elif crew.held():
+            task_id = crew.held()["id"]
+        add_note(crew, task_id, args.body)
+        log(crew.db, crew.name, "note", task_id)
+
+
+# Landing
+
+
+@contextlib.contextmanager
+def heartbeat(crew):
+    """Keep the claim alive while a long check runs."""
+    finished = threading.Event()
+
+    def beat():
+        db = open_db(crew.live)
+        while not finished.wait(crew.lease / 3):
+            crew.renew(db)
+        db.close()
+
+    thread = threading.Thread(target=beat)
+    thread.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        thread.join()
+
+
+def cmd_land(crew, args):
+    crew.current()
+    with open(crew.dir / "land.lock", "w") as lock, heartbeat(crew):
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        task = crew.current()["id"]
+        log(crew.db, crew.name, "land-start", task)
+        try:
+            land(crew, args.summary)
+        except CrewError as error:
+            log(crew.db, crew.name, "land-failed", task, str(error).splitlines()[0])
+            raise
+
+
+def land(crew, summary):
+    crew.require_running()
+    task = crew.current()
+    crew.require_children_done(task["id"])
+    branch = git(crew.here, "symbolic-ref", "--short", "HEAD")
+    if git(crew.here, "status", "--porcelain"):
+        raise CrewError("commit your changes before landing")
+    if not git(crew.here, "rev-list", f"{crew.main}..HEAD"):
+        raise CrewError("nothing to land; use `done` for a task with no code")
+    if git(crew.here, "diff", "--name-only", f"{crew.main}...HEAD", "--", SNAPSHOT):
+        raise CrewError(f"{branch} changes {SNAPSHOT}; only landing may do that")
+
+    base = require_clean_main(crew)
+    try:
+        git(crew.here, "merge", "--no-edit", crew.main)
+    except CrewError as error:
+        git(crew.here, "merge", "--abort")
+        raise CrewError(f"{crew.main} does not merge cleanly. Run `git merge {crew.main}`, resolve"
+                        f" and commit, then land again.\n{error}") from error
+    head = git(crew.here, "rev-parse", "HEAD")
+
+    print(f"Running check: {crew.check}", flush=True)
+    code = subprocess.run(crew.check, shell=True, cwd=crew.here).returncode
+    if code:
+        raise CrewError(f"check failed with exit code {code}; nothing was merged")
+
+    crew.require_running()
+    if crew.current()["id"] != task["id"]:
+        raise CrewError(f"you no longer hold #{task['id']}")
+    crew.require_children_done(task["id"])
+    if require_clean_main(crew) != base:
+        raise CrewError(f"{crew.main} moved while the check ran; land again")
+
+    at = int(time.time())
+
+    def record(db):
+        db.execute("UPDATE subtasks SET state = 'done', lease_until = NULL WHERE id = ?",
+                   (task["id"],))
+        db.execute("INSERT INTO landed (at, agent, task, branch, commit_sha, summary)"
+                   " VALUES (?, ?, ?, ?, ?, ?)", (at, crew.name, task["id"], branch, head, summary))
+        log(db, crew.name, "land", task["id"], summary)
+
+    env = {"CREW_LANDING": "1"}
+    try:
+        git(crew.root, "merge", "--no-ff", "--no-commit", head, env=env)
+        write_snapshot(crew.db, crew.root / SNAPSHOT, record)
+        git(crew.root, "add", SNAPSHOT, env=env)
+        git(crew.root, "commit", "-m", f"Merge {branch}: {summary}", env=env)
+    except BaseException:
+        git(crew.root, "reset", "--merge", base, env=env)
+        raise
+    with transaction(crew.db):
+        record(crew.db)
+    print(f"Landed #{task['id']} on {crew.main} as {git(crew.root, 'rev-parse', '--short', 'HEAD')}")
+
+
+def require_clean_main(crew):
+    branch = git(crew.root, "symbolic-ref", "--short", "HEAD")
+    if branch != crew.main:
+        raise CrewError(f"the main checkout is on {branch}, not {crew.main}")
+    dirty = git(crew.root, "status", "--porcelain", "--untracked-files=no", "--", ".",
+                f":!{SNAPSHOT}")
+    if dirty:
+        raise CrewError(f"the main checkout has uncommitted changes:\n{dirty}")
+    return git(crew.root, "rev-parse", "HEAD")
+
+
+def cmd_guard(crew, args):
+    """Called by the Git hooks, with ref updates on stdin."""
+    refs = {word for line in sys.stdin for word in line.split()}
+    if f"refs/heads/{crew.main}" not in refs or os.environ.get("CREW_LANDING"):
+        return
+    if not any(os.environ.get(name) for name in AGENT_ENV):
+        return
+    if crew.db.execute("SELECT 1 FROM agents WHERE active").fetchone():
+        raise CrewError(f"agents cannot update {crew.main} directly while a team is active;"
+                        " use `.crew/crew land` from your worktree")
+
+
+# Reading
+
+
+def ago(at):
+    minutes = (int(time.time()) - at) // 60
+    return f"{minutes}m ago" if minutes < 120 else f"{minutes // 60}h ago"
+
+
+def describe(task):
+    if task["state"] != "claimed":
+        return task["state"]
+    left = (task["lease_until"] - int(time.time())) // 60
+    return f"{task['owner']}, {left}m left" if left >= 0 else f"expired, was {task['owner']}"
+
+
+def cmd_status(crew, args):
+    for stop in crew.db.execute("SELECT * FROM stops ORDER BY target"):
+        print(f"STOPPED {'team' if stop['target'] == TEAM else stop['target']}: {stop['reason']}")
+    print("Agents")
+    for agent in crew.db.execute(
+            "SELECT a.name, a.worktree, g.task FROM agents a LEFT JOIN assign g ON g.agent = a.name"
+            " WHERE a.active ORDER BY a.name"):
+        held = crew.db.execute("SELECT * FROM subtasks WHERE owner = ? AND state = 'claimed'",
+                               (agent["name"],)).fetchone()
+        doing = f"#{held['id']} {held['title']} ({describe(held)})" if held else "idle"
+        area = f" [assigned #{agent['task']}]" if agent["task"] else ""
+        print(f"  {agent['name']}{area}: {doing}")
+    print("\nReady")
+    for task in crew.db.execute(f"SELECT t.* FROM subtasks t WHERE {READY} ORDER BY t.id",
+                                {"now": int(time.time())}):
+        print(f"  #{task['id']} {task['title']}")
+    print("\nRecently landed")
+    for row in crew.db.execute("SELECT * FROM landed ORDER BY id DESC LIMIT 10"):
+        print(f"  #{row['task']} {row['summary']} ({row['agent']}, {ago(row['at'])})")
+
+
+def cmd_tree(crew, args):
+    children = {}
+    for task in crew.db.execute("SELECT * FROM subtasks ORDER BY id"):
+        children.setdefault(task["parent"], []).append(task)
+
+    def show(parent, depth):
+        for task in children.get(parent, []):
+            print(f"{'  ' * depth}#{task['id']} {task['title']} [{describe(task)}]")
+            show(task["id"], depth + 1)
+
+    show(None, 0)
+
+
+def cmd_read(crew, args):
+    print("Announcements")
+    for row in crew.db.execute("SELECT * FROM announce ORDER BY id"):
+        print(f"  ({ago(row['at'])}) {row['body']}")
+    assigned = crew.db.execute("SELECT t.* FROM assign a JOIN subtasks t ON t.id = a.task"
+                               " WHERE a.agent = ?", (crew.member(),)).fetchone()
+    if assigned:
+        print(f"\nYour assignment: #{assigned['id']} {assigned['title']}")
+    print("\nLatest notes")
+    for row in crew.db.execute(
+            "SELECT * FROM (SELECT * FROM notes ORDER BY id DESC LIMIT ?) ORDER BY id",
+            (args.notes,)):
+        task = f" on #{row['task']}" if row["task"] else ""
+        print(f"  {row['agent']}{task} ({ago(row['at'])}): {row['body']}")
+
+
+def cmd_sql(crew, args):
+    db = open_db(crew.live, "ro")
+    cursor = db.execute(args.query)
+    if cursor.description:
+        print("\t".join(column[0] for column in cursor.description))
+    for row in cursor:
+        print("\t".join("" if value is None else str(value) for value in row))
+
+
+# Board
+
+
+def board_state(crew):
+    """Everything the board shows. States are worked out here so the page never has to."""
+    db, now = open_db(crew.live, "ro"), int(time.time())
+    db.execute("BEGIN")  # One consistent view across the queries below.
+
+    def rows(query, *params):
+        return [dict(row) for row in db.execute(query, params)]
+
+    events = rows("SELECT * FROM events ORDER BY id")
+    tasks = rows("SELECT t.*, (SELECT COUNT(*) FROM notes n WHERE n.task = t.id) AS notes"
+                 " FROM subtasks t ORDER BY t.id")
+    waiting = {task["parent"] for task in tasks if task["state"] != "done"}
+
+    claims, open_claims, landing, changed = [], {}, {}, {}
+    for event in events:
+        action, task, agent = event["action"], event["task"], event["agent"]
+        if action == "claim":
+            open_claims[task] = {"task": task, "agent": agent, "start": event["at"],
+                                 "end": None, "outcome": "live"}
+            claims.append(open_claims[task])
+        elif action in ("done", "land", "split", "release", "expire") and task in open_claims:
+            open_claims.pop(task).update(end=event["at"], outcome=action)
+        elif action == "restore":
+            for claim in open_claims.values():
+                claim.update(end=event["at"], outcome="release")
+            open_claims.clear()
+        if action == "land-start":
+            landing[agent] = task
+        elif action in ("land", "land-failed"):
+            landing.pop(agent, None)
+        if action in ("add", "claim", "done", "land", "split", "release", "expire"):
+            changed[task] = event["at"]
+
+    for task in tasks:
+        task["since"] = changed[task["id"]]
+        if task["state"] == "claimed" and task["lease_until"] <= now:
+            task["state"] = "expired"
+            if task["id"] in open_claims:
+                open_claims[task["id"]].update(end=task["lease_until"], outcome="expire")
+        elif task["state"] == "claimed" and landing.get(task["owner"]) == task["id"]:
+            task["state"] = "landing"
+        elif task["state"] == "open":
+            task["state"] = "waiting" if task["id"] in waiting else "ready"
+
+    state = {
+        "project": crew.root.name, "main": crew.main, "now": now, "lease": crew.lease,
+        "tasks": tasks, "claims": claims, "events": events[-300:],
+        "stops": rows("SELECT * FROM stops"),
+        "agents": rows("SELECT a.name, a.branch, a.active, a.joined_at, a.seen_at,"
+                       " g.task AS assigned FROM agents a LEFT JOIN assign g ON g.agent = a.name"
+                       " ORDER BY a.active DESC, a.name"),
+        "announcements": rows("SELECT * FROM announce ORDER BY id DESC"),
+        "notes": rows("SELECT * FROM notes ORDER BY id DESC"),
+        "landed": rows("SELECT * FROM landed ORDER BY id DESC"),
+    }
+    db.close()
+    return state
+
+
+def cmd_board(crew, args):
+    # Imported here to keep start-up fast for every other command.
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    page = Path(__file__).resolve().with_name("board.html")
+    hosts = {f"127.0.0.1:{args.port}", f"localhost:{args.port}"}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            # Refusing other hosts stops a website from reading the board through DNS rebinding.
+            if self.headers.get("Host") not in hosts:
+                self.send_error(403)
+            elif self.path == "/":
+                self.reply("text/html; charset=utf-8", page.read_bytes())
+            elif self.path == "/api/state":
+                self.reply("application/json", json.dumps(board_state(crew)).encode())
+            else:
+                self.send_error(404)
+
+        def reply(self, kind, body):
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_request(self, code="-", size="-"):
+            pass
+
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError as error:
+        raise CrewError(f"cannot use port {args.port} ({error.strerror}); try --port") from error
+    print(f"Board for {crew.root.name}: http://127.0.0.1:{args.port} (Ctrl+C to close)", flush=True)
+    with contextlib.suppress(KeyboardInterrupt):
+        server.serve_forever()
+
+
+def cmd_snapshot(crew, args):
+    crew.lead()
+    write_snapshot(crew.db, crew.root / SNAPSHOT)
+    print(f"Wrote {SNAPSHOT}. It is not committed.")
+
+
+def parse(argv):
+    parser = argparse.ArgumentParser(prog="crew", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(name, function, text):
+        sub = commands.add_parser(name, help=text, description=text)
+        sub.set_defaults(function=function)
+        return sub
+
+    sub = command("install", cmd_install, "copy crew into a project (run from the crew repo)")
+    sub.add_argument("target")
+    sub.add_argument("--check", required=True, help="shell command that must pass before landing")
+    sub.add_argument("--lease-minutes", type=int, default=30)
+    command("init", cmd_init, "set up hooks and the local database in a fresh clone")
+
+    sub = command("join", cmd_join, "join the team, creating a worktree if run in the main checkout")
+    sub.add_argument("name")
+    sub = command("leave", cmd_leave, "leave the team; the lead can name a dead agent")
+    sub.add_argument("name", nargs="?")
+    sub = command("announce", cmd_announce, "lead: post orders to the whole team")
+    sub.add_argument("body")
+    sub = command("assign", cmd_assign, "lead: point agents at a task and everything under it")
+    sub.add_argument("task", type=int)
+    sub.add_argument("agents", nargs="+")
+    sub = command("stop", cmd_stop, "make all claims and landings fail")
+    sub.add_argument("reason")
+    sub.add_argument("--agent", help="stop one agent instead of the team (lead only)")
+    sub = command("resume", cmd_resume, "person only: lift a stop")
+    sub.add_argument("agent", nargs="?")
+
+    sub = command("add", cmd_add, "add a task")
+    sub.add_argument("title")
+    sub.add_argument("--body", default="")
+    sub.add_argument("--parent", type=int)
+    sub = command("claim", cmd_claim, "claim a ready task, from your assignment by default")
+    sub.add_argument("task", type=int, nargs="?")
+    sub.add_argument("--any", action="store_true", help="look outside your assignment")
+    sub = command("split", cmd_split, "break your task into child tasks and release it")
+    sub.add_argument("titles", nargs="+")
+    sub = command("release", cmd_release, "give your task back")
+    sub.add_argument("reason")
+    command("renew", cmd_renew, "extend your claim (every other command does this too)")
+    sub = command("done", cmd_done, "finish a task that produced no code")
+    sub.add_argument("result")
+    sub = command("land", cmd_land, "check your branch, merge it into main and finish the task")
+    sub.add_argument("summary")
+
+    sub = command("note", cmd_note, "post to the notes board, on your task by default")
+    sub.add_argument("body")
+    sub.add_argument("--task", type=int)
+    sub = command("read", cmd_read, "show announcements, your assignment and the latest notes")
+    sub.add_argument("--notes", type=int, default=20)
+    command("status", cmd_status, "show agents, ready tasks and recent landings")
+    sub = command("board", cmd_board, "serve the live board in a browser")
+    sub.add_argument("--port", type=int, default=7420)
+    command("tree", cmd_tree, "show every task as a tree")
+    sub = command("sql", cmd_sql, "run a read-only query")
+    sub.add_argument("query")
+    command("snapshot", cmd_snapshot, "lead: write the committed copy of the database")
+    command("guard", cmd_guard, "used by the Git hooks")
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse(sys.argv[1:])
+    try:
+        if args.command in ("install", "init"):
+            args.function(args)
+        else:
+            args.function(Crew(), args)
+    except CrewError as error:
+        print(f"crew: {error}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
