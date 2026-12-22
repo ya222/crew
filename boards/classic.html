@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crew</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --desk: #e6ebf0; --panel: #f8fafb; --card: #ffffff; --line: #cfd8e0; --line-soft: #e2e8ed;
+  --ink: #14212d; --ink-2: #536473; --hover: #edf3f9;
+  --live: #257de0; --done: #00997a; --back: #93a1ad; --expired: #e0561b; --alarm: #c4430f; --late: #b83e0c; --go: #1a66bd;
+  --mono: "Ubuntu Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --desk: #0f161d; --panel: #17212a; --card: #1e2a35; --line: #314150; --line-soft: #263440;
+    --ink: #e4ebf1; --ink-2: #94a5b4; --hover: #263746;
+    --live: #338ced; --done: #00a888; --back: #6c7d8b; --expired: #e76624; --alarm: #c4430f; --late: #f08a55; --go: #6db0f7;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 6px;
+  padding: 6px; background: var(--desk); color: var(--ink);
+  font: 12px/1.35 "Ubuntu Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+a { color: inherit; text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+.id { font-family: var(--mono); font-size: 11px; color: var(--ink-2); }
+.dim { color: var(--ink-2); }
+.late { color: var(--late); font-weight: 600; }
+.go { color: var(--go); }
+.who { font-weight: 600; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; min-height: 0; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--c, var(--back)); flex: none; }
+.live { --c: var(--live); } .done { --c: var(--done); } .landing { --c: var(--live); }
+.expired { --c: var(--expired); } .ready { --c: var(--ink); } .back, .waiting { --c: var(--back); }
+
+.dot.landing { background: none; border: 2px solid var(--c); }
+
+/* Top bar */
+#top { display: flex; align-items: center; gap: 14px; padding: 5px 10px; flex-wrap: wrap; }
+#top h1 { font-size: 14px; margin: 0; font-weight: 700; }
+#counts { display: flex; gap: 12px; flex-wrap: wrap; }
+#counts span { display: inline-flex; align-items: center; gap: 5px; }
+#progress { flex: 1; min-width: 140px; height: 8px; display: flex; gap: 2px; }
+#progress i { background: var(--c); border-radius: 2px; min-width: 2px; }
+#top { gap: 6px 14px; }
+#controls { display: flex; flex-wrap: wrap; gap: 6px; }
+#stops { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 4px; max-height: 88px; overflow-y: auto; }
+#stops:empty { display: none; }
+#stops > * { background: var(--alarm); color: #fff; padding: 2px 8px; border-radius: 3px; overflow-wrap: anywhere; min-width: 0; }
+#top input, #top select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; }
+#top input { width: 170px; }
+#fresh.bad { color: var(--late); font-weight: 600; }
+
+/* Agents */
+#agents { max-height: 38vh; overflow-y: auto; }
+.row { display: grid; align-items: center; gap: 0 8px; padding: 0 10px; height: 23px; border-top: 1px solid var(--line-soft);
+  grid-template-columns: 100px 78px 40px minmax(310px, 1fr) minmax(280px, 2.4fr) 44px 52px; }
+.row.head { position: sticky; top: 0; z-index: 3; background: var(--panel); border-top: 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 11px; }
+.row.gone { opacity: .55; }
+.row:not(.head):hover { background: var(--hover); }
+.row.open { background: var(--hover); box-shadow: inset 3px 0 var(--live); }
+.row .name { font-weight: 600; line-height: 22px; }
+.state { display: flex; align-items: center; gap: 5px; }
+.key { display: flex; gap: 8px; float: right; white-space: nowrap; }
+.key span { display: inline-flex; gap: 4px; align-items: center; }
+.key .lease { width: 12px; height: 8px; border-left: 1px solid var(--c); border-radius: 2px; }
+.num { text-align: right; }
+.track { position: relative; height: 100%; }
+.track > * { position: absolute; }
+.tick { top: 0; bottom: 0; border-left: 1px solid var(--line-soft); }
+.head .tick { padding-left: 3px; border-color: var(--line); white-space: nowrap; display: flex; align-items: center; }
+.now { top: 0; bottom: 0; border-left: 1.5px solid var(--ink); }
+.bar { top: 4px; bottom: 4px; background: var(--c); border-radius: 2px; min-width: 3px; overflow: hidden; white-space: nowrap;
+  color: #fff; font: 10px/14px var(--mono); padding-left: 3px; box-shadow: 0 0 0 1px var(--panel); }
+.bar.narrow { font-size: 0; padding: 0; }
+.bar:hover, .bar:focus-visible { filter: brightness(1.15); z-index: 2; text-decoration: none; }
+.lease { top: 4px; bottom: 4px; border: 1px solid var(--c); border-left: 0; border-radius: 0 2px 2px 0;
+  background: repeating-linear-gradient(135deg, var(--c) 0 1px, transparent 1px 5px); opacity: .75; }
+
+/* Columns */
+#work { min-height: 0; overflow-y: auto; }
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(260px, 1.15fr); grid-template-rows: minmax(0, 1fr); gap: 6px; height: 100%; }
+.col { display: flex; flex-direction: column; }
+.col h2 { margin: 0; padding: 5px 8px; font-size: 12px; display: flex; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); }
+.col h2 .dim { margin-left: auto; font-weight: 400; }
+.list { overflow-y: auto; flex: 1; padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+/* The title link covers the whole card. Other links sit above it. */
+.card { background: var(--card); border: 1px solid var(--line-soft); border-radius: 3px; padding: 4px 6px 4px; flex: none; position: relative; }
+.card:hover { background: var(--hover); }
+.card.open { border-color: var(--live); box-shadow: 0 0 0 1px var(--live); }
+.card .title a::after { content: ""; position: absolute; inset: 0; border-radius: 3px; }
+.card .title a:hover { text-decoration: none; }
+.card .title a:focus-visible { outline: none; }
+.card .title a:focus-visible::after { outline: 2px solid var(--live); outline-offset: 1px; }
+.card .who, .card .needs a, .pips { position: relative; z-index: 1; }
+.card .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--ink-2); font-size: 11px; margin-top: 1px; }
+.meta .who { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta .cut { flex: 1 1 0; min-width: 40px; }
+/* With no room for more than a letter or two of the parent's title, leave it to the task view. */
+.list { container-type: inline-size; }
+.flat .empty { padding: 8px; }
+@container (max-width: 260px) { .meta .pips ~ .cut { display: none; } }
+.needs { margin-top: 1px; font-weight: 500; }
+.needs a { font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--go); }
+.meta .right { margin-left: auto; white-space: nowrap; }
+.meta .late { white-space: nowrap; }
+.left { height: 2px; margin-top: 3px; background: var(--line-soft); }
+.left i { display: block; height: 100%; background: var(--c); }
+.pips { display: flex; gap: 2px; align-items: center; align-self: center; flex: none; }
+.pips .dot { width: 6px; height: 6px; border-radius: 1px; }
+.pips .dot.landing { border-width: 1px; }
+.empty { color: var(--ink-2); padding: 6px; }
+
+/* Side panel */
+.flat .list { padding: 0; gap: 0; }
+.item { padding: 4px 8px; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; flex: none; }
+.item .right { float: right; margin-left: 6px; color: var(--ink-2); font-size: 11px; }
+.item.order { background: var(--hover); }
+.block { padding: 8px; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; white-space: pre-wrap; flex: none; }
+.block h3 { font-size: 14px; line-height: 1.3; margin: 0 0 4px; }
+.sub { padding: 6px 8px 2px; margin: 0; font-size: 12px; font-weight: 700; flex: none; }
+.link { display: flex; gap: 6px; align-items: center; padding: 2px 8px; flex: none; }
+.link .right { margin-left: auto; white-space: nowrap; color: var(--ink-2); font-size: 11px; }
+.link:hover { background: var(--hover); }
+dl { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 1px 8px; margin: 0; white-space: normal; }
+dt { color: var(--ink-2); } dd { margin: 0; overflow-wrap: anywhere; }
+.close { margin-left: auto; font-weight: 400; color: var(--go); white-space: nowrap; }
+
+[data-head] { scroll-margin-top: 8px; }
+.row { scroll-margin-top: 24px; }
+.item > .dot { margin-right: 5px; }
+
+/* One agent */
+.agent { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); grid-template-rows: max-content max-content minmax(190px, 1fr); gap: 6px; height: 100%; }
+.about, .life { grid-column: 1 / -1; }
+.boss { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: max-content minmax(190px, 1fr); }
+.about p { margin: 0; align-self: center; }
+.about h2 { margin: 0; padding: 5px 10px; font-size: 14px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; border-bottom: 1px solid var(--line); }
+.about h2 .state { font-size: 12px; font-weight: 400; min-width: 0; }
+.about .body { display: flex; flex-wrap: wrap; gap: 6px 40px; padding: 6px 10px; }
+.about .stopped { flex: 0 0 100%; overflow-wrap: anywhere; }
+.about dl { flex: 1 1 520px; grid-template-columns: 70px minmax(0, 2fr) 60px minmax(0, 1fr); align-content: center; }
+.figures { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.figures b { display: block; font-size: 16px; line-height: 1.25; }
+.about .close { font-size: 12px; }
+.life { padding: 0 10px; }
+.life .axis { height: 20px; color: var(--ink-2); font-size: 11px; border-bottom: 1px solid var(--line-soft); }
+.life .claims { height: 32px; }
+.life .bar { font-size: 11px; line-height: 20px; top: 6px; bottom: 6px; padding: 0 5px; text-overflow: ellipsis; }
+.life .bar.narrow { font-size: 0; padding: 0; }
+.life .lease { top: 6px; bottom: 6px; }
+.halt { top: 0; bottom: 0; border-left: 2px solid var(--expired); background: color-mix(in srgb, var(--expired) 10%, transparent); }
+table { border-collapse: collapse; width: 100%; }
+th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-weight: 400; font-size: 11px; text-align: left; box-shadow: inset 0 -1px var(--line); }
+th, td { padding: 4px 8px; vertical-align: top; }
+td { border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+tbody tr:hover { background: var(--hover); }
+th:not(:nth-child(2)), td:not(:nth-child(2)) { white-space: nowrap; }
+td .dot { margin-right: 5px; }
+code { font: 11px var(--mono); color: var(--ink-2); }
+
+#tip { position: fixed; z-index: 10; pointer-events: none; max-width: 320px; padding: 5px 8px; border-radius: 3px; background: var(--ink); color: var(--panel); white-space: pre-line; }
+#tip:empty { display: none; }
+
+@media (max-width: 1450px) {
+  #stops { order: 1; flex: 1 1 calc(100% - 440px); }
+  #controls { order: 2; margin-left: auto; }
+  .key { gap: 5px; }
+}
+@media (max-width: 1000px) {
+  body { height: auto; display: block; }
+  body > * { margin-bottom: 6px; }
+  .row { grid-template-columns: 80px 74px minmax(90px, 1fr) minmax(120px, 1.5fr); }
+  .key { display: none; }
+  #fresh { order: 1; margin-left: auto; }
+  #counts, #progress { order: 2; flex: 0 0 100%; }
+  #stops { order: 3; flex-basis: 100%; }
+  #controls { order: 4; margin: 0; }
+  .row > :nth-child(3), .row > :nth-child(6), .row > :nth-child(7) { display: none; }
+  #work { overflow: visible; }
+  .board { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); grid-template-rows: none; height: auto; }
+  .col { max-height: 70vh; }
+  .board .task { order: -1; grid-column: 1 / -1; }
+  .agent { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); grid-template-rows: none; height: auto; }
+  .agent > :nth-child(3), .agent > :last-child { grid-column: 1 / -1; }
+  /* One agent fills the page here, so the table of all agents gives way to it. */
+  .single #agents { display: none; }
+}
+@media (max-width: 560px) {
+  .row { grid-template-columns: 62px 70px minmax(50px, 1fr) minmax(90px, 1.3fr); }
+  .about dl { grid-template-columns: 70px minmax(0, 1fr); flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<header id="top" class="panel">
+  <h1 id="project">crew</h1>
+  <div id="counts"></div>
+  <div id="progress" aria-hidden="true"></div>
+  <div id="controls">
+  <input id="filter" type="search" placeholder="Filter tasks and agents" aria-label="Filter tasks and agents">
+  <select id="range" aria-label="Timeline range">
+    <option value="3600">Last hour</option>
+    <option value="14400" selected>Last 4 hours</option>
+    <option value="43200">Last 12 hours</option>
+    <option value="172800">Last 2 days</option>
+  </select>
+  <select id="design" aria-label="Board design" autocomplete="off"></select>
+  </div>
+  <span id="fresh" class="dim" role="status">Loading</span>
+  <div id="stops" role="status"></div>
+</header>
+<section id="agents" class="panel" aria-label="Agents"></section>
+<main id="work"></main>
+<div id="tip" role="tooltip"></div>
+<script>
+"use strict";
+// Task text comes from agents, so it only ever enters the page as text nodes, never as HTML.
+const $ = id => document.getElementById(id);
+function h(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "style") Object.entries(value).forEach(([k, v]) => node.style.setProperty(k, v));
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.flat(Infinity).filter(child => child !== null && child !== undefined && child !== false && child !== ""));
+  return node;
+}
+
+// Changes only what differs, so scroll position, focus and selected text survive a redraw.
+const keyOf = node => node.nodeType === Node.ELEMENT_NODE ? node.getAttribute("data-key") : null;
+function patch(from, to) {
+  if (from.nodeType === Node.TEXT_NODE) { if (from.data !== to.data) from.data = to.data; return; }
+  for (const name of from.getAttributeNames()) if (!to.hasAttribute(name)) from.removeAttribute(name);
+  for (const name of to.getAttributeNames()) if (from.getAttribute(name) !== to.getAttribute(name)) from.setAttribute(name, to.getAttribute(name));
+  patchChildren(from, [...to.childNodes]);
+}
+function patchChildren(from, wanted) {
+  const old = new Map([...from.children].filter(keyOf).map(node => [keyOf(node), node]));
+  const keep = new Set(wanted.map(keyOf).filter(Boolean));
+  let at = from.firstChild;
+  const drop = () => { const next = at.nextSibling; at.remove(); at = next; };
+  for (const want of wanted) {
+    while (at && keyOf(at) && !keep.has(keyOf(at))) drop();
+    const key = keyOf(want), have = key ? old.get(key) : at && !keyOf(at) ? at : null;
+    if (have && have.nodeName === want.nodeName) {
+      if (have === at) at = at.nextSibling; else from.insertBefore(have, at);
+      patch(have, want);
+    } else from.insertBefore(want, at);
+  }
+  while (at) drop();
+}
+
+// The lead and a person at the terminal act too, but they are not agents and claim no tasks.
+const BOSSES = { lead: "Runs the team from the main checkout. It is not one of the agents that claim tasks.", person: "A human at the terminal, not one of the agents." };
+const isBoss = name => Object.hasOwn(BOSSES, name);
+const DESIGN = "classic";
+const DESIGNS = { transit: "Transit map", headquarters: "Headquarters", tower: "Control tower", classic: "Classic" };
+const COLUMNS = [["Waiting", "waiting"], ["Ready", "ready"], ["In progress", "live"], ["Done", "done"]];
+const LOOK = { claimed: "live", landing: "landing", done: "done", expired: "expired", ready: "ready", waiting: "waiting" };
+const STATE = { claimed: "In progress", landing: "Landing", done: "Done", expired: "Claim expired", ready: "Ready", waiting: "Waiting" };
+const OUTCOME = {
+  live: ["live", "In progress"], land: ["done", "Landed"], done: ["done", "Done, no code"],
+  split: ["back", "Split into subtasks"], release: ["back", "Given back"], expire: ["expired", "Claim expired"],
+};
+const VERB = {
+  add: "added", claim: "claimed", split: "split", release: "gave back", expire: "lost an expired claim on", done: "finished",
+  note: "posted a note", "land-start": "started landing", "land-failed": "failed to land", land: "landed", restore: "restored the database",
+};
+const STEPS = [60, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400, 172800, 604800, 2592000];
+const DONE_LIMIT = 100;
+
+let data = null, lastBody = "", drawnAt = 0, now = 0, tasks = new Map(), children = new Map(), agents = new Map(), trackWidth = 0;
+const histories = new Map(), scrolls = new Map(), placed = new WeakSet();
+
+function route() {
+  const [, kind, value] = location.hash.match(/^#(task|agent)-([a-z0-9-]+)$/) || [];
+  return { task: kind === "task" ? Number(value) : null, agent: kind === "agent" ? value : null };
+}
+
+function span(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+  return `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h`;
+}
+const clock = at => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const day = at => new Date(at * 1000).toLocaleDateString([], { weekday: "short", day: "numeric" });
+const when = at => new Date(at * 1000).toDateString() === new Date(now * 1000).toDateString() ? clock(at) : `${day(at)}, ${clock(at)}`;
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const ago = at => h("span", { class: "right", "data-tip": `${day(at)}, ${clock(at)}` }, span(now - at));
+const dot = look => h("span", { class: `dot ${look}` });
+const words = () => $("filter").value.trim().toLowerCase();
+const matches = (...text) => text.join(" ").toLowerCase().includes(words());
+const taskText = t => `#${t.id} ${t.title} ${t.owner || ""} ${t.parent ? tasks.get(t.parent).title : ""}`;
+
+// Links. A key keeps focus on a link when the page redraws, so it must be unique.
+const idLink = (n, key) => h("a", { href: `#task-${n}`, class: "id", "data-key": key, "data-tip": `#${n} ${tasks.get(n).title}\n${standing(tasks.get(n))}` }, `#${n}`);
+const taskLink = (t, key) => h("a", { href: `#task-${t.id}`, "data-key": key }, h("span", { class: "id" }, `#${t.id}`), ` ${t.title}`);
+const who = (name, key) => agents.has(name) || isBoss(name) ? h("a", { href: `#agent-${name}`, class: "who", "data-key": key }, name) : h("span", { class: "who" }, name);
+const idList = (ids, key) => ids.map((n, i) => [i ? ", " : "", idLink(n, `${key}-${n}`)]);
+const idText = (text, key) => text.split(/(#\d+)/).map((part, i) => i % 2 && tasks.has(Number(part.slice(1))) ? idLink(Number(part.slice(1)), `${key}-n-${i}`) : part);
+const standing = t => STATE[t.state] + (t.owner ? `, ${t.owner}` : "");
+
+// Facts about the team
+
+const isActive = t => t.state === "claimed" || t.state === "landing";
+const isBlocked = t => !isActive(t) && t.waiting_for.length > 0;
+// What a task waits for beyond its own subtasks, which have their own progress display.
+const outside = t => t.waiting_for.filter(n => tasks.get(n).parent !== t.id);
+const columnOf = t => t.state === "done" ? "done" : isActive(t) ? "live" : isBlocked(t) ? "waiting" : "ready";
+// An expired task keeps its owner until someone takes it, so it only counts while it is the agent's latest claim.
+const taskOf = name => data.tasks.find(t => t.owner === name && (isActive(t) || t.state === "expired" && data.claims.findLast(c => c.agent === name)?.task === t.id));
+const stopsFor = name => data.stops.filter(s => s.target === name || s.target === "*");
+function condition(agent, task) {
+  if (!agent.active) return ["back", "Left"];
+  if (stopsFor(agent.name).length) return ["expired", "Stopped"];
+  if (!task) return ["back", "Idle"];
+  return { claimed: ["live", "Working"], landing: ["landing", "Landing"], expired: ["expired", "Expired"] }[task.state];
+}
+// Stopping an agent releases its task and leaves a note, which is what tells it from giving the task back.
+function outcome(c) {
+  if (c.outcome === "live" && tasks.get(c.task).state === "landing") return ["live", "Landing"];
+  if (c.outcome === "release" && data.notes.some(n => isBoss(n.agent) && n.task === c.task && Math.abs(n.at - c.end) < 3 && n.body.startsWith(`${c.agent} was stopped;`))) return ["back", "Released by a stop"];
+  return OUTCOME[c.outcome];
+}
+
+// Shows what the last poll had straight away, then the full record once it arrives.
+function recordOf(kind, value) {
+  const key = `${kind}=${encodeURIComponent(value)}`, own = row => row[kind] === value;
+  const events = data.events.filter(own).reverse(), notes = data.notes.filter(own), stamp = `${events[0]?.id}/${notes[0]?.id}`;
+  if (!histories.has(key)) histories.set(key, { stamp: null, full: null, error: null });
+  const entry = histories.get(key);
+  if (entry.stamp !== stamp) {
+    entry.stamp = stamp;
+    const settle = change => { if (entry.stamp === stamp) { Object.assign(entry, change); draw(); } };
+    fetch(`/api/history?${key}`, { cache: "no-store" }).then(response => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    }).then(full => settle({ full, error: null }), error => { console.error(error); settle({ error: error.message }); });
+  }
+  return { ...(entry.full || { events, notes }), full: !!entry.full, error: entry.error };
+}
+
+// A stop does not say who made it, but its event does.
+function stoppedBy(stop) {
+  const detail = `${stop.target === "*" ? "team" : stop.target}: ${stop.reason}`;
+  const find = events => events.filter(e => e.action === "stop" && e.detail === detail).sort((a, b) => b.id - a.id)[0]?.agent;
+  // Any agent can stop the team. Only the lead or a person can stop one agent.
+  const others = stop.target === "*" ? [...agents.keys()] : [];
+  return find(data.events) || find(["lead", "person", ...others].flatMap(name => recordOf("agent", name).events));
+}
+const stopWords = (stop, key) => {
+  const by = stoppedBy(stop);
+  return [" stopped ", by ? ["by ", who(by, key), " "] : null, `at ${when(stop.at)}, ${span(now - stop.at)} ago: `, h("b", {}, stop.reason)];
+};
+
+// Drawing
+
+function draw() {
+  drawnAt = Date.now();
+  now = data.now;
+  tasks = new Map(data.tasks.map(t => [t.id, t]));
+  agents = new Map(data.agents.map(a => [a.name, a]));
+  children = new Map();
+  for (const t of data.tasks) if (t.parent) children.set(t.parent, [...(children.get(t.parent) || []), t]);
+  const at = route(), focus = document.activeElement, key = focus?.dataset?.key;
+
+  document.title = at.agent ? `${at.agent}, ${data.project} crew` : `${data.project} crew`;
+  document.body.classList.toggle("single", !!at.agent);
+  $("project").textContent = `${data.project} crew`;
+  if (!$("design").options.length) {
+    $("design").append(...data.designs.map(name => h("option", { value: name }, DESIGNS[name])));
+    $("design").value = DESIGN;
+  }
+  patchChildren($("stops"), data.stops.map(s => h("span", { "data-key": `stop-${s.target}` },
+    s.target === "*" ? h("b", {}, "Team") : who(s.target, `stop-who-${s.target}`), stopWords(s, `stop-by-${s.target}`))));
+  drawCounts();
+  drawAgents(at.agent);
+  // The time labels depend on how wide the timeline turned out to be.
+  const width = document.querySelector(".head .track").clientWidth;
+  if (width && width !== trackWidth) { trackWidth = width; drawAgents(at.agent); }
+
+  const shown = data.tasks.filter(t => matches(taskText(t)));
+  patchChildren($("work"), [at.agent ? drawAgent(at.agent) : h("div", { class: "board", "data-key": "board" },
+    COLUMNS.map(column => drawColumn(column, shown, at.task)), tasks.has(at.task) ? drawTask(tasks.get(at.task)) : drawActivity(at.task))]);
+
+  for (const node of document.querySelectorAll("[data-scroll]")) {
+    if (placed.has(node)) continue;
+    placed.add(node);
+    node.scrollTop = scrolls.get(node.dataset.scroll) || 0;
+  }
+  if (key && !focus.isConnected) document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+}
+
+function drawCounts() {
+  const of = state => data.tasks.filter(t => t.state === state).length;
+  const parts = [["done", "done", of("done")], ["landing", "landing", of("landing")], ["live", "in progress", of("claimed")],
+    ["ready", "ready", of("ready")], ["expired", "expired", of("expired")], ["waiting", "waiting", of("waiting")]];
+  const hour = data.landed.filter(l => l.at > now - 3600).length;
+  patchChildren($("counts"), [
+    h("span", {}, h("b", {}, `${parts[0][2]}/${data.tasks.length}`), "tasks done"),
+    ...parts.slice(1).map(([look, label, n]) => h("span", {}, dot(look), h("b", {}, String(n)), label)),
+    h("span", {}, h("b", {}, String(hour)), "landed in the last hour")]);
+  patchChildren($("progress"), parts.filter(p => p[2]).map(([look, , n]) => h("i", { class: look, style: { flex: String(n) } })));
+}
+
+// Places times on a timeline that is `width` pixels wide.
+function scale(start, end, width) {
+  const at = t => (Math.min(Math.max(t, start), end) - start) / (end - start) * 100, px = t => at(t) / 100 * width;
+  const step = STEPS.find(s => s / (end - start) * width >= 80) || STEPS.at(-1), offset = new Date(now * 1000).getTimezoneOffset() * 60, ticks = [];
+  for (let t = Math.ceil((start - offset) / step) * step + offset; t < end; t += step) ticks.push(t);
+  const label = t => {
+    const text = new Date(t * 1000).getHours() || t % 3600 ? clock(t) : day(t), right = px(t) + text.length * 6.4 + 4;
+    return right > width || t < now && right > px(now) ? "" : text;
+  };
+  return { at, px, grid: labels => [...ticks.map(t => h("span", { class: "tick", style: { left: `${at(t)}%` } }, labels && label(t))),
+    h("span", { class: "now", style: { left: `${at(now)}%` } })] };
+}
+function bar(c, { at, px }, key, titled) {
+  const [look, word] = outcome(c), end = c.end || now, t = tasks.get(c.task), room = px(end) - px(c.start);
+  return h("a", { class: `bar ${look}${room < (titled ? 24 + 7 * `#${c.task}`.length : 5 + 6.2 * `#${c.task}`.length) ? " narrow" : ""}`, style: { left: `${at(c.start)}%`, width: `${at(end) - at(c.start)}%` },
+    href: `#task-${c.task}`, "data-key": key, "aria-label": `#${c.task} ${t.title}, ${word}`,
+    "data-tip": `#${c.task} ${t.title}\n${word}, ${span(end - c.start)} from ${when(c.start)}` }, `#${c.task}${titled ? ` ${t.title}` : ""}`);
+}
+const claimLeft = (task, { at }) => task && task.lease_until > now ? h("span", { class: "lease live", style: { left: `${at(now)}%`, width: `${at(task.lease_until) - at(now)}%` },
+  "data-tip": `Claim expires in ${span(task.lease_until - now)} unless ${task.owner} runs a crew command` }) : null;
+
+function drawAgents(open) {
+  const range = Number($("range").value), start = now - range, line = scale(start, now + Math.max(data.lease, range * 0.06), trackWidth || innerWidth / 2);
+  const rows = [];
+  for (const agent of data.agents) {
+    const claims = data.claims.filter(c => c.agent === agent.name && (c.end || now) > start);
+    if (!agent.active && !claims.length && open !== agent.name) continue;
+    const task = taskOf(agent.name);
+    if (!matches(agent.name, task ? `#${task.id} ${task.title}` : "")) continue;
+    const [look, word] = condition(agent, task);
+    rows.push(h("div", { class: `row${agent.active ? "" : " gone"}${open === agent.name ? " open" : ""}`, "data-key": `row-${agent.name}` },
+      h("a", { class: "name cut", href: open === agent.name ? "#board" : `#agent-${agent.name}`, "data-key": `name-${agent.name}`, "aria-current": open === agent.name && "true", "data-tip": `${agent.name}\nBranch ${agent.branch}\nJoined ${span(now - agent.joined_at)} ago` }, agent.name),
+      h("span", { class: "state" }, dot(look), word),
+      agent.assigned ? h("a", { class: "id", href: `#task-${agent.assigned}`, "data-key": `a-${agent.name}`, "data-tip": `Assigned to #${agent.assigned} ${tasks.get(agent.assigned).title}` }, `#${agent.assigned}`) : h("span"),
+      h("span", { class: "cut" }, task ? taskLink(task, `t-${agent.name}`) : null),
+      h("div", { class: "track" }, line.grid(false), claims.map(c => bar(c, line, `c-${c.task}-${c.start}`)), claimLeft(task, line)),
+      h("span", { class: "num" }, String(data.landed.filter(l => l.agent === agent.name).length)),
+      h("span", { class: "num dim" }, span(now - agent.seen_at))));
+  }
+  patchChildren($("agents"), [
+    h("div", { class: "row head", "data-key": "head" }, h("span", {}, "Agent"), h("span", {}, "State"), h("span", {}, "Area"), h("span", {}, "Working on", h("span", { class: "key" },
+        h("span", {}, dot("done"), "finished"), h("span", {}, dot("back"), "given back"), h("span", {}, dot("expired"), "expired"),
+        h("span", {}, h("i", { class: "lease live" }), "claim left"))),
+      h("div", { class: "track" }, line.grid(true)), h("span", { class: "num" }, "Landed"), h("span", { class: "num" }, "Last seen")),
+    ...rows, ...(rows.length ? [] : [h("div", { class: "empty" }, words() ? "No agents match the filter." : "No agents yet. Start one and have it run .crew/crew join NAME.")])]);
+}
+
+function drawColumn([title, look], shown, open) {
+  let list = shown.filter(t => columnOf(t) === look);
+  const total = list.length;
+  if (look === "done") list = list.sort((a, b) => b.since - a.since).slice(0, DONE_LIMIT);
+  else if (look === "live") list.sort((a, b) => (b.state === "landing") - (a.state === "landing") || a.lease_until - b.lease_until);
+  else list.sort((a, b) => (b.state === "expired") - (a.state === "expired") || a.id - b.id);
+  return h("section", { class: "panel col", "aria-label": title, "data-key": look },
+    h("h2", {}, dot(look), title, h("span", { class: "dim" }, String(total))),
+    h("div", { class: "list", "data-scroll": look },
+      list.map(t => drawCard(t, t.id === open)),
+      total > list.length ? h("div", { class: "empty" }, `${total - list.length} older tasks hidden. Filter to find them.`) : null,
+      total ? null : h("div", { class: "empty" }, words() ? "No match." : "None.")));
+}
+
+function drawCard(t, open) {
+  const kids = children.get(t.id) || [], left = t.lease_until - now, waits = isBlocked(t) ? outside(t) : [];
+  return h("div", { class: `card${open ? " open" : ""}`, "data-key": `card-${t.id}` },
+    h("div", { class: "title" }, h("a", { href: open ? "#board" : `#task-${t.id}`, "aria-current": open && "true", "data-key": `k-${t.id}` }, h("span", { class: "id" }, `#${t.id}`), ` ${t.title}`)),
+    waits.length ? h("div", { class: "needs" }, "Waiting for ", idList(waits, `w-${t.id}`)) : null,
+    h("div", { class: "meta" },
+      t.state === "expired" ? h("span", { class: "late" }, "Expired, was ", who(t.owner, `o-${t.id}`)) : t.owner ? who(t.owner, `o-${t.id}`) : null,
+      t.state === "landing" ? h("span", { class: "state" }, dot("landing"), "landing") : null,
+      kids.length ? h("span", { class: "pips", "data-tip": kids.map(k => `#${k.id} ${k.title}: ${STATE[k.state].toLowerCase()}`).join("\n") },
+        kids.slice(0, 24).map(k => dot(LOOK[k.state]))) : null,
+      t.parent ? h("span", { class: "cut" }, `in #${t.parent} ${tasks.get(t.parent).title}`) : null,
+      h("span", { class: "right" }, [
+        kids.length ? `${kids.filter(k => k.state === "done").length}/${count(kids.length, "subtask")}` : null,
+        t.notes ? count(t.notes, "note") : null,
+        isActive(t) ? `${span(left)} left` : span(now - t.since)].filter(Boolean).join(" · "))),
+    isActive(t) ? h("div", { class: `left ${LOOK[t.state]}` }, h("i", { style: { width: `${Math.min(100, left / data.lease * 100)}%` } })) : null);
+}
+
+// Events as sentences. `on` is the task a list belongs to and `self` the agent, so neither is repeated.
+function describe(e, { on = null, self = null } = {}) {
+  const key = `e-${e.id}`, t = e.task && tasks.get(e.task), it = on && e.task === on ? "it" : t ? taskLink(t, `${key}-t`) : null;
+  const say = verb => self === e.agent ? `${verb[0].toUpperCase()}${verb.slice(1)} ` : [who(e.agent, `${key}-a`), ` ${verb} `];
+  const more = text => text ? h("span", { class: "dim" }, `: ${text}`) : null, agent = name => who(name, `${key}-b`);
+  switch (e.action) {
+    case "join": return [say("joined on"), e.detail];
+    case "leave": return e.detail === e.agent ? say("left the team") : [say("marked"), agent(e.detail), " as left"];
+    case "announce": return [self === e.agent ? "Announced" : [who(e.agent, `${key}-a`), " announced"], more(e.detail)];
+    case "assign": return [say("assigned"), agent(e.detail), " to ", it];
+    case "after": return [say("changed what"), it, " comes after: ", idText(e.detail, key)];
+    case "stop": {
+      const [target] = e.detail.split(": ", 1);
+      return [say("stopped"), target === "team" ? "the whole team" : agent(target), more(e.detail.slice(target.length + 2))];
+    }
+    case "resume": return [say("resumed"), e.detail === "team" ? "the whole team" : agent(e.detail)];
+    case "split": return [say("split"), it, ` ${e.detail} ${e.detail === "into 1" ? "subtask" : "subtasks"}`];
+    case "restore": return [say("restored the database"), e.detail];
+    case "note": return [say("posted a note"), it && ["on ", it]];
+    case "release": {
+      // Only the lead or a person releases a task for someone else. An agent's own words are its reason.
+      const [, name, rest] = isBoss(e.agent) && e.detail.match(/^([a-z0-9-]+) (?:was stopped; ([^]+)|left$)/) || [];
+      if (rest) return [say("released"), it, " because ", agent(name), " was stopped", h("span", { class: "dim" }, `. ${rest[0].toUpperCase()}${rest.slice(1)}.`)];
+      if (name) return [say("released"), it, " because ", agent(name), " left"];
+      if (it === "it") return [say("gave"), "it back", more(e.detail)];
+    }
+  }
+  return [say(VERB[e.action] || e.action), it, e.action === "add" || t && e.detail === t.title ? null : more(e.detail)];
+}
+const eventRow = (e, about) => h("div", { class: "item", "data-key": `e-${e.id}` }, ago(e.at), describe(e, about));
+const orderRow = a => h("div", { class: "item order", "data-key": `order-${a.id}` }, ago(a.at), h("b", {}, "To everyone: "), a.body);
+const pastRows = (past, rows) => [past.error ? h("div", { class: "empty late" }, `Could not load the full history (${past.error}). These are only the latest entries.`) : null, rows];
+
+function drawActivity(missing) {
+  // Notes and announcements carry their text in their own tables, so they replace the bare events here.
+  // Finishing or releasing a task also posts its text as a note, which would say the same thing twice.
+  const said = new Set(data.events.filter(e => ["done", "release"].includes(e.action)).flatMap(e => [`${e.task} ${e.detail}`, `${e.task} Released: ${e.detail}`]));
+  const feed = [
+    ...data.events.filter(e => e.action !== "note" && e.action !== "announce" && matches(e.agent, e.detail, e.task ? `#${e.task} ${tasks.get(e.task).title}` : "")).map(e => [e.at, e.id, () => eventRow(e)]),
+    ...data.notes.filter(n => !said.has(`${n.task} ${n.body}`) && matches(n.agent, n.body, n.task ? `#${n.task}` : "")).slice(0, 300).map(n => [n.at, 1e9 + n.id, () => h("div", { class: "item", "data-key": `n-${n.id}` },
+      ago(n.at), who(n.agent, `n-${n.id}-a`), n.task ? [" on ", idLink(n.task, `n-${n.id}-t`)] : null, `: ${n.body}`)]),
+    ...data.announcements.slice(3).filter(a => matches(a.body)).map(a => [a.at, 2e9 + a.id, () => orderRow(a)]),
+  ].sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, 300);
+  return h("aside", { class: "panel col flat", "aria-label": "Activity", "data-key": "activity" },
+    h("h2", {}, "Activity"),
+    h("div", { class: "list", "data-scroll": "activity" },
+      missing ? h("div", { class: "item late" }, `There is no task #${missing}.`) : null,
+      data.announcements.slice(0, 3).map(orderRow), feed.map(f => f[2]()),
+      feed.length ? null : h("div", { class: "empty" }, words() ? "No match." : "Nothing yet.")));
+}
+
+function drawTask(t) {
+  const row = (k, list) => h("div", { class: "link", "data-key": `${list}-${k.id}` }, dot(LOOK[k.state]), h("span", { class: "cut", "data-tip": k.title }, taskLink(k, `${list}-${k.id}-t`)),
+    h("span", { class: "right" }, STATE[k.state], k.owner ? [" ", who(k.owner, `${list}-${k.id}-a`)] : null));
+  const section = (title, ...rows) => rows.flat().length ? [h("h3", { class: "sub" }, title), rows] : null;
+  const above = [];
+  for (let p = t.parent; p; p = tasks.get(p).parent) above.unshift(tasks.get(p));
+  const kids = children.get(t.id) || [], past = recordOf("task", t.id), landed = data.landed.find(l => l.task === t.id);
+  const claims = data.claims.filter(c => c.task === t.id).reverse(), waits = isBlocked(t) ? outside(t) : [], kidsLeft = t.waiting_for.length - outside(t).length;
+  // A subtask also waits for whatever the tasks above it come after, which its own list would not explain.
+  const inherited = [...above].reverse().map(p => [p, p.needs.filter(n => t.waiting_for.includes(n) && !t.needs.includes(n))]).filter(x => x[1].length);
+  const waiting = isBlocked(t) ? [waits.length ? idList(waits, "state") : null, waits.length && kidsLeft ? " and " : "", kidsLeft ? count(kidsLeft, "unfinished subtask") : ""] : null;
+  const facts = [["State", t.state === "waiting" ? ["Waiting for ", waiting] : t.state === "expired" ? h("span", { class: "late" }, STATE.expired) : STATE[t.state]],
+    ["Waiting for", t.state === "expired" && waiting],
+    [t.state === "done" ? "Done by" : t.state === "expired" ? "Was with" : "Agent", t.owner && who(t.owner, "owner")],
+    ["Claim", t.lease_until && (t.lease_until > now ? `${span(t.lease_until - now)} left` : `Expired ${span(now - t.lease_until)} ago`)],
+    ["Added by", [who(t.created_by, "creator"), `, ${span(now - t.created_at)} ago`]],
+    ["Landed", landed && [`${when(landed.at)} from ${landed.branch} as `, h("code", { "data-tip": landed.commit_sha }, landed.commit_sha.slice(0, 10))]], ["Summary", landed && landed.summary !== t.title && landed.summary]];
+  return h("aside", { class: "panel col flat task", "aria-label": `Task ${t.id}`, "data-key": `task-${t.id}` },
+    h("h2", { tabindex: -1, "data-head": "" }, dot(LOOK[t.state]), `Task #${t.id}`, h("a", { class: "close", href: "#board", "data-key": "close" }, "Show activity")),
+    h("div", { class: "list", "data-scroll": `task-${t.id}` },
+      h("div", { class: "block" }, h("h3", {}, t.title), h("dl", {}, facts.filter(f => f[1]).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
+      t.body ? h("div", { class: "block" }, t.body) : null,
+      section("Comes after", t.needs.map(n => row(tasks.get(n), "need"))),
+      inherited.map(([p, ids]) => section(["Waiting for these, because ", idLink(p.id, `because-${p.id}`), " comes after them", isActive(t) ? `. ${t.owner} had already claimed this one and can carry on` : null], ids.map(n => row(tasks.get(n), `from-${p.id}`)))),
+      section("Needed by", data.tasks.filter(k => k.needs.includes(t.id)).map(k => row(k, "next"))),
+      section("Part of", above.map(k => row(k, "above"))),
+      section(`Subtasks, ${kids.filter(k => k.state === "done").length} of ${kids.length} done`, kids.map(k => row(k, "kid"))),
+      section("Claims", claims.map(c => h("div", { class: "item", "data-key": `tc-${c.start}` }, h("span", { class: "right" }, `${span((c.end || now) - c.start)} from ${when(c.start)}`), dot(outcome(c)[0]), " ", who(c.agent, `tc-${c.start}-a`), `: ${outcome(c)[1].toLowerCase()}`))),
+      section("Notes", past.notes.map(n => h("div", { class: "item", "data-key": `n-${n.id}` }, ago(n.at), who(n.agent, `n-${n.id}-a`), `: ${n.body}`))),
+      section("History", pastRows(past, past.events.filter(e => e.action !== "note").map(e => eventRow(e, { on: t.id }))))));
+}
+
+// Whether someone else's event was about this agent, alone or with the whole team.
+const aimedAt = (e, name) => e.agent !== name && (e.action === "stop" ? e.detail.startsWith(`${name}: `) || e.detail.startsWith("team: ") && e.at >= agents.get(name).joined_at
+  : e.action === "resume" && e.detail === "team" ? e.at >= agents.get(name).joined_at : e.action === "release" ? e.detail.startsWith(`${name} was stopped;`) || e.detail === `${name} left`
+  : ["resume", "assign", "leave"].includes(e.action) && e.detail === name);
+
+const sheet = (name, title, key, rows, total, none, extra) => h("section", { class: "panel col flat", "aria-label": title, "data-key": key }, h("h2", {}, title, h("span", { class: "dim" }, String(rows.length))),
+  h("div", { class: "list", "data-scroll": `${name}-${key}` }, extra, rows.length ? key === "claims" ? h("table", {}, h("thead", {}, h("tr", {}, ["Started", "Task", "Outcome", "Took"].map(x => h("th", { scope: "col" }, x)))), h("tbody", {}, rows)) : rows
+    : h("div", { class: "empty" }, total ? "No match." : none)));
+const notesOf = past => past.notes.filter(n => matches(n.body, n.task ? taskText(tasks.get(n.task)) : "")).map(n => h("div", { class: "item", "data-key": `n-${n.id}` }, ago(n.at), n.task ? h("div", { class: "dim" }, taskLink(tasks.get(n.task), `n-${n.id}-t`)) : null, n.body));
+const historyOf = (events, name) => events.filter(e => matches(h("p", {}, describe(e)).textContent)).map(e => eventRow(e, { self: name }));
+const figure = (value, label, tip) => h("span", { "data-tip": tip }, h("b", {}, value), h("span", { class: "dim" }, label));
+
+function drawBoss(name) {
+  const past = recordOf("agent", name), of = action => past.events.filter(e => e.action === action).length;
+  return h("div", { class: "agent boss", "data-key": `agent-${name}` },
+    h("section", { class: "panel about", "aria-label": name },
+      h("h2", { tabindex: -1, "data-head": "" }, name, h("a", { class: "close", href: "#board", "data-key": "close" }, "Show board")),
+      h("div", { class: "body" }, h("p", {}, BOSSES[name]), h("div", { class: "figures" }, [["add", "task"], ["announce", "announcement"], ["stop", "stop"]].map(([action, word]) => figure(String(of(action)), `${word}${of(action) === 1 ? "" : "s"} ${{ add: "added", announce: "made", stop: "given" }[action]}`))))),
+    sheet(name, "Notes", "notes", notesOf(past), past.notes.length, "No notes yet."),
+    sheet(name, "Full history", "history", historyOf(past.events, name), past.events.length, "Nothing yet.", pastRows(past)));
+}
+
+function drawAgent(name) {
+  const agent = agents.get(name);
+  if (!agent && isBoss(name)) return drawBoss(name);
+  if (!agent) return h("div", { class: "panel empty", "data-key": "nobody" }, h("span", { tabindex: -1, "data-head": "" }, `No agent is called ${name}. `), h("a", { class: "go", href: "#board" }, "Show board"));
+  const task = taskOf(name), [look, word] = condition(agent, task), stops = agent.active ? stopsFor(name) : [], area = agent.assigned && tasks.get(agent.assigned);
+  const past = recordOf("agent", name), orders = ["lead", "person"].map(boss => recordOf("agent", boss)), broken = [past, ...orders].find(x => x.error) || past;
+  // Any agent can stop the team, so the latest events are searched as well.
+  const events = [...new Map([...past.events, ...[...data.events.filter(e => e.action === "stop"), ...orders.flatMap(o => o.events)].filter(e => aimedAt(e, name))].map(e => [e.id, e])).values()].sort((a, b) => b.at - a.at || b.id - a.id);
+  const claims = data.claims.filter(c => c.agent === name).reverse(), landed = data.landed.filter(l => l.agent === name), length = c => (c.end || now) - c.start;
+  const of = (...kinds) => claims.filter(c => kinds.includes(c.outcome)), took = of("land", "done").map(length).sort((a, b) => a - b), half = took.length >> 1;
+  const median = took.length ? span(took.length % 2 ? took[half] : (took[half - 1] + took[half]) / 2) : "None";
+  const fact = (term, ...value) => [h("dt", {}, term), h("dd", {}, value)];
+  const failed = past.events.filter(e => e.action === "land-failed").length, since = Math.min(agent.joined_at, ...claims.map(c => c.start));
+  const busy = claims.reduce((sum, c) => sum + length(c), 0) / Math.max(1, (agent.active ? now : agent.seen_at) - since);
+
+  // Its whole time on the team, whatever range the table above shows.
+  const start = Math.min(agent.joined_at, ...claims.map(c => c.start)), length0 = Math.max(600, now - start);
+  const line = scale(now - length0, Math.max(now + length0 * 0.03, isActive(task || {}) ? task.lease_until : 0), $("work").clientWidth - 22);
+  const list = (...rest) => sheet(name, ...rest);
+  const claimText = c => `${taskText(tasks.get(c.task))} ${outcome(c)[1]}`;
+
+  return h("div", { class: "agent", "data-key": `agent-${name}` },
+    h("section", { class: "panel about", "aria-label": `Agent ${name}` },
+      h("h2", { tabindex: -1, "data-head": "" }, name, h("span", { class: "state" }, dot(look), h("span", {}, word, task ? [stops.length ? ", holding " : word === "Expired" ? " on " : word === "Landing" ? " " : " on ", taskLink(task, "now")] : null,
+        task ? h("span", { class: "dim" }, task.lease_until > now ? `, ${span(task.lease_until - now)} left on its claim` : `, claim ran out ${span(now - task.lease_until)} ago`) : null)),
+        h("a", { class: "close", href: "#board", "data-key": "close" }, "Show board")),
+      h("div", { class: "body" },
+        stops.map(s => h("div", { class: "stopped", "data-key": `why-${s.target}` }, s.target === "*" ? "The whole team was" : "It was", stopWords(s, `why-by-${s.target}`))),
+        h("dl", {}, fact("Assigned to", area ? taskLink(area, "area") : "Nothing"), fact("Joined", `${when(agent.joined_at)}, ${span(now - agent.joined_at)} ago`), fact("Branch", agent.branch), fact("Last seen", `${span(now - agent.seen_at)} ago`)),
+        h("div", { class: "figures" }, figure(String(took.length), took.length === 1 ? "task finished" : "tasks finished"), figure(median, "median time per task", "From claiming a task to finishing it"),
+          figure(String(of("expire").length), of("expire").length === 1 ? "claim lost" : "claims lost", "Claims that expired before the task was finished"), figure(String(of("split", "release").length), "given back or split", "Claims it ended without finishing, including any released by a stop"),
+          failed ? figure(String(failed), failed === 1 ? "failed landing" : "failed landings") : null, figure(`${Math.min(100, Math.round(busy * 100))}%`, "of its time on tasks")))),
+    h("section", { class: "panel life", "aria-label": `Timeline of ${name}'s claims` }, h("div", { class: "track axis head" }, line.grid(true)),
+      h("div", { class: "track claims" }, line.grid(false), stops.map(s => h("span", { class: "halt", style: { left: `${line.at(s.at)}%`, width: `${line.at(now) - line.at(s.at)}%` }, "data-tip": `Stopped for ${span(now - s.at)}` })),
+        [...claims].reverse().map(c => bar(c, line, `l-${c.task}-${c.start}`, true)), claimLeft(task, line))),
+    list("Claims", "claims", claims.filter(c => matches(claimText(c))).map(c => h("tr", { "data-key": `r-${c.task}-${c.start}` }, h("td", {}, when(c.start)), h("td", {}, taskLink(tasks.get(c.task), `r-${c.task}-${c.start}-t`)),
+      h("td", {}, dot(outcome(c)[0]), outcome(c)[1]), h("td", {}, span(length(c))))), claims.length, "It has not claimed a task yet."),
+    list("Landed", "landed", landed.filter(l => matches(taskText(tasks.get(l.task)), l.summary, l.commit_sha)).map(l => h("div", { class: "item", "data-key": `land-${l.id}` }, ago(l.at), taskLink(tasks.get(l.task), `land-${l.id}-t`),
+      l.summary === tasks.get(l.task).title ? null : h("div", { class: "dim" }, l.summary), h("div", {}, h("code", { "data-tip": `${l.commit_sha}\nFrom ${l.branch}` }, l.commit_sha.slice(0, 10))))), landed.length, "It has not landed anything yet."),
+    list("Notes", "notes", notesOf(past), past.notes.length, "It has not posted a note."),
+    list("Full history", "history", historyOf(events, name), events.length, "Nothing yet.", pastRows(broken)));
+}
+
+function fresh(text, bad) {
+  $("fresh").textContent = text;
+  $("fresh").classList.toggle("bad", !!bad);
+}
+
+async function poll() {
+  try {
+    const response = await fetch("/api/state", { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const next = await response.json(), body = JSON.stringify({ ...next, now: 0 }), retry = [...histories.values()].filter(entry => entry.error);
+    data = next;
+    for (const entry of retry) entry.stamp = null;
+    // Redraw on change, and every 15 seconds so ages and leases stay right.
+    if (body !== lastBody || retry.length || Date.now() - drawnAt > 15000) { lastBody = body; draw(); }
+    fresh(`Live, ${new Date().toLocaleTimeString()}`);
+  } catch (error) {
+    console.error(error);
+    fresh(`Not updating (${error.message}). Is crew board still running?`, true);
+  }
+  setTimeout(poll, 2000);
+}
+
+const redraw = () => data && draw();
+let left = null;  // What had focus when a view was opened, to return to it when the view closes.
+addEventListener("hashchange", () => {
+  if (!data) return;
+  const from = document.activeElement?.dataset?.key;
+  $("tip").textContent = "";
+  draw();
+  const closed = !route().task && !route().agent;
+  if (document.activeElement === document.body || !document.activeElement.dataset.key) document.querySelector(closed && left ? `[data-key="${CSS.escape(left)}"]` : "[data-head]")?.focus({ preventScroll: true });
+  if (!closed && from && from !== "close") left = from;
+  document.querySelector(".row.open")?.scrollIntoView({ block: "nearest" });
+  if (innerWidth > 1000) document.querySelector(".card.open")?.scrollIntoView({ block: "nearest" });
+  // On a narrow screen the page scrolls, so bring what was opened into view.
+  if (!closed && innerWidth <= 1000) document.querySelector("[data-head]")?.scrollIntoView({ block: "start" });
+});
+addEventListener("keydown", event => { if (event.key === "Escape" && !event.target.matches("input, select") && /^#(task|agent)-/.test(location.hash)) location.hash = "board"; });
+addEventListener("resize", redraw);
+$("filter").addEventListener("input", redraw);
+$("range").addEventListener("change", redraw);
+$("design").addEventListener("change", () => { location.href = `/${$("design").value}${location.hash}`; });
+// Coming back to this page with the back button must not show the design that was picked when leaving it.
+addEventListener("pageshow", () => { if (data) $("design").value = DESIGN; });
+document.addEventListener("scroll", event => { if (event.target.dataset?.scroll) scrolls.set(event.target.dataset.scroll, event.target.scrollTop); }, true);
+
+function tip(event) {
+  const target = event.target.closest?.("[data-tip]");
+  $("tip").textContent = target ? target.dataset.tip : "";
+  if (!target) return;
+  const box = target.getBoundingClientRect(), own = $("tip").getBoundingClientRect();
+  const x = event.type === "focusin" ? box.left : event.clientX;
+  $("tip").style.left = `${Math.min(x, innerWidth - own.width - 8)}px`;
+  $("tip").style.top = `${box.bottom + own.height + 6 > innerHeight ? box.top - own.height - 4 : box.bottom + 4}px`;
+}
+document.addEventListener("pointermove", tip);
+document.addEventListener("focusin", event => { if (event.target.matches(":focus-visible")) tip(event); });
+document.addEventListener("focusout", () => { $("tip").textContent = ""; });
+
+poll();
+</script>
+</body>
+</html>

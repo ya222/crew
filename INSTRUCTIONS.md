@@ -19,14 +19,23 @@ commands, start each one with `cd YOUR_WORKTREE &&`.
 1. Break the goal into tasks. Say in the body what finished looks like.
    ```
    .crew/crew add "Parse the config file" --body "Reads crew.toml. Missing keys raise. Test included."
-   .crew/crew add "Validate ports" --parent 1
+   .crew/crew add "Validate ports" --parent 1           # part of task 1
+   .crew/crew add "Load config at startup" --after 1    # cannot start until task 1 is done
+   ```
+   A task becomes ready when its subtasks and everything it comes after are done. Subtasks also wait
+   for whatever their parent comes after. Use `--after` only where the work truly needs the other
+   task's code, because every dependency leaves helpers with less to do in parallel. To change it
+   later, give the full new list, or none to clear it:
+   ```
+   .crew/crew after 3 1 2
    ```
 2. Post the plan and any rules every helper needs.
    ```
    .crew/crew announce "Task 1 is the critical path. Do not touch the public API."
    ```
 3. Start helpers. Give each one a name, and tell it to read `.crew/AGENTS.md` and join as a helper.
-4. Optionally point helpers at an area. `claim` then stays inside that task and its children.
+4. Optionally, once helpers have joined, point them at an area. `claim` then stays inside that task
+   and its children.
    ```
    .crew/crew assign 1 ada grace
    ```
@@ -36,9 +45,16 @@ commands, start each one with `cd YOUR_WORKTREE &&`.
 Early estimates are often too pessimistic. Before you drop a task as infeasible, split it and have
 someone try a piece.
 
+Ready tasks are claimed lowest number first, so add the most important ones first.
+
+When the goal is met, check that every helper has left (a stopped one cannot, so tell your user about
+it instead), then run `.crew/crew snapshot` and tell your
+user that `.crew/crew.db` is ready to commit.
+
 If a helper is gone for good, run `.crew/crew leave NAME`. This frees its task and keeps its branch.
 
-Keep the main checkout clean and on the main branch. Landing fails otherwise.
+Keep the main checkout clean and on the main branch. Landing fails otherwise. While someone is landing,
+it briefly shows staged changes. `status` says so. Leave them alone.
 
 ## Helper
 
@@ -57,10 +73,16 @@ Keep the main checkout clean and on the main branch. Landing fails otherwise.
    .crew/crew claim        # next ready task
    .crew/crew claim 12     # a specific one
    ```
+   Then run `git merge main` in your worktree, so you have the work this task builds on.
 4. If it is too big to finish in one go, split it. Your claim is released, and the parent becomes
    ready again when its children are done.
    ```
    .crew/crew split "Read the file" "Report bad keys"
+   ```
+   If it turns out to need another task first, say so. Your claim is released, and the task becomes
+   ready again when that one is done.
+   ```
+   .crew/crew after 12 9
    ```
 5. Do the work, and commit it on your branch.
 6. Finish it.
@@ -68,7 +90,12 @@ Keep the main checkout clean and on the main branch. Landing fails otherwise.
    .crew/crew land "Parse the config file"      # code: merges main, runs the check, merges to main
    .crew/crew done "No change needed: ..."      # no code
    ```
-7. Claim the next task. Do not wait to be told. When nothing is ready, run `.crew/crew leave`.
+7. Claim the next task. Do not wait to be told. If nothing is ready but work is unfinished, wait for
+   some, because finished or expired tasks make others ready. Leave only when every task is done.
+   ```
+   .crew/crew claim --wait 5     # tries for up to 5 minutes
+   .crew/crew leave
+   ```
 
 Post a note when you learn something another agent needs, or when you are blocked. It attaches to
 your current task.
@@ -92,7 +119,12 @@ crew says you hold no live claim, stop and claim again before you continue.
 ## Rules
 
 - Do not commit, merge or push to main yourself. Use `land`.
-- Do not write to the database with anything but crew. `.crew/crew sql "SELECT ..."` is read-only.
+- Do not write to the database with anything but crew. To read it, use `.crew/crew show ID`,
+  `.crew/crew tree` or `.crew/crew sql "SELECT ..."`. Tasks are in the `subtasks` table.
 - Do not put secrets or personal details in tasks or notes. The database is committed to Git.
 - If you see something unsafe, run `.crew/crew stop "REASON"`. This halts the whole team.
-- If crew prints `STOPPED`, stop working and report to your user. Only a person can resume.
+- If crew prints `crew: STOPPED`, you or the whole team are stopped. Leave your work as it is, stop,
+  and report to your user. Only a person can resume.
+- If only another agent is stopped, carry on. Its task is released, so anyone can claim it. The task's
+  notes name the branch and worktree that may hold unfinished work. You may copy from them, but do not
+  change them, and review what you copy as if it were your own.

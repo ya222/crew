@@ -1,7 +1,7 @@
 # crew
 
-Coordination for a small team of coding agents working in one Git repo. It is one Python file, one
-HTML page, a SQLite database and a page of agent instructions, all copied into your project.
+Coordination for a small team of coding agents working in one Git repo. It is one Python file, a
+live board, a SQLite database and a page of agent instructions, all copied into your project.
 
 It follows the setup in
 [Safely scaling multi-agent teams with Claude Fable 5.2](https://claude.dev/blog/safely-scaling-multi-agent-teams-with-fable-5-2/):
@@ -24,13 +24,16 @@ It adds:
 
 | Path | Purpose |
 | --- | --- |
-| `.crew/crew`, `.crew/board.html` | The command and the live board |
+| `.crew/crew`, `.crew/boards/` | The command and the designs of the live board |
 | `.crew/AGENTS.md` | Instructions for the lead and helpers |
-| `.crew/config.json` | Main branch, check command and claim length |
+| `.crew/config.json` | Main branch, check command, claim length and board design |
 | `.crew/crew.db` | Committed copy of the database |
 | `.crew/live.db` | The database in use, ignored by Git |
 | `.githooks/` | The guard on main (or your existing `core.hooksPath` folder) |
 | `AGENTS.md`, `CLAUDE.md` | A pointer to the instructions |
+
+To update a project to the current version, run `./crew upgrade ~/workspace/my-project` when no agents
+are active, then commit the changes. Existing tasks and history are kept.
 
 In a fresh clone, run `.crew/crew init` once to turn on the hooks and restore the database.
 
@@ -46,8 +49,21 @@ To watch, run:
 ```
 
 Open the address it prints. The board shows who is working on what, a timeline of every claim, each
-task by state, and a feed of notes and events. Select a task to see its history. The board is
-read-only and only reachable from your own machine.
+task by state, and a feed of notes and events. Select a task or an agent to see its full history. The
+board is read-only and only reachable from your own machine.
+
+It comes in four designs with the same features:
+
+| Name | Look |
+| --- | --- |
+| `transit` | A transit map, with main as the trunk and each agent as a line. The default. |
+| `headquarters` | Pixel-art characters and a task tree |
+| `tower` | Flight strips moving between bays |
+| `classic` | A plain board |
+
+Switch with the picker on the page, or open one directly, such as `/tower`. To change the project's
+default, set `board` in `.crew/config.json` or pass `--board` to `install`. To change it for one run,
+use `.crew/crew board --design tower`.
 
 To step in:
 
@@ -62,6 +78,8 @@ To step in:
 
 - **Claims** are atomic and expire unless renewed. Every crew command an agent runs renews its claim.
 - **Splitting** a task creates children and releases it. The parent is ready again when they are done.
+- **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's children wait for them too, and
+  crew refuses any that would deadlock.
 - **Landing** takes a lock, merges main into the agent's branch, runs the check there, then makes a
   merge commit on main. A conflict or failed check leaves main untouched.
 - **The database is committed by landing**, in the same merge commit as the code. Agents use the
@@ -72,7 +90,8 @@ To step in:
 ## Limits
 
 - **Stopping is cooperative.** It blocks claims and landings, and tells agents to stop the next time
-  they run crew. It does not kill processes.
+  they run crew. It does not kill processes. Stopping one agent also releases its task, with a note
+  naming the branch and worktree that may hold unfinished work.
 - **The guard and audit log are not a security boundary.** An agent with a shell can bypass Git hooks
   or give a false name. There is no sandbox.
 - **One machine at a time.** If two clones both land work, their copies of `crew.db` conflict.
@@ -80,7 +99,7 @@ To step in:
 
 ## Adding actions to the board
 
-The page reads `/api/state` and works nothing out about claims itself. A button should send a POST
+The pages read `/api/state` and `/api/history`, and take every task's state from there. A button should send a POST
 that calls the same `cmd_` function as the CLI, so both follow the same rules. That endpoint must
 check the `Origin` header and a per-run token, because any website can send a POST to localhost.
 

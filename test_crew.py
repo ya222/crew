@@ -105,6 +105,21 @@ class CrewTest(unittest.TestCase):
         self.assertTrue((self.root / "ada.txt").exists() and (self.root / "grace.txt").exists())
         self.assertEqual(self.sql("SELECT COUNT(*) FROM landed"), ["2"])
 
+    def test_status_shows_a_landing_in_progress(self):
+        config = self.root / ".crew/config.json"
+        config.write_text(config.read_text().replace(self.check, "sleep 3"))
+        self.git("commit", "-qam", "slow check")
+        self.crew("add", "one")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.commit(ada, "feature.txt")
+        with ThreadPoolExecutor() as pool:
+            landing = pool.submit(self.crew, "land", "x", cwd=ada)
+            time.sleep(1.5)
+            self.assertIn("landing now", self.crew("status"))
+            landing.result()
+        self.assertNotIn("landing now", self.crew("status"))
+
     def test_failed_check_and_conflict_leave_main_alone(self):
         before = self.git("rev-parse", "main")
         self.crew("add", "one")
@@ -161,12 +176,76 @@ class CrewTest(unittest.TestCase):
         self.crew("assign", "2", "ada")
         self.assertIn("#2", self.crew("claim", cwd=ada))
         self.crew("split", "left", "right", cwd=ada)
-        self.assertIn("waiting on its children", self.crew("claim", "2", cwd=ada, ok=False))
+        self.assertIn("waiting for #3, #4", self.crew("claim", "2", cwd=ada, ok=False))
         for child in ("#3", "#4", "#2"):
             self.assertIn(child, self.crew("claim", cwd=ada))
             self.crew("done", "ok", cwd=ada)
         self.assertIn("in your assignment", self.crew("claim", cwd=ada, ok=False))
+        self.assertIn("child #3 left [done]", self.crew("show", "2"))
         self.assertIn("#1", self.crew("claim", "--any", cwd=ada))
+
+    def test_dependencies_hold_back_a_task_and_its_children(self):
+        self.crew("add", "store")
+        self.crew("add", "values")
+        self.crew("add", "import", "--after", "1", "2")
+        self.crew("add", "read rows", "--parent", "3")
+        ada, grace = self.join("ada"), self.join("grace")
+        self.assertIn("waiting for #1, #2", self.crew("claim", "4", cwd=ada, ok=False))
+        self.assertIn("#1", self.crew("claim", cwd=ada))
+        self.assertIn("#2", self.crew("claim", cwd=grace))
+        self.crew("done", "ok", cwd=ada)
+        self.assertIn("no task is ready yet", self.crew("claim", cwd=ada, ok=False))
+        self.assertIn("#4 read rows [waiting for #2]", self.crew("tree"))
+        self.crew("done", "ok", cwd=grace)
+        self.assertIn("#4", self.crew("claim", cwd=ada))
+        self.crew("done", "ok", cwd=ada)
+        self.assertIn("#3", self.crew("claim", cwd=ada))
+
+    def test_dependencies_that_deadlock_are_refused(self):
+        self.crew("add", "parent")
+        self.crew("add", "later", "--after", "1")
+        for needs in ("1", "2"):  # Its own parent, and a task that waits for its parent.
+            self.assertIn("forever", self.crew("add", "child", "--parent", "1", "--after", needs,
+                                               ok=False))
+        self.assertIn("no task #9", self.crew("add", "x", "--after", "9", ok=False))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM subtasks"), ["2"])
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE action = 'add'"), ["2"])
+
+    def test_dependencies_can_change_later(self):
+        self.crew("add", "parent")
+        self.crew("add", "child", "--parent", "1")
+        self.crew("add", "other", "--after", "2")
+        # The loop is between the child and #3, and does not pass through #1 itself.
+        self.assertIn("forever", self.crew("after", "1", "3", ok=False))
+        self.assertIn("forever", self.crew("after", "2", "2", ok=False))
+        self.assertEqual(self.sql("SELECT task, needs FROM depends"), ["3\t2"])
+        ada, grace = self.join("ada"), self.join("grace")
+        self.crew("after", "3")
+        self.crew("claim", "3", cwd=ada)
+        self.assertIn("ada is working on #3", self.crew("after", "3", "2", ok=False))
+        self.assertIn("Released #3", self.crew("after", "3", "2", cwd=ada))
+        self.crew("claim", "2", cwd=grace)
+        self.crew("done", "ok", cwd=grace)
+        self.crew("claim", "3", cwd=ada)
+
+    def test_upgrade_keeps_the_data_of_an_older_project(self):
+        import sqlite3
+        self.crew("add", "kept")
+        db = sqlite3.connect(self.root / ".crew/live.db")
+        db.executescript("DROP TABLE depends; PRAGMA user_version = 1;")
+        db.close()
+        (self.root / ".crew/crew").write_text("old")
+        (self.root / ".crew/board.html").write_text("old")
+        config = (self.root / ".crew/config.json").read_text()
+        run(SOURCE, "./crew", "upgrade", str(self.root))
+        self.assertFalse((self.root / ".crew/board.html").exists())
+        self.crew("add", "next", "--after", "1")
+        self.assertIn("#2 next [waiting for #1]", self.crew("tree"))
+        self.assertEqual((self.root / ".crew/config.json").read_text(), config)
+        self.git("add", ".")
+        self.git("commit", "--allow-empty", "-qm", "upgrade")
+        self.join("ada")
+        self.assertIn("agents are active", run(SOURCE, "./crew", "upgrade", str(self.root), ok=False))
 
     def test_expired_claim_moves_and_the_old_owner_is_refused(self):
         self.crew("add", "one")
@@ -175,6 +254,9 @@ class CrewTest(unittest.TestCase):
         self.crew("claim", cwd=ada)
         time.sleep(2.5)
         self.assertIn("no live claim", self.crew("done", "late", cwd=ada, ok=False))
+        self.crew("add", "two")
+        self.crew("claim", "2", cwd=ada)
+        self.assertIn("ada: #2", self.crew("status"))
         self.crew("claim", cwd=grace)
         self.assertEqual(self.sql("SELECT agent FROM events WHERE action = 'expire'"), ["ada"])
 
@@ -206,6 +288,23 @@ class CrewTest(unittest.TestCase):
         self.crew("resume", "ada", stdin=terminal)
         self.crew("claim", cwd=ada)
 
+    def test_stopping_an_agent_frees_its_task_and_wakes_a_waiting_one(self):
+        self.crew("add", "one")
+        ada, grace = self.join("ada"), self.join("grace")
+        self.crew("claim", cwd=ada)
+        with ThreadPoolExecutor() as pool:
+            waiting = pool.submit(self.crew, "claim", "--wait", "1", cwd=grace)
+            time.sleep(1)
+            self.crew("stop", "off task", "--agent", "ada", env={"CLAUDECODE": "1"})
+            self.assertIn("branch crew/ada or uncommitted in .crew/worktrees/ada", waiting.result())
+        self.assertIn("ada: stopped", self.crew("status", cwd=grace))
+        self.assertIn("Only ada is stopped", self.crew("status", cwd=grace))
+        self.crew("done", "ok", cwd=grace)
+        self.assertIn("every task is done", self.crew("claim", "--wait", "1", cwd=grace, ok=False))
+        self.crew("stop", "enough")
+        self.assertEqual(self.sql("SELECT agent FROM events WHERE action = 'stop' ORDER BY id"),
+                         ["lead", "person"])
+
     def test_guard_blocks_agents_only_while_a_team_is_active(self):
         agent = {"CLAUDECODE": "1"}
         self.git("commit", "-q", "--allow-empty", "-m", "solo", env=agent)
@@ -233,6 +332,7 @@ class CrewTest(unittest.TestCase):
                 db.execute(query)
         db.close()
         self.assertIn("readonly", self.crew("sql", "DELETE FROM notes", ok=False))
+        self.assertIn("tables: ", self.crew("sql", "SELECT * FROM tasks", ok=False))
 
     def test_join_adopts_an_existing_worktree(self):
         other = self.root.parent / "given"
@@ -252,9 +352,34 @@ class CrewTest(unittest.TestCase):
         self.assertIn("already exists", output)
         self.assertFalse((other / ".crew").exists())
 
+    def test_board_design_comes_from_the_config_or_the_command_line(self):
+        config = self.root / ".crew/config.json"
+        self.assertEqual(json.loads(config.read_text())["board"], "transit")
+
+        def shown(port, *args):
+            server = subprocess.Popen([str(self.root / ".crew/crew"), "board", "--port", port, *args],
+                                      cwd=self.root, env=ENV, stdout=subprocess.PIPE, text=True)
+            try:
+                url = re.search(r"http://\S+", server.stdout.readline())[0]
+                return urllib.request.urlopen(url).read()
+            finally:
+                server.terminate()
+                server.wait()
+                server.stdout.close()
+
+        def file(name):
+            return (self.root / f".crew/boards/{name}.html").read_bytes()
+
+        config.write_text(config.read_text().replace('"transit"', '"tower"'))
+        self.assertEqual(shown("7497"), file("tower"))
+        self.assertEqual(shown("7498", "--design", "classic"), file("classic"))
+        config.write_text(config.read_text().replace('"tower"', '"fancy"'))
+        self.assertIn("unknown board 'fancy'", self.crew("board", ok=False))
+
     def test_board_serves_live_state(self):
-        for title in ("big", "stuck", "idle"):
+        for title in ("big", "stuck"):
             self.crew("add", title)
+        self.crew("add", "idle", "--after", "2")
         ada, grace = self.join("ada"), self.join("grace")
         self.crew("claim", "1", cwd=ada)
         self.crew("split", "child", cwd=ada)
@@ -269,12 +394,27 @@ class CrewTest(unittest.TestCase):
         def state():
             return json.load(urllib.request.urlopen(f"{url}/api/state"))
 
-        self.assertIn("<title>crew</title>", urllib.request.urlopen(url).read().decode())
+        def page(path):
+            return urllib.request.urlopen(url + path).read()
+
+        designs = state()["designs"]
+        self.assertEqual(designs, ["transit", "headquarters", "tower", "classic"])
+        self.assertEqual(len({page(f"/{name}") for name in designs}), 4)
+        self.assertEqual(page("/"), page("/transit"))
         self.assertEqual([t["state"] for t in state()["tasks"]],
-                         ["waiting", "claimed", "ready", "ready"])
+                         ["waiting", "claimed", "waiting", "ready"])
+        self.assertEqual(state()["tasks"][2]["needs"], [2])
+        self.assertEqual([t["waiting_for"] for t in state()["tasks"]], [[4], [], [2], []])
         self.assertEqual([c["outcome"] for c in state()["claims"]], ["split", "live"])
         self.crew("done", "ok", cwd=grace)
-        self.assertEqual(state()["tasks"][1]["state"], "done")
+        self.assertEqual([t["state"] for t in state()["tasks"]],
+                         ["waiting", "done", "ready", "ready"])
+        ada_history = json.load(urllib.request.urlopen(f"{url}/api/history?agent=ada"))
+        self.assertEqual([e["action"] for e in ada_history["events"]],
+                         ["split", "add", "claim", "join"])
+        task_history = json.load(urllib.request.urlopen(f"{url}/api/history?task=2"))
+        self.assertEqual([e["action"] for e in task_history["events"]], ["done", "claim", "add"])
+        self.assertEqual(task_history["notes"][0]["body"], "ok")
         request = urllib.request.Request(f"{url}/api/state", headers={"Host": "evil.example"})
         with self.assertRaises(urllib.error.HTTPError) as caught:
             urllib.request.urlopen(request)
