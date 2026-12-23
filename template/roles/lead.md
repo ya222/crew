@@ -13,8 +13,9 @@ main. crew updates it when something lands, and says so if it can't. To update i
    .crew/crew add "Validate ports" --parent 1 --minutes 15 --body "..."           # part of task 1
    .crew/crew add "Load config at startup" --after 1 --minutes 30 --body "..."    # starts when task 1 is done
    ```
-   - `--minutes` is how long an agent may hold the task: long enough not to rush, short enough that you hear soon if
-     it goes wrong. Waiting for a review does not count.
+   - `--minutes` is when you want to hear from crew if the task is not done: late enough for good work, early enough
+     to notice when it goes wrong. Waiting for a review does not count. Only you see it. Don't tell helpers, because
+     they give up on tasks when they think that they have little time.
    - A task becomes ready when its subtasks and everything it comes after are on main. Use `--after` only where the
      work truly needs the other task's code, because it leaves less to do in parallel. To change it, give the full new
      list, or none to clear it: `.crew/crew after 3 1 2`
@@ -40,8 +41,15 @@ has shown no sign of life for 15 minutes. In an interactive Claude Code session,
 Anywhere else, such as in `claude -p`, run `.crew/crew watch`, which returns when there is news. Act on it, then
 run it again, also if your tool ended it, until it says that every task is done.
 
-Each time, also look at `.crew/crew status` and `.crew/crew read`. If tasks are ready and no helper is active, start
-one. Add tasks as you learn more, and correct those that are wrong:
+Every 3 minutes, crew also tells you what the others did since its last update: what landed, what was given back or
+returned and why, and the notes. It says nothing if nothing happened. Read it for signs that you are needed, and act
+at once, because the next helper has the same problem:
+- **A task was given back**: split it with `add --parent` if it is too big, make its description clearer, or change
+  what it comes after.
+- **Someone asks you something**: answer with `.crew/crew note "..." --task 3`, or edit the task.
+- **Tasks wait for each other**: change one of them with `after`. A task always waits for its own subtasks.
+
+If tasks are ready and no helper is active, start one. Add tasks as you learn more, and correct those that are wrong:
 ```
 .crew/crew edit 3 --minutes 60 --body "Read crew.toml from the repo root, not the current directory."
 ```

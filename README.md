@@ -142,8 +142,12 @@ To stop agents, or start them again, use the following commands:
 
 - **Claims** are atomic, and last as long as the lead decided when it added the task. Nothing else extends
   them. Ten minutes before a claim expires, or after 15 minutes without a sign of life, crew asks the lead to
-  renew the claim or stop the agent. In an interactive Claude Code session, this wakes the lead when it is idle.
-  Anywhere else, such as in `claude -p`, the lead runs `crew watch`, which returns when there is news.
+  renew the claim or stop the agent. Helpers aren't told how much time they have, because agents that see a
+  deadline tend to give up early.
+- **The lead stays informed.** crew tells it at once when it has to decide something, and every three minutes
+  what the others did since the last update, with their notes and reasons. In Claude Code, this arrives after the
+  lead's current step. In an interactive session, it also wakes the lead when it is idle. Anywhere else, such as
+  in `claude -p`, the lead runs `crew watch`, which returns when there is news.
 - **Splitting** a task creates subtasks and releases it. The parent is ready again when they are done.
 - **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's
   subtasks wait for them too, and crew refuses any that would deadlock.

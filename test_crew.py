@@ -473,7 +473,7 @@ class CrewTest(unittest.TestCase):
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")
         self.assertIn("only helpers do this", self.crew("claim", cwd=lin, ok=False))
         self.crew("claim", cwd=ada)
-        self.assertIn("#1 does not wait for a reviewer: ada", self.crew("review", "1", cwd=lin, ok=False))
+        self.assertIn("#1 does not wait for a reviewer: in progress with ada", self.crew("review", "1", cwd=lin, ok=False))
         self.submit(ada)
         self.assertIn("helpers do not review", self.crew("review", "1", cwd=ada, ok=False))
         for command in ("land", "return"):
@@ -1097,7 +1097,11 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertIn("say how long", run(self.root, ".crew/crew", "add", "one", ok=False))
         self.crew("add", "one", "--minutes", "45")
         ada = self.join("ada")
-        self.assertIn("You have 45 minutes", self.crew("claim", cwd=ada))
+        # Only the lead sees the time. Helpers that know it give up early.
+        self.assertNotIn("minutes", self.crew("claim", cwd=ada))
+        for command in (("status",), ("tree",), ("show", "1")):
+            self.assertIn("in progress with ada", self.crew(*command, cwd=ada))
+            self.assertRegex(self.crew(*command), r"ada, 4[45]m left")
         self.set_left(1, 1200)
         self.pulse("PostToolUse", cwd=str(ada))
         self.crew("note", "busy", cwd=ada)
@@ -1106,18 +1110,24 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.git("switch", "-q", "--detach", cwd=ada)
         self.assertIn("`.crew/crew claim 1` switches to its branch", self.crew("claim", cwd=ada, ok=False))
         self.assertIn("ada has #1 for 20 more minutes", self.crew("renew", "1", "20"))
+        self.assertEqual(self.pulse("PostToolUse"), "")
+        self.set_left(1, -5)
+        self.assertIn("your time for #1 one is over", self.pulse("PostToolUse", ok=False))
+        self.crew("renew", "1", "20")
         told = self.pulse("PostToolUse", ok=False)
-        self.assertIn("gave you more time for #1", told)
+        self.assertIn("the lead wants you to go on with #1", told)
         self.assertIn("claim 1", told)
         self.assertIn("You are on crew/1-one again", self.crew("claim", "1", cwd=ada))
         self.assertEqual(self.branch_of(ada), "crew/1-one")
         self.assertLessEqual(self.left(1), 1200)
-        self.assertEqual(self.sql("SELECT detail FROM events WHERE action = 'renew'"), ["ada: 20"])
+        self.assertEqual(self.sql("SELECT detail FROM events WHERE action = 'renew'"), ["ada: 20", "ada: 20"])
         self.crew("split", "part", "--body", "x", cwd=ada)
         self.crew("add", "other part", "--parent", "1")
         self.assertEqual(self.sql("SELECT minutes FROM subtasks WHERE parent = 1"), ["45", "45"])
         self.crew("edit", "2", "--minutes", "15")
-        self.assertIn("You have 15 minutes", self.crew("claim", "2", cwd=ada))
+        self.crew("claim", "2", cwd=ada)
+        self.assertGreater(self.left(2), 890)
+        self.assertLessEqual(self.left(2), 900)
 
     def test_the_lead_hears_once_before_time_runs_out_and_when_an_agent_goes_quiet(self):
         self.crew("add", "one", "--minutes", "45")
@@ -1135,6 +1145,55 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertEqual(self.lead_hears(ok=True), "")
         self.set_left(1, -5)
         self.assertIn("ada's claim on #1 one expired", self.lead_hears())
+
+    def test_the_lead_hears_every_few_minutes_what_the_others_did(self):
+        def time_passes():
+            update = self.root / ".crew/runs/update"
+            at, *seen = update.read_text().split()
+            update.write_text(" ".join([str(int(at) - 180), *seen]))
+
+        for title in ("one", "two", "three"):
+            self.crew("add", title)
+        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.crew("claim", "1", cwd=ada)
+        self.crew("note", 'The "parser" drops comments', cwd=ada)
+        self.crew("release", "Too big.\nPlease split it", cwd=ada)
+        self.assertEqual(self.lead_hears(ok=True), "")
+        time_passes()
+        heard = self.lead_hears()
+        self.assertIn("what the others did in the last 3m:\n  Claimed #1.\n", heard)
+        self.assertIn(r'Given back: #1 by ada: "Too big.\nPlease split it"', heard)
+        self.assertIn(r'Note: #1 by ada: "The \"parser\" drops comments"', heard)
+        self.assertEqual(heard.count("Too big"), 1)  # Not also as the note that a release posts.
+        self.assertEqual(self.lead_hears(ok=True), "")
+        # Nothing happened, or only what the lead did itself.
+        self.lead("edit", "3", "--title", "tree")
+        time_passes()
+        self.assertEqual(self.lead_hears(ok=True), "")
+        # What has to be decided is told at once. An update does not repeat it.
+        self.crew("claim", "2", cwd=ada)
+        self.submit(ada)
+        self.crew("review", "2", cwd=lin)
+        self.crew("release", "Approved", cwd=lin)
+        self.assertIn('lin released it: "Approved"', self.lead_hears())
+        self.crew("review", "2", cwd=lin)
+        self.crew("return", "2", "Add a test", cwd=lin)
+        self.crew("claim", "3", cwd=ada)
+        self.crew("done", "It was there already", cwd=ada)
+        self.crew("leave", cwd=ada)
+        time_passes()
+        heard = self.lead_hears()
+        self.assertIn("Claimed #2, #3. Sent to review #2. Taken for review #2. Left: ada.", heard)
+        self.assertIn('Returned by the reviewer: #2 by lin: "Add a test"', heard)
+        self.assertIn('Done without a PR: #3 by ada: "It was there already"', heard)
+        for text in ("Approved", "Given back", "Note:", "tree"):
+            self.assertNotIn(text, heard)
+        # An idle lead is woken for it too.
+        self.crew("claim", "1", cwd=self.join("kay"))
+        self.pulse("PostToolUse", agent_id=None, **self.bash(".crew/crew renew --help"))
+        time_passes()
+        self.assertIn("Claimed #1. Joined: kay.", self.stop_hook("cli", False))
 
     def test_the_lead_hears_of_every_task_that_waits_for_a_reviewer(self):
         self.crew("add", "one")

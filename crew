@@ -145,6 +145,12 @@ AGENT_HOOKS = {
 }
 WARNING = 10 * 60  # The lead hears this long before a claim expires, or halfway through a claim under 20 minutes.
 QUIET = 15 * 60  # The lead hears when an agent with a task has shown no sign of life for this long.
+UPDATES = 3 * 60  # How often the lead hears what the others did.
+# What an update quotes in full. Of the rest, it only gives the tasks.
+QUOTED = {"release": "Given back", "return": "Returned by the reviewer", "land-failed": "Failed to land",
+          "done": "Done without a PR", "add": "Added", "split": "Split", "after": "Now comes after", "edit": "Edited", "announce": "Announced",
+          "assign": "Assigned", "renew": "Given more time", "stop": "Stopped", "resume": "Resumed"}
+COUNTED = {"land": "Landed", "claim": "Claimed", "submit": "Sent to review", "review": "Taken for review"}
 # Commands that only a lead runs, and tools that a stopped agent still needs to report back.
 LEAD_COMMANDS = r"\.crew/crew\s+(add|announce|assign|edit|renew|review|stop|watch)\b"
 REPORTING = ("SubagentHandback", "StructuredOutput", "SendMessage")
@@ -859,7 +865,6 @@ def cmd_claim(crew, args):
     print(f"Branch: {row['branch']}. If it has work already, `git log -p origin/{crew.main}..` shows it.")
     if row["pr"]:
         print(f"PR {row['pr']} belongs to it. Push to it, then run `.crew/crew submit {row['pr']}` again.")
-    print(f"You have {row['minutes']} minutes, until {clock(row['lease_until'])}. Only the lead can give you more.")
 
 
 def try_claim(crew, args):
@@ -1232,7 +1237,7 @@ def cmd_pulse(args):
     if name == LEAD:
         if event == "PreToolUse":
             return
-        news = [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)]
+        news = lead_messages(db, folder)
         if not news and event == "SubagentStop":
             # A subagent can only wait inside this hook, so it waits only while someone holds a task.
             news = wait_for_news(db, folder, lambda: any(
@@ -1249,7 +1254,7 @@ def cmd_pulse(args):
         if event == "PreToolUse":
             end_if_stopped(db, folder, name, call["tool_name"])
             return
-        news = [text for key, text in agent_news(db, name, finishing) if first_to_tell(folder, name, key)]
+        news = [text for key, text in agent_news(db, folder, name, finishing) if first_to_tell(folder, name, key)]
     if news:
         print("\n".join(f"crew: {text}" for text in news), file=sys.stderr)
         sys.exit(2)
@@ -1313,7 +1318,7 @@ def stopped_message(stop):
             " using any other tool. If you go on, you will be ended.")
 
 
-def agent_news(db, name, finishing):
+def agent_news(db, folder, name, finishing):
     """What an agent has to know now, as (key, text) pairs. It is told each one once."""
     news, now = [], int(time.time())
     for stop in db.execute("SELECT * FROM stops WHERE target IN (?, ?)", (TEAM, name)):
@@ -1322,7 +1327,7 @@ def agent_news(db, name, finishing):
         title = f"#{task['id']} {task['title']}"
         if task["lease_until"] <= now:
             news.append((f"expired {task['id']} {task['lease_until']}", f"your time for {title} is over. Stop working on"
-                         " it. If it needs more, post a note that says what is left and why. The lead decides."))
+                         " it, commit what you have, and post a note that says what is left. The lead decides who goes on."))
         elif finishing:
             news.append((f"holding {task['id']} {task['lease_until']}", f"you still hold {title}. Before you finish,"
                          " `submit` it, mark it `done`, or `release` it with a reason, so that it does not wait for you."))
@@ -1340,8 +1345,10 @@ def agent_news(db, name, finishing):
                          " WHERE e.action = 'renew' AND s.owner = ? AND s.state = 'claimed'"
                          " ORDER BY e.id DESC", (name,)).fetchone()
     if renewed and renewed["lease_until"] > now:
-        news.append((f"renewed {renewed['id']}", f"the lead gave you more time for #{renewed['task']}, until"
-                     f" {clock(renewed['lease_until'])}. If you left its branch, run `.crew/crew claim {renewed['task']}`. Carry on."))
+        # It only knows that there was a limit if it was told to stop.
+        if any((folder / "runs/told").glob(f"{name}_expired_{renewed['task']}_*")):
+            news.append((f"renewed {renewed['id']}", f"the lead wants you to go on with #{renewed['task']}. If you left its"
+                         f" branch, run `.crew/crew claim {renewed['task']}`."))
     return news
 
 
@@ -1395,16 +1402,66 @@ def lead_news(db):
     return news
 
 
+def lead_messages(db, folder):
+    return [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)] + lead_update(db, folder)
+
+
+def lead_update(db, folder):
+    """What the others did since the last update, if it is time for one. Without this, a busy lead does not look."""
+    last = folder / "runs/update"
+    last.parent.mkdir(exist_ok=True)
+    with last.open("a+") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)  # Tools that run at the same time each call the hook.
+        file.seek(0)
+        at, event, note = map(int, file.read().split() or (0, 0, 0))
+        now = int(time.time())
+        if now - at < UPDATES:
+            return []
+        db.execute("BEGIN")
+        events = db.execute("SELECT * FROM events WHERE id > ? ORDER BY id", (event,)).fetchall()
+        notes = db.execute("SELECT * FROM notes WHERE id > ? ORDER BY id", (note,)).fetchall()
+        # When a review is given up, the lead hears at once that the task waits for a reviewer, and why.
+        reviews = {row["id"] for row in db.execute(
+            "SELECT id FROM events e WHERE action = 'release' AND 'review' = (SELECT action FROM events WHERE task = e.task"
+            " AND id < e.id AND action IN ('claim', 'review') ORDER BY id DESC LIMIT 1)")}
+        db.execute("COMMIT")
+        file.truncate(0)
+        file.write(f"{now} {events[-1]['id'] if events else event} {notes[-1]['id'] if notes else note}")
+    if not at:
+        return []  # The lead has only just started.
+    lines = what_others_did([row for row in events if row["agent"] != LEAD], [row for row in notes if row["agent"] != LEAD],
+                            reviews)
+    return ["\n  ".join([f"what the others did in the last {span(now - at)}:", *lines])] if lines else []
+
+
+def what_others_did(events, notes, told):
+    """Lines of an update. `told` has the IDs of events that the lead has already heard of."""
+    def quote(row, words):
+        return f"{'#' + str(row['task']) + ' ' if row['task'] else ''}by {row['agent']}: {json.dumps(words, ensure_ascii=False)}"
+
+    done = {action: [row for row in events if row["action"] == action] for action in (*COUNTED, *QUOTED, "join", "leave")}
+    # Giving back, returning and finishing a task also post their reason as a note.
+    reasons = {(row["task"], words + row["detail"]) for action, words in
+               (("release", "Released: "), ("return", "Returned: "), ("done", "")) for row in done[action]}
+    counted = [f"{words} " + ", ".join(dict.fromkeys(f"#{row['task']}" for row in done[action]))
+               for action, words in COUNTED.items() if done[action]]
+    team = [f"{words} " + ", ".join(row["detail"] if action == "leave" else row["agent"] for row in done[action])
+            for action, words in (("join", "Joined:"), ("leave", "Left:")) if done[action]]
+    return ([". ".join(counted + team) + "."] if counted or team else []) + [
+        f"{words}: {quote(row, row['detail'])}" for action, words in QUOTED.items()
+        for row in done[action] if row["id"] not in told] + [
+        f"Note: {quote(row, row['body'])}" for row in notes if (row["task"], row["body"]) not in reasons]
+
+
 def wait_for_news(db, folder, busy):
-    """Waits until the lead has something to decide. Returns nothing if the work ends, its session ends, or a later
+    """Waits until there is something to tell the lead. Returns nothing if the work ends, its session ends, or a later
     call takes over."""
     mine, watch, parent = str(os.getpid()), folder / "runs/watch", os.getppid()
     watch.write_text(mine)
     while busy():
         if not watch.exists() or watch.read_text() != mine or os.getppid() != parent:
             return []
-        news = [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)]
-        if news:
+        if news := lead_messages(db, folder):
             return news
         time.sleep(5)
     return []
@@ -1434,7 +1491,10 @@ def describe(crew, task):
     if task["state"] != "claimed":
         return "ready" if task["state"] == "open" else task["state"]
     left = task["lease_until"] - int(time.time())
-    return f"{task['owner']}, {span(left)} left" if left > 0 else f"claim expired, was with {task['owner']}"
+    if left <= 0:
+        return f"claim expired, was with {task['owner']}"
+    # Agents judge time badly. Those that see little of it left give up before they have tried.
+    return f"{task['owner']}, {span(left)} left" if crew.name == LEAD else f"in progress with {task['owner']}"
 
 
 def cmd_status(crew, args):

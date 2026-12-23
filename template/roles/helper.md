@@ -41,7 +41,7 @@ Read `.crew/AGENTS.md` first.
    If no file had to change, there is nothing to review: `.crew/crew done "No change needed: ..."`
 6. Go back to step 2. Do not wait for the review, or to be told. If a task of yours is returned, `claim` prefers
    it for you, and shows the reviewer's reasons. Fix them all, commit, push, and submit the same PR again.
-7. If nothing is ready, wait. Tasks become ready when others land, are returned, or run out of time.
+7. If nothing is ready, wait. Tasks become ready when others land, or are returned or given back.
    ```
    .crew/crew claim --any --wait 5     # tries for up to 5 minutes
    ```
@@ -54,18 +54,20 @@ continues on its branch.
 If the last agent on your task was stopped, the notes name the worktree that may hold its uncommitted work. You may
 copy from there, but do not change anything in it.
 
-## Your time on a task
+## Finish what you start
 
-`claim` tells you how many minutes you have, and `.crew/crew status` shows what is left. Only the lead can give you
-more. Waiting for a review does not count.
+Start on every task that you claim, and go on until it is done. There is no time that you have to keep to, so never
+give a task back because it looks long. If it is too big, do step 3. Release it only if you can't go on, and say what
+would help. The lead gets your reason.
 
-If you need longer, post a note before the last 10 minutes: what is done, what is left, and how long it needs. The
-lead reads it when crew asks them to decide.
+After each part of a long task, commit, and post a note that says what is done and what is left. The lead looks there
+before it decides about you.
 
-When your time is over, stop, commit, and say what is left. The next agent continues on the branch.
+If crew tells you that your time for a task is over, stop, commit, and say what is left. The next agent continues on
+the branch.
 ```
 git add -A
 git commit -m "Unfinished: ..."
 .crew/crew note "Left: the error messages, and a test for them." --task 12
 ```
-Then claim another task. You can't claim this one again.
+Then claim another task. You can't claim this one again, unless the lead wants you to go on.
