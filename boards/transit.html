@@ -1742,13 +1742,16 @@
           ? t.waiting_for.length
             ? "waiting"
             : "ready"
-          : t.state === "landing"
+          : t.state === "landing" || t.state === "review"
             ? "claimed"
             : t.state;
       const ORDER = ["expired", "landing"];
       // The sign for how a claim ended.
       const ENDS = {
         live: "claimed",
+        submit: "landing",
+        review: "claimed",
+        return: "left",
         landing: "landing",
         land: "landing",
         done: "done",
@@ -1836,6 +1839,7 @@
         idle: () => [s("path", { d: "M1 11H13" }), s("circle", { class: "f", cx: 7, cy: 5, r: 2.4 })],
         left: () => [s("path", { d: "M0 7H11M11 2V12" })],
       };
+      GLYPHS.review = GLYPHS.claimed;
       const glyph = name =>
         s(
           "svg",
@@ -1853,7 +1857,7 @@
       const outcomeOf = c => [ENDS[endOf(c)], OUTCOME[endOf(c)]];
       function stateOf(agent) {
         const word = condition(agent);
-        return [word === "working" ? "claimed" : word, CrewWords.agent[word]];
+        return [word === "working" || word === "reviewing" ? "claimed" : word, CrewWords.agent[word]];
       }
       function family(task) {
         const found = new Set([task.id]);
@@ -2602,7 +2606,7 @@
           {
             class: `stoprow${done ? " done" : ""}${held ? " timed" : ""}${links.length ? " linked" : ""}${open === t ? " open" : ""}`,
             "data-key": `k-${t.id}`,
-            style: held ? { "--rail": line.style["--l"], ...line.style } : null,
+            style: held && line ? { "--rail": line.style["--l"], ...line.style } : null,
           },
           h("i", { class: `railbar${columnOf(t) === "ready" ? " gap" : lined?.cored ? " cored" : ""}` }),
           done
@@ -2849,7 +2853,7 @@
           past = record("task", t.id),
           landed = data.landed.find(l => l.task === t.id);
         const claims = data.claims.filter(c => c.task === t.id).reverse(),
-          claim = t.lease_until && CrewWords.claim(t, data);
+          claim = (t.lease_until || isActive(t)) && CrewWords.claim(t, data);
         const links = connections(t),
           open = kids.filter(k => k.state !== "done").length,
           lit = litBy(t, now - range),

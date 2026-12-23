@@ -2440,6 +2440,7 @@
         ready: ["M8 2.8a5.2 5.2 0 1 0 .01 0z", 1],
         expired: ["M8 2.2v7M8 13.4h.01", 1],
         claimed: [PLANE],
+        review: [PLANE],
         landing: ["M8 1.5v8M4.3 6.2 8 9.9l3.7-3.7M2 14h12", 1],
         done: ["M2.5 8.6 6.3 12.4 13.5 4", 1],
         stopped: ["M5.2 1h5.6L15 5.2v5.6L10.8 15H5.2L1 10.8V5.2zM4 6.7v2.6h8V6.7z"],
@@ -2467,11 +2468,14 @@
       const BAYS = [
         ["waiting", ["held", "waiting"]],
         ["ready", ["expired", "ready"]],
-        ["claimed", ["landing", "claimed"]],
+        ["claimed", ["landing", "review", "claimed"]],
         ["done", ["done"]],
       ];
       const ENDED = {
         live: "claimed",
+        submit: "landing",
+        review: "claimed",
+        return: "back",
         landing: "landing",
         land: "done",
         done: "done",
@@ -2538,7 +2542,7 @@
       // The look and the words for how an agent is doing, and for how a claim ended.
       function agentState(agent) {
         const how = condition(agent);
-        return [how === "working" ? "claimed" : how, CrewWords.agent[how]];
+        return [how === "working" || how === "reviewing" ? "claimed" : how, CrewWords.agent[how]];
       }
       const outcome = c => [ENDED[endOf(c)], OUTCOME[endOf(c)]];
       const isDone = c => c.outcome === "land" || c.outcome === "done";
@@ -2975,7 +2979,7 @@
       function drawStrip(t, open, full) {
         const kids = children.get(t.id) || [],
           ready = kids.filter(k => k.state === "done").length,
-          claim = t.lease_until && CrewWords.claim(t, data),
+          claim = (t.lease_until || isActive(t)) && CrewWords.claim(t, data),
           parent = t.parent && tasks.get(t.parent),
           live = isActive(t);
         const number = h(
@@ -3633,7 +3637,7 @@
             );
         const p = record("task", t.id),
           notes = data.notes.filter(n => n.task === t.id),
-          claim = t.lease_until && CrewWords.claim(t, data),
+          claim = (t.lease_until || isActive(t)) && CrewWords.claim(t, data),
           stop = isActive(t) && stopFor(t.owner);
         const section = (title, more, ...rest) => [
           h("h3", { class: "sub" }, title, more ? h("span", { class: "dim" }, more) : null),

@@ -159,10 +159,12 @@ function route() {
 
 const isBoss = name => Object.hasOwn(CrewWords.boss, name); // The lead and a person at the terminal claim no tasks.
 const isKnown = name => isBoss(name) || data.agents.some(a => a.name === name); // Whether there is a page about them.
-const isActive = t => t.state === "claimed" || t.state === "landing";
+// Whether someone is on a task right now: working on it, reviewing it or landing it.
+const isActive = t => ["claimed", "landing"].includes(t.state) || (t.state === "review" && t.owner !== null);
 const stopFor = name => data.stops.find(x => x.target === name) || data.stops.find(x => x.target === "*");
 const lastClaim = name => data.claims.findLast(c => c.agent === name);
-// An expired task keeps its owner until someone takes it, so it only counts while it is the agent's latest claim.
+// The task that an agent works on or reviews. The lead can review several, and this is the first. An expired task keeps its
+// owner until someone takes it, so it only counts while it is the agent's latest claim.
 const taskOf = name =>
   data.tasks.find(t => t.owner === name && (isActive(t) || (t.state === "expired" && lastClaim(name)?.task === t.id)));
 // How an agent is doing: a name in CrewWords.agent.
@@ -170,7 +172,7 @@ function condition(agent) {
   if (!agent.active) return "left";
   if (stopFor(agent.name)) return "stopped";
   const task = taskOf(agent.name);
-  return !task ? "idle" : task.state === "claimed" ? "working" : task.state;
+  return !task ? "idle" : ({ claimed: "working", review: "reviewing" }[task.state] ?? task.state);
 }
 // Stopping an agent releases its task and leaves a note, which is what tells it from an agent releasing its own.
 const wasStopped = c =>
@@ -182,46 +184,68 @@ const wasStopped = c =>
       Math.abs(n.at - c.end) < 3 &&
       n.body.startsWith(`${c.agent} was stopped;`),
   );
-// How a claim ended, or that it did not: a name in CrewWords.outcome.
+// How a claim or a review ended, or that it did not: a name in CrewWords.outcome.
 const endOf = c =>
-  wasStopped(c) ? "stop" : c.outcome === "live" && tasks.get(c.task).state === "landing" ? "landing" : c.outcome;
+  wasStopped(c) ? "stop" : c.outcome === "live" && c.kind === "review" ? tasks.get(c.task).state : c.outcome;
 // The ids of what a task waits for besides its own subtasks.
 const outside = t => t.waiting_for.filter(id => tasks.get(id).parent !== t.id);
-// The agent, or "team", that a stop, resume, renewal, assignment or departure was aimed at. The lead or a person also
-// releases a task for an agent that is stopped or has left.
+// Whose work a reviewer returned or landed: whoever had sent it to review last.
+const authorOf = e => data.claims.findLast(c => c.task === e.task && c.outcome === "submit" && c.end <= e.at)?.agent;
+// The agent, or "team", that a stop, resume, renewal, assignment, departure or returned task was aimed at. The lead or a
+// person also releases a task for an agent that is stopped or has left.
 function targetOf(e) {
+  if (e.action === "return") return authorOf(e);
   if (e.action === "stop" || e.action === "renew") return e.detail.split(":")[0];
   if (e.action === "release" && isBoss(e.agent)) return e.detail.match(/^([a-z0-9-]+) (was stopped|left)(;|$)/)?.[1];
   const aimed = ["resume", "assign"].includes(e.action) || (e.action === "leave" && e.detail !== e.agent);
   return aimed ? e.detail : null;
 }
 
-// The notes, newest first, without those that only repeat an event: finishing or releasing a task leaves a note with the
-// same words.
+// The notes, newest first, without those that only repeat an event: finishing, releasing or returning a task leaves a note
+// with the same words.
 function freshNotes() {
   const said = new Set(
     data.events
-      .filter(e => ["done", "release"].includes(e.action))
-      .flatMap(e => [`${e.task} ${e.detail}`, `${e.task} Released: ${e.detail}`]),
+      .filter(e => ["done", "release", "return"].includes(e.action))
+      .flatMap(e => [`${e.task} ${e.detail}`, `${e.task} Released: ${e.detail}`, `${e.task} Returned: ${e.detail}`]),
   );
   return data.notes.filter(n => !said.has(`${n.task} ${n.body}`));
 }
-// How many tasks an agent did, the median time that took, and which part of its time on the team it held a task.
+// How many tasks an agent did, the median time that took, how many reviews it did, and which part of its time on the team
+// it held a task or a review. A task is its author's, whoever landed it, and one that was returned took several claims.
 function figuresOf(agent) {
   const length = c => (c.end || now) - c.start,
     claims = data.claims.filter(c => c.agent === agent.name);
-  const spent = claims
-    .filter(c => ["land", "done"].includes(c.outcome))
-    .map(length)
+  const work = claims.filter(c => c.kind === "work"),
+    landed = data.landed.filter(l => l.agent === agent.name),
+    done = new Set([...landed, ...work.filter(c => c.outcome === "done")].map(x => x.task));
+  const spent = [...done]
+    .map(id =>
+      work
+        .filter(c => c.task === id && ["submit", "land", "done"].includes(c.outcome))
+        .reduce((sum, c) => sum + length(c), 0),
+    )
     .sort((a, b) => a - b);
   const from = Math.min(agent.joined_at, ...claims.map(c => c.start)),
     to = agent.active ? now : agent.seen_at;
   return {
     done: spent.length,
     median: spent.length ? (spent[(spent.length - 1) >> 1] + spent[spent.length >> 1]) / 2 : null,
+    reviewed: claims.filter(c => c.kind === "review" && ["land", "return"].includes(c.outcome)).length,
     busy: claims.reduce((sum, c) => sum + length(c), 0) / Math.max(1, to - from),
   };
 }
+
+// Links to GitHub, which open beside the board. Without a repo there, they are only text.
+
+const outLink = (path, props, ...text) =>
+  data.repo
+    ? h("a", { ...props, href: `${data.repo}/${path}`, target: "_blank", rel: "noopener noreferrer" }, ...text)
+    : h("span", props, ...text);
+const branchLink = (branch, props, text = branch) =>
+  outLink(`tree/${branch.split("/").map(encodeURIComponent).join("/")}`, props, text);
+const prLink = (number, props, text = CrewWords.pullRequest(number)) => outLink(`pull/${number}`, props, text);
+const commitLink = (sha, props, text = sha.slice(0, 10)) => outLink(`commit/${sha}`, props, text);
 
 // Timelines
 
@@ -281,12 +305,16 @@ function record(kind, value) {
 }
 
 // The record of an agent, together with what others did to it, alone or with the whole team since it joined. Only the lead or
-// a person can stop, resume or assign one agent, so that is in their records. Any agent can stop the team, so the latest
-// events are searched as well.
+// a person can stop, resume or assign one agent, and they or a reviewer return and land its work, so that is in their
+// records. Any agent can stop the team, so the latest events are searched as well.
 function agentHistory(agent) {
+  const reviewers = data.agents.filter(a => a.role === "reviewer").map(a => a.name);
   const own = record("agent", agent.name),
-    bosses = Object.keys(CrewWords.boss).map(name => record("agent", name));
-  const aimed = e => targetOf(e) === agent.name || (targetOf(e) === "team" && e.at >= agent.joined_at);
+    bosses = [...Object.keys(CrewWords.boss), ...reviewers].map(name => record("agent", name));
+  const aimed = e =>
+    targetOf(e) === agent.name ||
+    (targetOf(e) === "team" && e.at >= agent.joined_at) ||
+    (e.action === "land" && authorOf(e) === agent.name);
   const others = [...data.events.filter(e => e.action === "stop"), ...bosses.flatMap(boss => boss.events)].filter(
     aimed,
   );

@@ -73,7 +73,6 @@ const CrewSound = (() => {
   const SOON = 300,
     SLEPT = 20,
     SLEPT_HIDDEN = 90; // A browser may slow a hidden tab down to one poll a minute.
-  const isHeld = task => task.state === "claimed" || task.state === "landing";
 
   // Returns a function that takes each new state and gives { late, found }. `found` holds [sound, key] pairs, and a key
   // names one fact, so that every tab gives the same fact the same key.
@@ -91,11 +90,11 @@ const CrewSound = (() => {
         (known && known.at !== before.event.at);
       const found = fresh ? [] : changes(before, state),
         warn = new Set();
-      for (const task of state.tasks.filter(isHeld)) {
-        // Landing holds its claim until it ends. A claim that the lead gave more time can come to its end once more.
+      for (const task of state.tasks.filter(t => t.state === "claimed")) {
+        // A claim that the lead gave more time can come to its end once more.
         const more = state.events.findLast(e => e.action === "renew" && e.task === task.id)?.id || 0,
           key = `${task.id} ${task.owner} ${task.since} ${more}`;
-        const due = task.state === "claimed" && task.lease_until - state.now < Math.min(SOON, task.minutes * 30); // A short claim is not already about to expire when it starts.
+        const due = task.lease_until - state.now < Math.min(SOON, task.minutes * 30); // A short claim is not already about to expire when it starts.
         if (due && !fresh && !warned.has(key)) found.push(["expiring", key]);
         if (due || warned.has(key)) warn.add(key);
       }
@@ -148,7 +147,7 @@ const CrewSound = (() => {
       ...of("leave").map(e => `${e.detail} left`),
     ];
     addEvents("back", [...of("split"), ...of("release").filter(e => !removed.some(text => e.detail.startsWith(text)))]);
-    addEvents("claimed", lasting(of("claim"), "land", "done", "release", "split", "expire"));
+    addEvents("claimed", lasting(of("claim"), "submit", "done", "release", "split", "expire"));
     addEvents("announced", of("announce"));
     addEvents("joined", of("join", "leave"));
 

@@ -1063,6 +1063,7 @@
       // The looks of a task by its state, of a claim by how it ended, and of an agent by how it is doing.
       const LOOK = {
         claimed: "live",
+        review: "live",
         landing: "landing",
         done: "done",
         expired: "expired",
@@ -1071,6 +1072,9 @@
       };
       const ENDED = {
         live: "live",
+        submit: "done",
+        review: "live",
+        return: "back",
         landing: "live",
         land: "done",
         done: "done",
@@ -1081,6 +1085,7 @@
       };
       const STANCE = {
         working: "live",
+        reviewing: "live",
         landing: "landing",
         idle: "back",
         stopped: "expired",
@@ -1554,7 +1559,7 @@
               kidsLeft ? count(kidsLeft, "subtask") : "",
             ]
           : null;
-        const claim = t.lease_until && CrewWords.claim(t, data),
+        const claim = (t.lease_until || isActive(t)) && CrewWords.claim(t, data),
           facts = [
             [
               LABEL.state,

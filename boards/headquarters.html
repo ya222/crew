@@ -2814,11 +2814,12 @@
       const COLUMNS = [
         [STATE.waiting, "waiting", ["waiting"], NONE.waiting],
         [STATE.ready, "ready", ["expired", "ready"], NONE.ready],
-        [STATE.claimed, "working", ["landing", "claimed"], NONE.claimed],
+        [STATE.claimed, "working", ["landing", "review", "claimed"], NONE.claimed],
         [STATE.done, "done", ["done"], NONE.done],
       ];
       const LOOK = {
         claimed: "working",
+        review: "working",
         landing: "landing",
         done: "done",
         expired: "expired",
@@ -2897,7 +2898,7 @@
             "animation-delay": `-${(name.length * 370) % 1300}ms`,
           },
         });
-      const claimOf = t => (t && t.lease_until ? CrewWords.claim(t, data) : null);
+      const claimOf = t => (t && (t.lease_until || isActive(t)) ? CrewWords.claim(t, data) : null);
       const hp = (t, look) =>
         h(
           "span",
@@ -2906,15 +2907,32 @@
         );
 
       const wordOf = look => (look === "expiring" ? "Expiring" : CrewWords.agent[look]);
-      const POSE = { left: "gone", stopped: "stop", idle: "idle", expired: "lost", landing: "land", working: "work" };
+      const POSE = {
+        left: "gone",
+        stopped: "stop",
+        idle: "idle",
+        expired: "lost",
+        landing: "land",
+        working: "work",
+        reviewing: "work",
+      };
       // Everything the board says about how an agent is doing comes from here.
       function status(agent) {
         const task = taskOf(agent.name);
         const claim = claimOf(task);
         const doing = condition(agent);
-        const look = doing === "working" && claim.look === "expires" ? "expiring" : doing;
+        const look =
+          doing === "reviewing" ? "working" : doing === "working" && claim.look === "expires" ? "expiring" : doing;
         const pose = doing === "working" && claim.alarm ? "warn" : POSE[doing];
-        return { look, word: wordOf(look), pose, task, claim, left: claim ? claim.left : 0, stop: stopFor(agent.name) };
+        return {
+          look,
+          word: wordOf(look === "expiring" ? look : doing),
+          pose,
+          task,
+          claim,
+          left: claim ? claim.left : 0,
+          stop: stopFor(agent.name),
+        };
       }
 
       function draw() {
@@ -4141,6 +4159,7 @@
           who = t.owner && agentLink(t.owner);
         const says = {
           claimed: () => [who, ` ${look === "stopped" ? "holds this but is stopped" : "is working on this"}.`],
+          review: () => [t.owner ? [who, ` ${lower(CrewWords.agent.reviewing)}`] : CrewWords.noReviewer, "."],
           landing: () => [who, look === "stopped" ? " was landing this when it was stopped." : " is landing this now."],
           done: () => [`${LABEL.doneBy} `, who, ` ${ago(t.since)} ago.`],
           expired: () => wording(CrewWords.expired(t, now)),

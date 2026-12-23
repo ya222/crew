@@ -2973,7 +2973,7 @@
           past = record("task", t.id),
           landed = data.landed.find(l => l.task === t.id),
           claims = data.claims.filter(c => c.task === t.id).reverse(),
-          claim = t.lease_until && CrewWords.claim(t, data);
+          claim = (t.lease_until || isActive(t)) && CrewWords.claim(t, data);
         const links = connections(t),
           held = heldBack(t),
           next = data.tasks.filter(x => x.needs.includes(t.id)),

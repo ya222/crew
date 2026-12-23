@@ -2767,7 +2767,7 @@
 
       function drawAgents() {
         const start = now - range,
-          rank = { stopped: 0, expired: 1, landing: 2, working: 3, idle: 4, left: 5 };
+          rank = { stopped: 0, expired: 1, landing: 2, reviewing: 3, working: 3, idle: 4, left: 5 };
         // Beside the feed on a narrow screen, two headings take their short forms.
         const tight = (innerWidth < 1450 && innerWidth > 859) || innerWidth < 650,
           wordOf = state => (tight && state === "expired" ? "Expired" : CrewWords.agent[state]);
@@ -3033,7 +3033,7 @@
         const past = record("task", t.id),
           landed = data.landed.find(l => l.task === t.id),
           claims = data.claims.filter(c => c.task === t.id).reverse(),
-          claim = t.lease_until && CrewWords.claim(t, data),
+          claim = (t.lease_until || isActive(t)) && CrewWords.claim(t, data),
           waits = t.waiting_for.map(id => tasks.get(id));
         const fact = (name, ...value) => [h("dt", {}, name), h("dd", {}, value)];
         return h(

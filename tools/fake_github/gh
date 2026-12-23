@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Stands in for GitHub and its CLI, for tests without a network. Put this folder first in PATH, and set FAKE_GITHUB to a
+folder that has a bare repo at owner/name.git. A project whose origin is git@github.com:owner/name.git then fetches from
+there, pushes to there, and has its pull requests there, in owner/name.json. Merging really merges.
+
+It knows only what crew and its agents use, and refuses what GitHub refuses. Set FAKE_GITHUB_LAG to a number to have the
+first so many looks at a pull request after a push still show the commit from before it, as GitHub does."""
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+FIRST = 34  # Pull requests get higher numbers than tasks, so that nobody takes one for the other.
+
+
+class Refused(Exception):
+    pass
+
+
+def git(cwd, *args, ok=True):
+    result = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
+    if ok and result.returncode:
+        raise Refused((result.stdout + result.stderr).strip())
+    return result.stdout.strip() if ok else result
+
+
+def origin():
+    url = git(".", "remote", "get-url", "origin")
+    found = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?$", url)
+    if not found:
+        raise Refused("none of the git remotes configured for this repository point to a known GitHub host.")
+    return found[1]
+
+
+class Repo:
+    def __init__(self, name):
+        self.name, self.bare = name, Path(os.environ["FAKE_GITHUB"]) / f"{name}.git"
+        self.file = self.bare.with_suffix(".json")
+        if not self.bare.is_dir():
+            raise Refused(f"GraphQL: Could not resolve to a Repository with the name '{name}'. (repository)")
+
+    @contextlib.contextmanager
+    def pulls(self):
+        """The pull requests by number. Changes are kept, also when something is refused."""
+        with open(self.file.with_suffix(".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            pulls = {int(key): pr for key, pr in json.loads(self.file.read_text()).items()} if self.file.exists() else {}
+            try:
+                yield pulls
+            finally:
+                self.file.write_text(json.dumps(pulls, indent=1))
+
+    def commit(self, branch):
+        return git(self.bare, "for-each-ref", "--format=%(objectname)", f"refs/heads/{branch}")
+
+    def merged_tree(self, pr):
+        """The files that merging gives, or None if there is a conflict."""
+        result = git(self.bare, "merge-tree", "--write-tree", self.commit(pr["base"]), pr["head"], ok=False)
+        if result.returncode > 1:
+            raise Refused(result.stderr.strip())
+        return None if result.returncode else result.stdout.split()[0]
+
+    def look(self, pr):
+        """Takes note of what was pushed. Until GitHub has, it shows the commit from before."""
+        head = self.commit(pr["branch"])
+        if pr["state"] != "OPEN" or head == pr["head"]:
+            return
+        if not head:
+            pr["state"] = "CLOSED"
+        elif pr["lag"]:
+            pr["lag"] -= 1
+        else:
+            pr.update(head=head, lag=int(os.environ.get("FAKE_GITHUB_LAG", 0)))
+
+
+def find(repo, pulls, which):
+    """By number, address or branch. Without any of them, the current branch counts."""
+    which = which or git(".", "branch", "--show-current")
+    number = re.fullmatch(r"#?(\d+)|https://github\.com/\S+/pull/(\d+)", which)
+    if number:
+        found = pulls.get(int(number[1] or number[2]))
+        if not found:
+            raise Refused("GraphQL: Could not resolve to a PullRequest with the number of"
+                          f" {number[1] or number[2]}. (repository.pullRequest)")
+    else:
+        found = next((pr for pr in reversed(pulls.values()) if pr["branch"] == which), None)
+        if not found:
+            raise Refused(f'no pull requests found for branch "{which}"')
+    repo.look(found)
+    return found
+
+
+def create(repo, pulls, args):
+    if not (args.title and args.body is not None):
+        raise Refused("must provide `--title` and `--body` (or `--fill` or `fill-first` or `--fillverbose`) when not"
+                      " running interactively")
+    branch = args.head or git(".", "branch", "--show-current")
+    if not branch:
+        raise Refused("could not determine the current branch: not on any branch")
+    head, base = repo.commit(branch), repo.commit(args.base)
+    if not head:
+        raise Refused("must first push the current branch to a remote, or use the --head flag")
+    for pr in pulls.values():
+        repo.look(pr)
+        if pr["branch"] == branch and pr["state"] == "OPEN":
+            raise Refused(f'a pull request for branch "{branch}" into branch "{pr["base"]}" already exists:\n{pr["url"]}')
+    if not git(repo.bare, "rev-list", "-n1", f"{base}..{head}"):
+        raise Refused(f"pull request create failed: GraphQL: No commits between {args.base} and {branch} (createPullRequest)")
+    number = max(pulls, default=FIRST - 1) + 1
+    pulls[number] = {
+        "number": number, "url": f"https://github.com/{repo.name}/pull/{number}", "title": args.title, "body": args.body,
+        "state": "OPEN", "draft": args.draft, "branch": branch, "base": args.base, "head": head, "merge": None,
+        "reviews": [], "lag": int(os.environ.get("FAKE_GITHUB_LAG", 0))}
+    print(pulls[number]["url"])
+
+
+def view(repo, pr, args):
+    if not args.json:
+        print(f"title:\t{pr['title']}\nstate:\t{pr['state']}\nnumber:\t{pr['number']}\nurl:\t{pr['url']}\n--\n{pr['body']}")
+        return
+    mergeable = "UNKNOWN" if pr["state"] != "OPEN" else "MERGEABLE" if repo.merged_tree(pr) else "CONFLICTING"
+    known = {
+        "number": pr["number"], "url": pr["url"], "title": pr["title"], "body": pr["body"], "state": pr["state"],
+        "isDraft": pr["draft"], "isCrossRepository": False, "headRefName": pr["branch"], "headRefOid": pr["head"],
+        "baseRefName": pr["base"], "mergeable": mergeable, "mergeCommit": pr["merge"] and {"oid": pr["merge"]},
+        "reviews": pr["reviews"]}
+    for field in args.json.split(","):
+        if field not in known:
+            raise Refused(f'Unknown JSON field: "{field}"')
+    print(json.dumps({field: known[field] for field in args.json.split(",")}))
+
+
+def merge(repo, pr, args):
+    name = f"{repo.name}#{pr['number']}"
+    if not args.merge:
+        raise Refused("--merge, --rebase, or --squash required when not running interactively")
+    if pr["state"] == "MERGED":
+        print(f"! Pull request {name} was already merged", file=sys.stderr)
+        return
+    if pr["state"] == "CLOSED":
+        raise Refused(f"X Pull request {name} ({pr['title']}) can't be merged because it was closed")
+    if pr["draft"]:
+        raise Refused("GraphQL: Pull Request is still a draft (mergePullRequest)")
+    if args.match_head_commit not in (None, pr["head"]):
+        raise Refused("GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)")
+    tree = repo.merged_tree(pr)
+    if not tree:
+        raise Refused(f"X Pull request {name} is not mergeable: the merge commit cannot be cleanly created.\n"
+                      "To have the pull request merged after all the requirements have been met, add the `--auto` flag.")
+    base = repo.commit(pr["base"])
+    subject = args.subject or f"Merge pull request #{pr['number']} from {repo.name.split('/')[0]}/{pr['branch']}"
+    pr["merge"] = git(repo.bare, "commit-tree", tree, "-p", base, "-p", pr["head"], "-m", subject,
+                      "-m", pr["title"] if args.body is None else args.body)
+    git(repo.bare, "update-ref", f"refs/heads/{pr['base']}", pr["merge"], base)
+    pr["state"] = "MERGED"
+    if args.delete_branch:
+        git(repo.bare, "update-ref", "-d", f"refs/heads/{pr['branch']}")
+
+
+def review(repo, pr, args):
+    if args.approve or args.request_changes:
+        what = "approve" if args.approve else "request changes on"
+        raise Refused(f"failed to create review: GraphQL: Review Can not {what} your own pull request (addPullRequestReview)")
+    if not (args.comment and args.body):
+        raise Refused("--approve, --request-changes, or --comment required when not running interactively")
+    pr["reviews"].append({"state": "COMMENTED", "body": args.body})
+
+
+def diff(repo, pr, args):
+    names = ["--name-only"] if args.name_only else []
+    print(git(repo.bare, "diff", *names, f"{repo.commit(pr['base'])}...{pr['head']}"))
+
+
+def close(repo, pr, args):
+    if pr["state"] == "MERGED":
+        raise Refused(f"X Pull request {repo.name}#{pr['number']} ({pr['title']}) can't be closed because it was already merged")
+    pr["state"] = "CLOSED"
+
+
+def reopen(repo, pr, args):
+    if pr["state"] == "MERGED":
+        raise Refused(f"X Pull request {repo.name}#{pr['number']} ({pr['title']}) can't be reopened because it was already merged")
+    pr["state"] = "OPEN"
+
+
+def ready(repo, pr, args):
+    pr["draft"] = False
+
+
+def edit(repo, pr, args):
+    pr.update({key: value for key in ("title", "body", "base") if (value := getattr(args, key)) is not None})
+
+
+def parse():
+    parser = argparse.ArgumentParser(prog="gh")
+    groups = parser.add_subparsers(dest="group", required=True)
+    status = groups.add_parser("auth").add_subparsers(dest="action", required=True).add_parser("status")
+    status.add_argument("--hostname")
+    actions = groups.add_parser("pr").add_subparsers(dest="action", required=True)
+    flags = {
+        create: ["-t --title", "-b --body", "-B --base =main", "-H --head", "-d --draft !"],
+        view: ["--json"],
+        merge: ["-m --merge !", "-t --subject", "-b --body", "--match-head-commit", "-d --delete-branch !"],
+        review: ["-a --approve !", "-r --request-changes !", "-c --comment !", "-b --body"],
+        diff: ["--name-only !"],
+        edit: ["-t --title", "-b --body", "-B --base"],
+        close: [], reopen: [], ready: []}
+    for action, options in flags.items():
+        sub = actions.add_parser(action.__name__)
+        sub.set_defaults(run=action)
+        sub.add_argument("-R", "--repo")
+        if action is not create:
+            sub.add_argument("which", nargs="?")
+        for option in options:
+            names = [word for word in option.split() if word[0] == "-"]
+            default = option.partition("=")[2] or None
+            sub.add_argument(*names, **({"action": "store_true"} if option.endswith("!") else {"default": default}))
+    return parser.parse_args()
+
+
+def main():
+    args = parse()
+    if args.group == "auth":
+        if (Path(os.environ["FAKE_GITHUB"]) / "signed-out").exists():
+            raise Refused("You are not logged into any GitHub hosts. To log in, run: gh auth login")
+        print("github.com\n  ✓ Logged in to github.com account owner")
+        return
+    repo = Repo(args.repo or origin())
+    with repo.pulls() as pulls:
+        args.run(repo, pulls if args.run is create else find(repo, pulls, args.which), args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Refused as refusal:
+        sys.exit(str(refusal))

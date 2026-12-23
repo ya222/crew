@@ -55,6 +55,11 @@ for ago, who, *words in story:
             file.write(words[2])
         subprocess.run("git add -A && git commit -qm work", shell=True, check=True)
         continue
+    if words[0] == "send":  # What the guide tells a helper to do when its work is ready.
+        subprocess.run("git push -q origin HEAD", shell=True, check=True)
+        address = subprocess.run(["gh", "pr", "create", "--title", words[1], "--body", "What changed."], check=True,
+                                 capture_output=True, text=True).stdout
+        words = ["submit", address.strip()]
     refused, sys.argv = words[0] == "refused", ["crew", *(words[1:] if words[0] == "refused" else words)]
     said, failed = io.StringIO(), False
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
@@ -92,7 +97,13 @@ const add = (ago, name, minutes, ...rest) => [
   String(minutes),
   ...rest.map(String),
 ];
-const join_ = (ago, name) => [ago, "lead", "join", name];
+const join_ = (ago, name, ...flags) => [ago, "lead", "join", name, ...flags];
+// The way of a finished task to main: its author sends it to review, and a reviewer lands it.
+const land = (ago, author, reviewer, task, summary) => [
+  [ago + 6, author, "send", summary],
+  [ago + 4, reviewer, "review", String(task)],
+  [ago, reviewer, "land", String(task), summary],
+];
 const file = (ago, who, name, text = "ok\n") => [ago, who, "write", `${name}.txt`, text];
 // [minutes ago, who, command and arguments]. Oldest first.
 const STORY = [
@@ -120,12 +131,14 @@ const STORY = [
   ...["ada", "grace", "alan", "hedy", "katherine", "edsger", "radia", "dennis"].map((name, i) =>
     join_(194 - i / 10, name),
   ),
+  join_(193, "lin", "--reviewer"),
+  join_(193, "kay", "--reviewer"),
   [193, "lead", "assign", "1", "ada", "grace"],
   [190, "ada", "claim", "2"],
   [185, "grace", "claim", "4"],
   [180, "ada", "note", `Quotes inside quotes work. ${HOSTILE}`],
-  file(171, "ada", "parse"),
-  [170, "ada", "land", "Parses all 214 sample files"],
+  file(177, "ada", "parse"),
+  ...land(170, "ada", "lin", 2, "Parses all 214 sample files"),
   [165, "grace", "release", "Needs the external id, which #999 was to add"],
   [160, "dennis", "claim", "9"],
   [150, "dennis", "done", "The old keys were already gone"],
@@ -135,8 +148,8 @@ const STORY = [
   [125, "lead", "stop", "Wrong branch", "--agent", "grace"],
   [122, "person", "resume", "grace"],
   [118, "katherine", "claim", "15"],
-  file(101, "katherine", "stock"),
-  [100, "katherine", "land", "Reads the feed every 5 minutes"],
+  file(107, "katherine", "stock"),
+  ...land(100, "katherine", "kay", 15, "Reads the feed every 5 minutes"),
   [70, "alan", "claim", String(T.pdf)],
   [60, "hedy", "claim", String(T.rates)],
   [55, "hedy", "note", "Two sources disagree. I am comparing them."],
@@ -149,21 +162,29 @@ const STORY = [
   [18, "lead", "renew", String(T.pdf), "45"],
   [15, "katherine", "claim", "--any", "4"],
   [10, "person", "note", "Accounting is back on Monday.", "--task", String(T.books)],
-  file(5, "ada", "FAILS"),
-  [4, "ada", "refused", "land", "Limit is 20 MB"],
+  file(9, "ada", "FAILS"),
+  [8, "ada", "send", "Limit is 20 MB"],
+  [6, "lin", "review", String(T.size)],
+  [4, "lin", "refused", "land", String(T.size), "Limit is 20 MB"],
+  [3, "ada", "claim", "--any", "17"],
   [2, "alan", "status"],
   [1, "grace", "status"],
   file(1, "katherine", "twice"),
+  [1, "katherine", "send", "Skips 1,204 duplicates"],
+  [0.5, "kay", "review", "4"],
 ];
 
 export async function startProject() {
   const root = mkdtempSync("/var/tmp/crew-check-boards-"),
     project = join(root, "shop"),
     hold = join(root, "hold"),
+    github = join(root, "github"), // tools/fake_github keeps the other side of the project here.
     running = [];
   const env = {
     ...process.env,
     HOLD: hold,
+    FAKE_GITHUB: github,
+    PATH: `${join(SOURCE, "tools/fake_github")}:${process.env.PATH}`,
     GIT_CONFIG_GLOBAL: "/dev/null",
     ...Object.fromEntries(
       ["AUTHOR", "COMMITTER"].flatMap(role => [
@@ -172,7 +193,7 @@ export async function startProject() {
       ]),
     ),
   };
-  for (const name of ["CLAUDECODE", "AI_AGENT"]) delete env[name];
+  for (const name of ["CLAUDECODE", "AI_AGENT", "GIT_SSH", "GIT_SSH_COMMAND"]) delete env[name];
   const run = (cwd, command, args, more = {}) => {
     const { status, stdout, stderr, error } = spawnSync(command, args, {
       cwd,
@@ -195,6 +216,8 @@ export async function startProject() {
   try {
     mkdirSync(project);
     run(project, "git", ["init", "-qb", "main"]);
+    run(project, "git", ["init", "-qb", "main", "--bare", join(github, "owner/shop.git")]);
+    run(project, "git", ["remote", "add", "origin", "git@github.com:owner/shop.git"]);
     // A landing fails if there is a file that says so, and takes as long as the file "hold" is there.
     run(SOURCE, "python3", [
       "crew",
@@ -205,13 +228,14 @@ export async function startProject() {
     ]);
     run(project, "git", ["add", "-A"]);
     run(project, "git", ["commit", "-qm", "Start"]);
+    run(project, "git", ["push", "-q", "origin", "main"]);
     run(project, "python3", ["-c", DRIVER, project], { input: JSON.stringify(STORY) });
     writeFileSync(hold, "");
     const crew = join(project, ".crew/crew"),
       port = await freePort();
     running.push(
-      spawn(crew, ["land", "Skips 1,204 duplicates"], {
-        cwd: join(project, ".crew/worktrees/katherine"),
+      spawn(crew, ["land", "4", "Skips 1,204 duplicates"], {
+        cwd: join(project, ".crew/worktrees/kay"),
         env: { ...env, AI_AGENT: "1" },
         stdio: "ignore",
       }),
@@ -398,7 +422,7 @@ const SAID = {
   "": [
     /edsgerstoppedbyleadat\d\d:\d\d,3\dmago:rewritingthepagefromscratch/,
     /hedy'sclaimon#10expired2\dmago\.anyonecanclaimit\./,
-    /adafailedtoland#12\dmago:checkfailedwithexitcode1;nothingwasmerged/,
+    /linfailedtoland#12\dmago:checkfailedwithexitcode1;nothingwasmerged/,
     /active[234]mago/,
     /claimexpiresin[2345]m/,
     /quiet2\dm/,
@@ -412,17 +436,17 @@ const SAID = {
     /landed/,
   ],
   "#task-3": [/active[123]mago,[2345]mof45mleft/, /inprogress/, /parsethecsvfiles/],
-  "#task-4": [/claimhelduntillandingends/, /released/],
+  "#task-4": [/inreviewfor/, /released/],
   "#task-5": [/active[234]mago,2\dmof1hleft/, /leadgavealan45moreminutesforthistask/, /loadtestattwicethepeak/],
   "#task-6": [/startagainfrommain,andkeepthechangesmall/],
   "#task-10": [/expired2\dmago/, /hedy/, /twosourcesdisagree/],
   "#task-9999": [/thereisnotask#9999\./],
   "#agent-ada": [
-    /crew\/ada/,
+    /crew\/17-alert-when-a-count-is-negative/,
     /1taskdone|taskdone1|tasksdone1/,
-    /failedlanding|failedtoland/,
+    /sent#12.*toreview:pr36/,
     /active\dmago/,
-    /2\dmof45mleft/,
+    /5\dmof1hleft/,
   ],
   "#agent-alan": [/leadgavealan45moreminutesfor#5/, /2\dmof1hleft/],
   "#agent-edsger": [/stoppedbylead/, /rewritingthepagefromscratch/],
@@ -556,11 +580,11 @@ async function checkDesign(name, { board, browser, folder }) {
     await page.js(`void (location.hash = "board")`);
     await page.until(`document.querySelector('a[href="#agent-ada"]')`, "a link to ada");
     await page.js(`document.querySelector('a[href="#agent-ada"]').click()`);
-    await page.until(`/crew\\/ada/.test(${TEXT})`, "the page of ada");
+    await page.until(`/crew\\/17-alert/.test(${TEXT})`, "the page of ada");
     await page.js(`document.querySelector('a[href="#task-12"]').click()`);
     await page.until(`location.hash === "#task-12" && /addedby/.test(${TEXT})`, "the page of task 12");
     await page.js("history.back()");
-    await page.until(`location.hash === "#agent-ada" && /crew\\/ada/.test(${TEXT})`, "the page of ada again");
+    await page.until(`location.hash === "#agent-ada" && /crew\\/17-alert/.test(${TEXT})`, "the page of ada again");
     await page.js("history.back()");
     await page.until(
       `!/^#(task|agent)-/.test(location.hash) && !/back to the board/i.test(document.body.innerText)`,

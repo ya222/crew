@@ -17,7 +17,7 @@
 //   CrewWords.last(claim, tasks, now)         What an agent without a task did last.
 //   CrewWords.inherited(parent, owner)        Why a subtask waits for what its parent comes after. `owner` only if it is held.
 //   CrewWords.plain(words)                    A sentence as plain text, with the IDs of its tasks.
-//   CrewWords.claim(task, state)              How a claim stands: what to say about it, whether that is a warning, and what
+//   CrewWords.claim(task, state)              How a claim or a review stands: what to say about it, whether that is a warning, and what
 //                                             is left of its time. See the function.
 //   CrewWords.took(outcome, seconds, from)    How a claim ended, how long it took and when it started.
 //   CrewWords.span(seconds)                   How long: 25s, 4m, 3h 53m, 2d 4h.
@@ -32,6 +32,7 @@ const CrewWords = (() => {
     "land-failed": "failed to land",
     land: "landed",
     note: "posted a note on",
+    return: "returned",
   };
   const ALARMS = ["land-failed", "stop"];
 
@@ -48,7 +49,18 @@ const CrewWords = (() => {
     const whom = name => (name === "team" ? ["text", "the whole team"] : ["agent", name]);
     switch (e.action) {
       case "join":
-        return ["joined on", ["text", ` ${e.detail}`]];
+        // Agents once joined on a branch of their own, and older histories still say which.
+        return !e.detail
+          ? ["joined"]
+          : e.detail === "reviewer"
+            ? ["joined", ["text", " as a reviewer"]]
+            : ["joined on", ["text", ` ${e.detail}`]];
+      case "submit":
+        return ["sent", ["text", " "], task, ["text", ` to review${e.detail ? `: ${e.detail}` : ""}`]];
+      case "review":
+        return e.detail?.endsWith("for a person")
+          ? ["gave", ["text", " "], task, ["text", " to a person for review"]]
+          : ["took", ["text", " "], task, ["text", " for review"]];
       case "leave":
         return e.detail === e.agent
           ? ["left the team"]
@@ -208,7 +220,7 @@ const CrewWords = (() => {
     ["quiet", `: ${e.detail}`],
   ];
 
-  // A landing that failed is a problem until its agent tries again or no longer holds the task. A stop has a notice of its own,
+  // A landing that failed is a problem until its reviewer tries again or no longer has the review. A stop has a notice of its own,
   // so a landing that it refused is left out. With more than three problems, those of one kind share a line.
   const LISTED = 6;
   function problems(state, by) {
@@ -218,11 +230,11 @@ const CrewWords = (() => {
     const late = state.tasks.filter(t => t.state === "expired"),
       tries = new Map();
     for (const e of state.events) {
-      if (["claim", "land-start", "land-failed"].includes(e.action)) tries.set(e.task, e);
+      if (["submit", "review", "release", "land-start", "land-failed"].includes(e.action)) tries.set(e.task, e);
       if (e.action === "restore") tries.clear();
     }
     const refused = state.tasks
-      .filter(t => t.state === "claimed")
+      .filter(t => t.state === "review")
       .map(t => tries.get(t.id))
       .filter(e => e?.action === "land-failed" && !/^(you are|the team is) stopped: /.test(e.detail));
     const share = team.length + agents.length + late.length + refused.length > 3;
@@ -273,34 +285,55 @@ const CrewWords = (() => {
 
   // The lead decides how many minutes a claim lasts, and only the lead adds more. crew asks it to at the same moments as the
   // board warns here: with 10 minutes left, or half of a task under 20 minutes, and after 15 minutes without a sign of life.
-  // Landing holds a claim until it ends, so nothing is due then. This gives:
+  // This gives:
   //
   //   text, alarm   what to say about the claim, and whether it is a warning
-  //   look          "active", "expires", "quiet", "landing" or "expired"
+  //   look          "active", "expires", "quiet" or "expired", and for a review "review", "quiet" or "landing"
   //   left, part    the seconds left, and which part they are of the task's own minutes, from 0 to 1
   //   time          the same in words: 24m of 45m left
   //   full          all of it in one sentence: Active 2m ago, 24m of 45m left
   //   tip           that with who can change it, for a tooltip
+  //
+  // A review has no time limit. For a task in review, `left` is Infinity, `part` is 1, and `time` says for how long its
+  // reviewer has had it, or for how long it has waited for one. A person who reviews shows no sign of life here.
   const WARNING = 600,
     QUIET = 900;
   const active = (at, now) => (now - at < 60 ? "active now" : `active ${span(now - at)} ago`);
   const whole = seconds => (seconds % 3600 ? span(seconds) : `${seconds / 3600}h`); // How long a task may take: 45m, 1h, 1h 30m.
   const capital = text => text[0].toUpperCase() + text.slice(1);
+  function review(task, state) {
+    const { now } = state,
+      seen = state.agents.find(a => a.name === task.owner)?.seen_at,
+      quiet = seen !== undefined && now - seen >= QUIET;
+    const look = task.state === "landing" ? "landing" : quiet ? "quiet" : "review";
+    const text = !task.owner
+      ? "waiting for a reviewer"
+      : seen === undefined
+        ? "in review"
+        : look === "quiet"
+          ? `quiet ${span(now - seen)}`
+          : active(seen, now);
+    const time = `${task.owner ? "in review " : ""}for ${span(now - task.since)}`;
+    const full = capital(!task.owner ? `${text} ${time}` : seen === undefined ? time : `${text}, ${time}`);
+    return {
+      look,
+      text,
+      alarm: look === "quiet",
+      left: Infinity,
+      part: 1,
+      time,
+      full,
+      tip: `${full}\nA review has no time limit.`,
+    };
+  }
   function claim(task, state) {
+    if (task.state === "review" || task.state === "landing") return review(task, state);
     const { now } = state,
       left = task.lease_until - now,
       all = task.minutes * 60,
       seen = state.agents.find(a => a.name === task.owner).seen_at;
     const look =
-      task.state === "landing"
-        ? "landing"
-        : left <= 0
-          ? "expired"
-          : left <= Math.min(WARNING, all / 2)
-            ? "expires"
-            : now - seen >= QUIET
-              ? "quiet"
-              : "active";
+      left <= 0 ? "expired" : left <= Math.min(WARNING, all / 2) ? "expires" : now - seen >= QUIET ? "quiet" : "active";
     const text =
       look === "expired"
         ? `claim expired ${span(-left)} ago`
@@ -309,12 +342,7 @@ const CrewWords = (() => {
           : look === "quiet"
             ? `quiet ${span(now - seen)}`
             : active(seen, now);
-    const time =
-      look === "landing"
-        ? "claim held until landing ends"
-        : left > all
-          ? `${span(left)} left`
-          : `${span(left)} of ${whole(all)} left`;
+    const time = left > all ? `${span(left)} left` : `${span(left)} of ${whole(all)} left`;
     const full = capital(look === "expired" ? text : `${look === "expires" ? active(seen, now) : text}, ${time}`);
     return {
       look,
@@ -324,7 +352,7 @@ const CrewWords = (() => {
       part: Math.max(0, Math.min(1, left / all)),
       time,
       full,
-      tip: left > 0 && look !== "landing" ? `${full}\nOnly the lead can give more time.` : full,
+      tip: left > 0 ? `${full}\nOnly the lead can give more time.` : full,
     };
   }
 
@@ -334,12 +362,7 @@ const CrewWords = (() => {
       range * 0.06,
       Math.min(
         range * 0.35,
-        Math.max(
-          0,
-          ...state.tasks
-            .filter(t => t.state === "claimed" || t.state === "landing")
-            .map(t => t.lease_until - state.now),
-        ),
+        Math.max(0, ...state.tasks.filter(t => t.state === "claimed").map(t => t.lease_until - state.now)),
       ),
     );
 
@@ -395,12 +418,14 @@ const CrewWords = (() => {
       waiting: "Waiting",
       ready: "Ready",
       claimed: "In progress",
+      review: "In review",
       landing: "Landing",
       done: "Done",
       expired: "Claim expired",
     },
     agent: {
       working: "Working",
+      reviewing: "Reviewing",
       landing: "Landing",
       idle: "Idle",
       stopped: "Stopped",
@@ -409,6 +434,9 @@ const CrewWords = (() => {
     },
     outcome: {
       live: "In progress",
+      submit: "Sent to review",
+      review: "In review",
+      return: "Returned",
       landing: "Landing",
       land: "Landed",
       done: "Done, no code",
@@ -418,6 +446,11 @@ const CrewWords = (() => {
       expire: "Claim expired",
     },
     free: "Free for anyone",
+    noReviewer: "Waiting for a reviewer", // A task in review that nobody has taken.
+    // What an agent is on the team, by its role in the state, and a person who reviews.
+    roles: { helper: "Helper", reviewer: "Reviewer", lead: "Lead", person: "Person" },
+    pullRequest: number => `Pull request ${number}`, // The name of a link.
+    pr: number => `PR ${number}`, // In a sentence or where there is little room. Never with a #, which means a task.
     // An agent's figures.
     figure: {
       done: "tasks done",
@@ -425,6 +458,7 @@ const CrewWords = (() => {
       expired: "claims expired",
       released: "released or split",
       busy: "of its time on tasks",
+      reviewed: "reviews done",
       failed: "failed landings",
       landed: "landed on main",
       add: "tasks added",
@@ -436,6 +470,7 @@ const CrewWords = (() => {
       done: "task done",
       expired: "claim expired",
       failed: "failed landing",
+      reviewed: "review done",
       add: "task added",
       announce: "announcement made",
       stop: "stop given",
@@ -490,6 +525,8 @@ const CrewWords = (() => {
       unit: "Unit of time",
       show: "Show",
       agent: "Agent",
+      author: "Author",
+      reviewer: "Reviewer",
       doneBy: "Done by",
       wasWith: "Was with", // Who has a task, by its state.
     },
@@ -501,6 +538,7 @@ const CrewWords = (() => {
       waiting: "No task is waiting.",
       ready: "No task is ready.",
       claimed: "No task is in progress.",
+      review: "No task is in review.",
       done: "No task is done yet.",
       notes: "No notes yet.",
       activity: "Nothing has happened yet.",
@@ -515,9 +553,9 @@ const CrewWords = (() => {
       task: id => `There is no task #${id}.`,
       agent: name => `No agent is called ${name}.`,
     },
-    // The lead and a person at the terminal act too, but they are not agents and claim no tasks.
+    // The lead and a person act too, but they claim no tasks. The lead is among the agents once it has taken a review.
     boss: {
-      lead: "Runs the team from the main checkout. It is not one of the agents that claim tasks.",
+      lead: "Runs the team from the main checkout. It claims no tasks, but it can review them.",
       person: "A human at the terminal, not one of the agents.",
     },
     role: { lead: "Runs the team", person: "At the terminal" },
@@ -542,7 +580,13 @@ const CrewWords = (() => {
     within: range => (range === "all" ? "in total" : `in the last ${lately(range)}`),
     title: (project, page) => `${page ? `${page}, ` : ""}${project} crew`,
     member: (agent, now) =>
-      `Branch ${agent.branch}\nJoined ${span(now - agent.joined_at)} ago, last seen ${span(now - agent.seen_at)} ago`,
+      [
+        agent.role === "reviewer" ? "Reviewer" : "",
+        agent.branch ? `Branch ${agent.branch}` : "",
+        `Joined ${span(now - agent.joined_at)} ago, last seen ${span(now - agent.seen_at)} ago`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
     took: (outcome, seconds, from) => `${outcome}, ${span(seconds)} from ${from}`,
     share: (done, all) => `${done} of ${all}`,
     expiredAgo: seconds => `expired ${span(seconds)} ago`,

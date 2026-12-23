@@ -11,6 +11,7 @@ installs into other projects, for the agents of a team. Don't follow it here.
 | `boards/` | One page per board design, plus the scripts they share and the recordings in `sounds/` |
 | `template/AGENTS.md` | Installed into projects as `.crew/AGENTS.md` |
 | `tools/` | The live demo (`demo.py`, `build_demo.py`), the browser check of the boards, and the pixel font for Headquarters |
+| `tools/fake_github/` | Stands in for `gh` and GitHub in the tests, with real merges in a local bare repo |
 | `test_crew.py`, `test_demo.py` | End-to-end tests of crew and of the demo |
 
 `crew install` copies `crew`, `boards/`, and the template into a project, so everything there must work without
@@ -50,7 +51,9 @@ the rest of this repo.
 
 ## Tests
 
-The tests run the real CLI against real Git repos. While you work, run one test:
+The tests run the real CLI against real Git repos. Only GitHub is not real. If crew or the guide starts to use
+something new of `gh`, add it to `tools/fake_github/gh`, and have it refuse what the real one refuses. While you
+work, run one test:
 
 ```bash
 python3 test_crew.py CrewTest.test_split_parent_waits_for_children_and_assignment_scopes_claims
