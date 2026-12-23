@@ -223,7 +223,8 @@ class CrewTest(unittest.TestCase):
         self.assertIn(".crew/AGENTS.md", (self.root / "AGENTS.md").read_text())
         self.assertEqual((self.root / "CLAUDE.md").read_text(), "@AGENTS.md\n")
         tracked = self.git("ls-files", ".crew").split()
-        self.assertIn(".crew/crew.db", tracked)
+        for path in ("crew.db", "AGENTS.md", "roles/lead.md", "roles/helper.md", "roles/reviewer.md"):
+            self.assertIn(f".crew/{path}", tracked)
         self.assertNotIn(".crew/live.db", tracked)
 
     def test_the_database_stays_in_git_when_the_project_ignores_databases(self):
@@ -241,7 +242,7 @@ class CrewTest(unittest.TestCase):
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")
         self.assertEqual(self.branch_of(ada), "")
         self.assertEqual(self.sql("SELECT name, role, branch FROM agents ORDER BY name"), ["ada\thelper\t", "lin\treviewer\t"])
-        self.assertIn("Branch: crew/1-parse-the-config-file, from the latest main", self.crew("claim", cwd=ada))
+        self.assertIn("Branch: crew/1-parse-the-config-file.", self.crew("claim", cwd=ada))
         self.assertEqual(self.branch_of(ada), "crew/1-parse-the-config-file")
         self.assertEqual(self.sql("SELECT branch FROM agents WHERE name = 'ada'"), ["crew/1-parse-the-config-file"])
         self.assertEqual(self.task(1), ["claimed", "ada", ""])
@@ -251,12 +252,12 @@ class CrewTest(unittest.TestCase):
         self.assertIn(f"PR {number}", self.crew("submit", f"https://github.com/owner/project/pull/{number}",
                                                 "Look at the quotes", cwd=ada))
         self.assertEqual(self.task(1, "state, owner, author, pr, lease_until"), ["review", "", "ada", number, ""])
-        self.assertEqual((self.branch_of(ada), self.sql("SELECT branch FROM agents WHERE name = 'ada'")), ("", [""]))
         self.assertIn("waiting for a reviewer, PR 34", self.crew("status"))
 
         told = self.crew("review", "1", cwd=lin)
         for text in ("https://github.com/owner/project/pull/34", "note from ada: Look at the quotes", "land 1", "return 1"):
             self.assertIn(text, told)
+        self.assertEqual((self.branch_of(ada), self.branch_of(lin)), ("", "crew/1-parse-the-config-file"))
         self.assertEqual(self.task(1), ["review", "lin", "ada"])
         self.assertTrue((lin / "feature.txt").exists())
         self.assertIn("lin [reviewer]: #1", self.crew("status"))
@@ -289,6 +290,7 @@ class CrewTest(unittest.TestCase):
         reviewers = {"1": self.join("lin", "--reviewer"), "2": self.join("kay", "--reviewer")}
         for task, worktree in reviewers.items():
             self.crew("review", task, cwd=worktree)
+        self.git("config", "merge.ff", "only")  # Some people have this. It must not stop a landing.
         with ThreadPoolExecutor() as pool:
             list(pool.map(lambda item: self.crew("land", item[0], cwd=item[1]), reviewers.items()))
         self.assertTrue((self.root / "ada.txt").exists() and (self.root / "grace.txt").exists())
@@ -312,11 +314,11 @@ class CrewTest(unittest.TestCase):
         self.crew("assign", "3", "ada")  # Even an assignment to something else does not keep it from its author.
         told = self.crew("claim", cwd=ada)
         for text in ("Claimed #2 two", "note from lin: Returned: An empty file crashes it", f"submit {number}",
-                     "Branch: crew/2-two, which already has work on it"):
+                     "Branch: crew/2-two."):
             self.assertIn(text, told)
         self.assertIn("#1", self.crew("claim", cwd=grace))
         self.commit(ada, "feature.txt", "better\n")
-        self.assertIn("not at your latest commit", self.crew("submit", number, cwd=ada, ok=False))
+        self.assertIn("not at the latest commit", self.crew("submit", number, cwd=ada, ok=False))
         self.push(ada)
         self.crew("submit", number, cwd=ada)
         self.crew("review", "2", cwd=lin)
@@ -331,11 +333,10 @@ class CrewTest(unittest.TestCase):
         self.crew("add", "two")
         ada, grace = self.join("ada"), self.join("grace")
         self.crew("claim", cwd=ada)
-        self.assertIn("nothing to review; use `done`", self.crew("submit", "34", cwd=ada, ok=False))
         (ada / "feature.txt").write_text("x\n")
         self.assertIn("uncommitted changes", self.crew("submit", "34", cwd=ada, ok=False))
         self.commit(ada, "feature.txt")
-        self.assertIn("not at your latest commit", self.crew("submit", "34", cwd=ada, ok=False))
+        self.assertIn("not at the latest commit of crew/1-one on GitHub", self.crew("submit", "34", cwd=ada, ok=False))
         self.push(ada)
         self.assertIn("Could not resolve to a PullRequest", self.crew("submit", "34", cwd=ada, ok=False))
         self.crew("claim", cwd=grace)
@@ -343,7 +344,7 @@ class CrewTest(unittest.TestCase):
         other = self.open_pr(grace)
         self.assertIn(f"PR {other} is from crew/2-two", self.crew("submit", other, cwd=ada, ok=False))
         number = self.gh("pr", "create", "--draft", "--title", "x", "--body", "x", cwd=ada).strip().rpartition("/")[2]
-        self.assertIn("is a draft", self.crew("submit", number, cwd=ada, ok=False))
+        self.assertIn("is a draft and goes into main. It must be open", self.crew("submit", number, cwd=ada, ok=False))
         self.gh("pr", "ready", number)
         self.gh("pr", "close", number)
         self.assertIn("is closed", self.crew("submit", number, cwd=ada, ok=False))
@@ -356,8 +357,10 @@ class CrewTest(unittest.TestCase):
         self.crew("claim", "3", cwd=self.join("alan"))
         self.crew("done", "ok", cwd=self.root / ".crew/worktrees/alan")
         self.git("switch", "-q", "-c", "elsewhere", cwd=ada)
-        self.assertIn("belongs on crew/1-one, but this worktree is on elsewhere", self.crew("submit", number, cwd=ada, ok=False))
-        self.git("switch", "-q", "crew/1-one", cwd=ada)
+        self.commit(ada, "more.txt")
+        self.assertIn("Get it with `.crew/crew claim 1`", self.crew("submit", number, cwd=ada, ok=False))
+        self.crew("claim", "1", cwd=ada)
+        self.assertEqual(self.branch_of(ada), "crew/1-one")
         self.crew("submit", number, cwd=ada)
 
     def test_github_may_need_a_moment_after_a_push(self):
@@ -382,17 +385,19 @@ class CrewTest(unittest.TestCase):
             self.crew("add", f"by {name}")
             self.crew("claim", cwd=self.join(name))
             self.submit(self.root / ".crew/worktrees" / name, f"{name}.txt")
-        self.assertIn("checked out in", self.lead("review", "1"))
+        self.assertIn("You review this as lead, on crew/1-by-ada in", self.lead("review", "1"))
         desk = self.root / ".crew/worktrees/lead"
         self.assertTrue((desk / "ada.txt").exists())
         self.assertEqual(self.task(1), ["review", "lead", "ada"])
         self.lead("review", "2", cwd=desk)  # crew knows the lead there too, and the lead can hold several.
-        self.assertIn("say which review: #1, #2", self.lead("release", "no time", ok=False))
+        self.assertIn("say which review. You hold: #1, #2", self.lead("release", "no time", ok=False))
         # The worktree now has the other pull request, so nothing lands by mistake.
-        self.assertIn("Run `.crew/crew review 1`", self.lead("land", "1", ok=False))
+        self.assertIn("Get it with `.crew/crew review 1`", self.lead("land", "1", ok=False))
         self.lead("review", "1")
         self.commit(desk, "fix.txt")
-        self.assertIn("commits that are on no branch", self.lead("review", "2", ok=False))
+        self.lead("review", "2")
+        self.assertIn("commits that are not on GitHub", self.lead("review", "1"))
+        self.push(desk)
         self.lead("land", "1")
         self.assertTrue((self.root / "ada.txt").exists() and (self.root / "fix.txt").exists())
         self.assertFalse((self.root / "grace.txt").exists())
@@ -407,7 +412,7 @@ class CrewTest(unittest.TestCase):
         self.crew("claim", cwd=ada)
         self.submit(ada)
         told = self.crew("review", "1")  # Neither CLAUDECODE nor AI_AGENT is set.
-        self.assertIn("You review this as the lead", told)
+        self.assertIn("You review this as lead", told)
         self.assertEqual(self.task(1), ["review", "lead", "ada"])
         self.assertEqual(self.board_state()["claims"][-1]["agent"], "lead")
         self.assertTrue((self.root / ".crew/worktrees/lead/feature.txt").exists())
@@ -438,23 +443,27 @@ class CrewTest(unittest.TestCase):
             self.crew("claim", cwd=ada)
             numbers.append(self.submit(ada, f"{name}.txt"))
         self.assertIn("only the lead", self.crew("review", "1", "--person", cwd=lin, ok=False))
-        self.assertIn("A person reviews this", self.lead("review", "1", "--person"))
+        self.assertIn("wait for their answer", self.lead("review", "1", "--person"))
         self.assertEqual(self.task(1), ["review", "person", "ada"])
-        self.assertIn("person has the review of #1", self.crew("land", "1", cwd=lin, ok=False))
+        self.assertIn("you do not hold the review of #1: in review with person", self.crew("land", "1", cwd=lin, ok=False))
         self.assertEqual(self.sql("SELECT agent, detail FROM events WHERE action = 'review'"), ["lead\tPR 34, for a person"])
         # The person merged it there. crew only records that.
         self.gh("pr", "merge", numbers[0], "--merge")
         self.assertIn("Landed #1", self.lead("land", "1", "First"))
         self.assertEqual(self.sql("SELECT agent, reviewer, commit_sha FROM landed"), [f"ada\tperson\t{self.on_github()}"])
         self.assertTrue((self.root / "one.txt").exists())
-        # The person said yes, and the lead lands it.
+        # The person said yes, and the lead lands it, also what they added on GitHub.
         self.lead("review", "2", "--person")
+        other = self.root.parent / "other"
+        self.git("clone", "-q", "-b", "crew/2-two", "git@github.com:owner/project.git", str(other))
+        self.commit(other, "by-hand.txt")
+        self.push(other)
         self.lead("land", "2")
-        self.assertTrue((self.root / "two.txt").exists())
+        self.assertTrue((self.root / "two.txt").exists() and (self.root / "by-hand.txt").exists())
         # Merged before anyone took the review.
         self.gh("pr", "merge", numbers[2], "--merge")
-        self.assertIn("take the review first", self.lead("land", "3", ok=False))
-        self.assertIn("already merged on GitHub", self.crew("review", "3", cwd=lin))
+        self.assertIn("you do not hold the review of #3: waiting for a reviewer", self.lead("land", "3", ok=False))
+        self.assertIn("It is merged on GitHub", self.crew("review", "3", cwd=lin))
         self.crew("land", "3", cwd=lin)
         self.assertEqual(self.sql("SELECT reviewer FROM landed ORDER BY id"), ["person", "person", "lin"])
 
@@ -462,20 +471,20 @@ class CrewTest(unittest.TestCase):
         self.crew("add", "one")
         self.crew("add", "two")
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")
-        self.assertIn("reviewers do not work on tasks", self.crew("claim", cwd=lin, ok=False))
+        self.assertIn("only helpers do this", self.crew("claim", cwd=lin, ok=False))
         self.crew("claim", cwd=ada)
-        self.assertIn("#1 is not in review", self.crew("review", "1", cwd=lin, ok=False))
+        self.assertIn("#1 does not wait for a reviewer: ada", self.crew("review", "1", cwd=lin, ok=False))
         self.submit(ada)
         self.assertIn("helpers do not review", self.crew("review", "1", cwd=ada, ok=False))
         for command in ("land", "return"):
-            self.assertIn("only the lead and reviewers", self.crew(command, "1", "x", cwd=ada, ok=False))
+            self.assertIn("you do not hold the review", self.crew(command, "1", "x", cwd=ada, ok=False))
         self.crew("leave", cwd=ada)
         self.crew("join", "--reviewer", cwd=ada)
         self.assertIn("your own work", self.crew("review", "1", cwd=ada, ok=False))
         self.crew("review", "1", cwd=lin)
         self.assertIn("in review with lin", self.crew("review", "1", cwd=ada, ok=False))
-        self.assertIn("lin has the review", self.crew("land", "1", cwd=ada, ok=False))
-        self.assertIn("land your review", self.crew("leave", cwd=lin, ok=False))
+        self.assertIn("in review with lin", self.crew("land", "1", cwd=ada, ok=False))
+        self.assertIn("finish what you hold", self.crew("leave", cwd=lin, ok=False))
 
     def test_a_reviewer_holds_one_review_and_can_give_it_up(self):
         self.crew("add", "one")
@@ -493,7 +502,6 @@ class CrewTest(unittest.TestCase):
         self.assertIn("The parser is hard", self.crew("review", "1", cwd=self.join("kay", "--reviewer")))
 
     def test_a_failed_check_changes_nothing_on_main(self):
-        before = self.on_github()
         self.crew("add", "one")
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")
         self.crew("claim", cwd=ada)
@@ -511,9 +519,10 @@ class CrewTest(unittest.TestCase):
         # The reviewer fixes a trifle.
         self.git("rm", "-q", "broken", cwd=lin)
         (lin / "fixed").write_text("x\n")
-        self.assertIn("there are uncommitted changes", self.crew("land", "1", cwd=lin, ok=False))
+        self.assertIn("has uncommitted changes", self.crew("land", "1", cwd=lin, ok=False))
         self.commit(lin, "fixed")
-        self.assertIn("commits that are on no branch", self.crew("return", "1", "x", cwd=lin, ok=False))
+        self.assertIn("push what is yours", self.crew("land", "1", cwd=lin, ok=False))
+        self.push(lin)
         self.crew("land", "1", cwd=lin)
         self.assertTrue((self.root / "fixed").exists())
         self.assertFalse((self.root / "broken").exists())
@@ -533,7 +542,9 @@ class CrewTest(unittest.TestCase):
         self.assertEqual(self.on_github(), before)
         self.git("merge", "origin/main", cwd=lin, ok=False)
         (lin / "app.txt").write_text("both\n")
+        self.assertIn("`git merge --abort` undoes a merge", self.crew("land", "1", cwd=lin, ok=False))
         self.git("commit", "-qam", "merge main", cwd=lin)
+        self.push(lin)
         self.crew("land", "1", cwd=lin)
         self.assertEqual((self.root / "app.txt").read_text(), "both\n")
 
@@ -543,42 +554,29 @@ class CrewTest(unittest.TestCase):
         self.crew("claim", cwd=ada)
         number = self.submit(ada)
         self.crew("review", "1", cwd=lin)
-        # Someone pushes to the pull request while it is in review.
-        self.git("switch", "-q", "crew/1-one", cwd=ada)
+        # Someone pushes to the pull request while it is in review, and then takes that out again.
         self.commit(ada, "surprise.txt")
-        self.push(ada)
-        self.assertIn(f"the latest commit of PR {number} is not checked out", self.crew("land", "1", cwd=lin, ok=False))
+        self.git("push", "-q", "origin", "HEAD:crew/1-one", cwd=ada)
+        self.assertIn("not at the latest commit", self.crew("land", "1", cwd=lin, ok=False))
         self.assertFalse((self.root / "surprise.txt").exists())
         self.crew("review", "1", cwd=lin)
         self.assertTrue((lin / "surprise.txt").exists())
+        self.git("push", "-q", "-f", "origin", "HEAD~1:crew/1-one", cwd=ada)
+        self.assertIn("not at the latest commit", self.crew("land", "1", cwd=lin, ok=False))
+        told = self.crew("review", "1", cwd=lin)
+        run(lin, "sh", "-c", re.search(r"`(git reset .*?)`", told)[1])
+        self.assertFalse((lin / "surprise.txt").exists())
         self.gh("pr", "close", number)
         self.assertIn(f"PR {number} is closed", self.crew("land", "1", cwd=lin, ok=False))
-        self.assertIn("gh pr reopen", self.crew("review", "1", cwd=lin))
+        self.assertIn("It is closed on GitHub", self.crew("review", "1", cwd=lin))
         self.gh("pr", "reopen", number)
-        # GitHub has the last word, for example when it requires more than crew does.
         self.gh("pr", "ready", number)
         pulls = self.origin.with_suffix(".json")
         pulls.write_text(pulls.read_text().replace('"draft": false', '"draft": true'))
-        self.assertIn("still a draft", self.crew("land", "1", cwd=lin, ok=False))
-        self.assertIn("still a draft", self.sql("SELECT detail FROM events WHERE action = 'land-failed' ORDER BY id DESC")[0])
+        self.assertIn("is a draft", self.crew("land", "1", cwd=lin, ok=False))
+        self.assertIn("is a draft", self.sql("SELECT detail FROM events WHERE action = 'land-failed' ORDER BY id DESC")[0])
         self.gh("pr", "ready", number)
         self.crew("land", "1", cwd=lin)
-
-    def test_what_was_taken_out_of_a_pull_request_does_not_land(self):
-        self.crew("add", "one")
-        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
-        self.crew("claim", cwd=ada)
-        self.commit(ada, "good.txt")
-        self.submit(ada, "secret.txt")
-        self.crew("review", "1", cwd=lin)
-        self.git("branch", "-q", "-f", "crew/1-one", "crew/1-one~1")
-        self.git("push", "-q", "-f", "origin", "crew/1-one")
-        self.assertIn("is not checked out", self.crew("land", "1", cwd=lin, ok=False))
-        self.crew("review", "1", cwd=lin)
-        self.commit(lin, "typo.txt")  # The reviewer's own commits still land.
-        self.crew("land", "1", cwd=lin)
-        self.assertTrue((self.root / "good.txt").exists() and (self.root / "typo.txt").exists())
-        self.assertFalse((self.root / "secret.txt").exists())
 
     def test_a_pull_request_that_was_merged_elsewhere_did_not_land(self):
         self.crew("add", "one")
@@ -589,10 +587,10 @@ class CrewTest(unittest.TestCase):
         self.crew("review", "1", cwd=lin)
         self.gh("pr", "edit", number, "--base", "release")
         self.gh("pr", "merge", number, "--merge")
-        self.assertIn("was merged into release, not into main", self.crew("land", "1", cwd=lin, ok=False))
+        self.assertIn(f"PR {number} is merged and goes into release", self.crew("land", "1", cwd=lin, ok=False))
         self.crew("return", "1", "Open one into main", cwd=lin)
         self.crew("claim", cwd=ada)
-        self.assertIn(f"PR {number} is merged; open a new one", self.crew("submit", number, cwd=ada, ok=False))
+        self.assertIn(f"PR {number} is merged and goes into", self.crew("submit", number, cwd=ada, ok=False))
         self.crew("submit", self.open_pr(ada), cwd=ada)
         self.crew("review", "1", cwd=lin)
         self.crew("land", "1", cwd=lin)
@@ -607,57 +605,31 @@ class CrewTest(unittest.TestCase):
         self.gh("pr", "merge", number, "--merge")
         self.commit(ada, "late.txt")
         self.push(ada)
-        self.assertIn(f"PR {number} is merged; open a new one", self.crew("submit", number, cwd=ada, ok=False))
+        self.assertIn(f"PR {number} is merged and goes into", self.crew("submit", number, cwd=ada, ok=False))
         self.git("reset", "-q", "--hard", "HEAD^", cwd=ada)
         self.git("push", "-q", "-f", "origin", "HEAD", cwd=ada)
         self.git("fetch", "-q")  # It must not matter whether this repo knows of the merge.
         self.crew("submit", number, cwd=ada)
-        self.assertIn("already merged on GitHub", self.lead("review", "1", "--person"))
+        self.assertIn("It is merged on GitHub", self.lead("review", "1", "--person"))
         self.lead("land", "1")
         self.assertEqual(self.sql("SELECT agent, reviewer, commit_sha FROM landed"), [f"ada\tperson\t{self.on_github()}"])
 
-    def test_landing_works_when_git_only_fast_forwards(self):
+    def test_main_that_moves_before_the_merge_is_checked_again(self):
         self.crew("add", "one")
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")
         self.crew("claim", cwd=ada)
         self.submit(ada)
         self.crew("review", "1", cwd=lin)
-        (self.root / "new.txt").write_text("x\n")
-        self.push_main("someone else")
-        self.git("config", "merge.ff", "only")
-        self.crew("land", "1", cwd=lin)
-
-    def test_a_reviewer_can_undo_a_trial_merge_and_return_the_task(self):
-        self.crew("add", "one")
-        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
-        self.crew("claim", cwd=ada)
-        self.submit(ada, "app.txt", "agent\n")
-        self.crew("review", "1", cwd=lin)
-        (self.root / "app.txt").write_text("person\n")
-        self.push_main("person")
-        self.assertIn("undo it with `git merge --abort`", self.crew("land", "1", cwd=lin, ok=False))
-        self.git("merge", "--no-ff", "origin/main", cwd=lin, ok=False)
-        self.assertIn("`git merge --abort` undoes a merge", self.crew("return", "1", "x", cwd=lin, ok=False))
-        self.git("merge", "--abort", cwd=lin)
-        self.crew("return", "1", "Merge main", cwd=lin)
-
-    def test_main_that_moves_during_the_check_is_checked_again(self):
-        self.set_check(f"test -e {self.root.parent}/go || {{ touch {self.root.parent}/waiting; sleep 3; }}")
-        self.push_main("slow check")
-        self.crew("add", "one")
-        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
-        self.crew("claim", cwd=ada)
-        self.submit(ada)
-        self.crew("review", "1", cwd=lin)
-        with ThreadPoolExecutor() as pool:
-            landing = pool.submit(self.crew, "land", "1", cwd=lin, ok=False)
-            self.wait_for(self.root.parent / "waiting")
-            self.assertIn("in review with lin, landing", self.crew("status"))
-            (self.root / "new.txt").write_text("x\n")
-            self.push_main("someone else")
-            self.assertIn("main moved while the check ran; land again", landing.result())
+        self.commit(self.root, "earlier.txt")
+        self.git("push", "-q", "origin", "main")
+        self.commit(self.root, "late.txt")
+        # The check has passed, and crew is about to push what it checked.
+        slow = self.slow_step("git", "push -q origin", f"git -C {self.root} push -q origin main;"
+                              f" {self.root}/.crew/crew status > {self.root.parent}/status")
+        self.assertIn("main moved", self.crew("land", "1", cwd=lin, ok=False, env=slow))
+        self.assertIn("in review with lin, landing", (self.root.parent / "status").read_text())
         self.assertNotIn(", landing", self.crew("status"))
-        (self.root.parent / "go").touch()
+        self.assertEqual(self.on_github(), self.git("rev-parse", "main").strip())
         self.crew("land", "1", cwd=lin)
 
     def wait_for(self, path):
@@ -683,6 +655,7 @@ class CrewTest(unittest.TestCase):
         self.wait_for(self.root.parent / "waiting")
         landing.send_signal(signal.SIGTERM)  # What happens when a command takes longer than an agent's tool allows.
         self.assertIn("ended from outside", landing.communicate()[0])
+        self.assertIn("ended from outside", self.sql("SELECT detail FROM events WHERE action = 'land-failed'")[0])
         self.assertEqual((self.on_github(), self.git("rev-parse", "HEAD", cwd=lin)), (before, head))
         self.assertNotIn(", landing", self.crew("status"))
         # The lead stops the reviewer in the middle of the next try.
@@ -722,8 +695,8 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         with ThreadPoolExecutor() as pool:
             landing = pool.submit(self.crew, "land", "1", cwd=lin, env=slow)
             self.wait_for(merging)
-            for command in (["return", "1", "Wait"], ["release", "Wait"]):
-                self.assertIn("#1 is being landed right now", self.crew(*command, cwd=lin, ok=False))
+            for command in (["return", "1", "Wait"], ["release", "Wait"], ["review", "1"]):
+                self.assertIn("#1 is being landed", self.crew(*command, cwd=lin, ok=False))
             landing.result()
         self.assertEqual(self.task(1), ["done", "ada", "ada"])
 
@@ -739,7 +712,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
             with ThreadPoolExecutor() as pool:
                 landing = pool.submit(self.crew, "land", task, env={**AGENT, **slow})
                 self.wait_for(merging)
-                self.assertIn(f"#{task} is being landed right now", self.lead("review", "3", ok=False))
+                self.assertIn(f"#{task} is being landed", self.lead("review", "3", ok=False))
                 self.assertTrue((desk / file).exists() and not (desk / "alan.txt").exists())
                 self.assertEqual(self.task(3), ["review", "", "alan"])
                 landing.result()
@@ -758,87 +731,59 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         slow = self.slow_step("git", "merge -q --ff-only", "kill -TERM $PPID; sleep 1")
         self.assertIn("ended from outside", self.crew("land", "1", cwd=lin, ok=False, env=slow))
         self.assertEqual((self.on_github(), self.task(1)), (before, ["review", "lin", "ada"]))
-        self.assertEqual(self.sql("SELECT detail FROM events WHERE action = 'land-failed'"), ["it was interrupted"])
         self.crew("land", "1", cwd=lin)
 
-    def test_a_branch_that_is_checked_out_elsewhere_gets_a_successor(self):
+    def test_a_worktree_is_taken_off_a_branch_that_someone_else_continues(self):
         self.crew("add", "one")
+        self.crew("add", "two")
         ada, grace, lin = self.join("ada"), self.join("grace"), self.join("lin", "--reviewer")
         self.crew("claim", cwd=ada)
         number = self.submit(ada)
         self.crew("review", "1", cwd=lin)
+        self.commit(lin, "trifle.txt")
         self.crew("return", "1", "Not yet", cwd=lin)
-        self.crew("claim", cwd=ada)
-        self.crew("stop", "going in circles", "--agent", "ada")
-        told = self.crew("claim", cwd=grace)
-        for text in ("Branch: crew/1-one-2, from the latest main", f"Earlier work is on crew/1-one, which is still checked out in .crew/worktrees/ada",
-                     "git merge --no-ff crew/1-one", f"gh pr close {number}"):
+        self.crew("claim", cwd=ada)  # Gets what the reviewer left, even if that was never pushed.
+        self.assertTrue((ada / "trifle.txt").exists())
+        (ada / "draft.txt").write_text("x\n")
+        self.set_left(1, -5)
+        told = self.crew("claim", "1", cwd=grace)
+        for text in ("Branch: crew/1-one.", f"PR {number} belongs to it", "commits that are not on GitHub"):
             self.assertIn(text, told)
-        self.assertFalse((grace / "feature.txt").exists())
-        self.assertEqual(self.task(1, "branch, pr"), ["crew/1-one-2", ""])
-        self.git("merge", "-q", "crew/1-one", cwd=grace)
-        self.gh("pr", "close", number)
-        self.submit(grace, "more.txt")
+        self.commit(grace, "more.txt")
+        # Nothing changed in the first worktree, and a commit there can no longer undo the work of the second.
+        self.assertEqual((self.branch_of(ada), self.git("status", "--porcelain", cwd=ada)), ("", "?? draft.txt\n"))
+        self.assertIn("has uncommitted changes", self.crew("claim", cwd=ada, ok=False))
+        self.commit(ada, "draft.txt")
+        self.assertIn("commits that are on no branch", self.crew("claim", cwd=ada, ok=False))
+        self.git("branch", "draft", cwd=ada)
+        self.assertIn("#2", self.crew("claim", cwd=ada))
+        self.push(grace)
+        self.crew("submit", number, cwd=grace)
         self.crew("review", "1", cwd=lin)
         self.crew("land", "1", cwd=lin)
-        self.assertEqual(self.sql("SELECT agent, branch FROM landed"), ["grace\tcrew/1-one-2"])
+        self.assertEqual(self.sql("SELECT agent, branch FROM landed"), ["grace\tcrew/1-one"])
+        self.assertTrue(all((self.root / name).exists() for name in ("feature.txt", "trifle.txt", "more.txt")))
 
-    def test_earlier_work_is_not_forgotten_when_the_next_agent_gives_up(self):
+    def test_a_claim_that_git_refuses_gives_the_task_back(self):
         self.crew("add", "one")
-        ada, grace, alan, lin = self.join("ada"), self.join("grace"), self.join("alan"), self.join("lin", "--reviewer")
-        self.crew("claim", cwd=ada)
-        number = self.submit(ada)
-        self.crew("review", "1", cwd=lin)
-        self.crew("return", "1", "Not yet", cwd=lin)
-        self.crew("claim", cwd=ada)
-        self.set_left(1, -5)
-        self.crew("claim", cwd=grace)
-        self.crew("release", "not for me", cwd=grace)
-        told = self.crew("claim", cwd=alan)
-        self.assertIn("Branch: crew/1-one-2, from the latest main", told)
-        for text in ("Earlier work is on crew/1-one,", f"PR {number} belongs to that branch"):
-            self.assertIn(text, told)
-            self.assertIn(text, self.crew("show", "1"))
-
-    def test_a_branch_in_the_middle_of_a_rebase_or_bisect_is_in_use(self):
-        self.crew("add", "one")
-        ada, grace, alan = self.join("ada"), self.join("grace"), self.join("alan")
+        self.crew("add", "two")
+        ada, grace = self.join("ada"), self.join("grace")
         self.crew("claim", cwd=ada)
         self.commit(ada, "app.txt", "mine\n")
         (self.root / "app.txt").write_text("theirs\n")
         self.push_main("theirs")
         self.git("fetch", "-q", cwd=ada)
+        # `git rebase --abort` would later put the branch back to where it is now, and drop what others added to it.
         self.git("rebase", "origin/main", cwd=ada, ok=False)
         self.crew("stop", "gone", "--agent", "ada")
-        self.assertIn("Branch: crew/1-one-2", self.crew("claim", cwd=grace))
-        self.commit(grace, "half.txt")
-        self.git("bisect", "start", "HEAD", "HEAD^", cwd=grace)
-        self.git("checkout", "-q", "--detach", cwd=grace)
-        self.crew("stop", "gone", "--agent", "grace")
-        self.assertIn("Branch: crew/1-one-3", self.crew("claim", cwd=alan))
-
-    def test_a_claim_that_was_cut_short_leaves_no_branch_behind(self):
-        self.crew("add", "one")
-        ada = self.join("ada")
-        self.git("switch", "-q", "-c", "crew/1-one", cwd=ada)  # All that a claim did before it was killed.
-        (self.root / "new.txt").write_text("x\n")
-        self.push_main("someone else")
-        self.assertIn("Branch: crew/1-one, from the latest main", self.crew("claim", cwd=ada))
-        self.assertTrue((ada / "new.txt").exists())
-        self.assertEqual(self.git("branch", "--list", "crew/*", "--format=%(refname:short)").split(), ["crew/1-one"])
-
-    def test_a_reviewer_leaves_the_branch_to_the_author(self):
-        self.crew("add", "one")
-        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
-        self.crew("claim", cwd=ada)
-        number = self.submit(ada)
-        for end in (["release", "not my area"], ["return", "1", "Add a test"]):
-            self.crew("review", "1", cwd=lin)
-            self.git("switch", "-q", "crew/1-one", cwd=lin)
-            self.crew(*end, cwd=lin)
-            self.assertEqual(self.branch_of(lin), "")
-        self.assertIn(f"submit {number}", self.crew("claim", cwd=ada))
-        self.assertEqual(self.branch_of(ada), "crew/1-one")
+        told = self.crew("claim", cwd=grace, ok=False)
+        self.assertIn("Released #1 again", told)
+        self.assertIn(f"already used by worktree at '{ada}'", told)
+        self.assertEqual(self.task(1), ["open", "", ""])
+        slow = self.slow_step("git", "fetch -q", "kill -TERM $PPID; sleep 1")  # A tool that runs out of time.
+        self.assertIn("ended from outside", self.crew("claim", "2", cwd=grace, ok=False, env=slow))
+        self.assertEqual(self.task(2), ["open", "", ""])
+        self.crew("claim", "2", cwd=grace)
 
     def test_fetching_leaves_the_branches_of_others_alone(self):
         self.crew("add", "one")
@@ -856,28 +801,28 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertIn("#2", self.crew("claim", cwd=grace))
         lock.unlink()
 
-    def test_a_released_task_continues_on_its_branch_and_an_empty_one_leaves_none(self):
+    def test_a_released_task_continues_on_its_branch(self):
         self.crew("add", "one")
         self.crew("add", "two")
         ada, grace = self.join("ada"), self.join("grace")
         self.crew("claim", cwd=ada)
         self.crew("release", "wrong one", cwd=ada)
-        self.assertEqual(self.git("branch", "--list", "crew/*"), "")
-        self.assertEqual(self.task(1, "branch"), [""])
-        self.crew("claim", cwd=ada)
-        self.commit(ada, "half.txt")
-        self.crew("release", "half done", cwd=ada)
         (self.root / "new.txt").write_text("x\n")
         self.push_main("someone else")
-        told = self.crew("claim", cwd=grace)
-        self.assertIn("crew/1-one, which already has work on it", told)
-        self.assertIn("main has moved on. Run `git merge --no-ff origin/main`", told)
+        self.assertNotIn("has moved on", self.crew("claim", cwd=ada))  # Nobody worked on it, so it starts from main again.
+        self.assertTrue((ada / "new.txt").exists())
+        self.commit(ada, "half.txt")
+        self.crew("release", "half done", cwd=ada)
+        (self.root / "newer.txt").write_text("x\n")
+        self.push_main("someone else")
+        self.assertIn("main has moved on. Run `git merge --no-ff origin/main`", self.crew("claim", cwd=grace))
         self.assertTrue((grace / "half.txt").exists())
         # Uncommitted work is never carried over to another task.
         (grace / "draft.txt").write_text("x\n")
-        self.assertIn("uncommitted changes stay", self.crew("release", "no", cwd=grace))
+        self.crew("release", "no", cwd=grace)
         self.assertIn("has uncommitted changes", self.crew("claim", "2", cwd=grace, ok=False))
-        self.assertIn("crew/1-one-2, from the latest main", self.crew("claim", "1", cwd=ada))
+        self.crew("claim", "1", cwd=ada)
+        self.assertTrue((grace / "draft.txt").exists())
 
     def test_helpers_start_from_github_even_if_the_main_checkout_cannot_follow(self):
         for title in ("one", "two"):
@@ -1158,16 +1103,15 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("note", "busy", cwd=ada)
         self.assertLessEqual(self.left(1), 1200)
         self.assertIn("only the lead", self.crew("renew", "1", "60", cwd=ada, ok=False))
-        self.git("switch", "-q", "--detach", cwd=ada)  # As the guide says when time is over.
+        self.git("switch", "-q", "--detach", cwd=ada)
+        self.assertIn("`.crew/crew claim 1` switches to its branch", self.crew("claim", cwd=ada, ok=False))
         self.assertIn("ada has #1 for 20 more minutes", self.crew("renew", "1", "20"))
         told = self.pulse("PostToolUse", ok=False)
         self.assertIn("gave you more time for #1", told)
-        self.assertIn("git switch crew/1-one", told)
-        self.commit(ada, "late.txt")  # It did not read that.
-        told = self.crew("submit", "34", cwd=ada, ok=False)
-        self.assertIn("this worktree is on no branch", told)
-        run(ada, "sh", "-c", re.search(r"run `(git switch .*?)`", told)[1])
-        self.assertEqual((self.branch_of(ada), (ada / "late.txt").exists()), ("crew/1-one", True))
+        self.assertIn("claim 1", told)
+        self.assertIn("You are on crew/1-one again", self.crew("claim", "1", cwd=ada))
+        self.assertEqual(self.branch_of(ada), "crew/1-one")
+        self.assertLessEqual(self.left(1), 1200)
         self.assertEqual(self.sql("SELECT detail FROM events WHERE action = 'renew'"), ["ada: 20"])
         self.crew("split", "part", "--body", "x", cwd=ada)
         self.crew("add", "other part", "--parent", "1")
@@ -1236,22 +1180,23 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("add", "one", "--minutes", "45")
         ada = self.join("ada")
         self.crew("claim", cwd=ada)
-        self.lead_hears(ok=True)
+        self.pulse("PostToolUse", agent_id=None, **self.bash(".crew/crew renew --help"))
         with ThreadPoolExecutor() as pool:
-            old = pool.submit(self.pulse, "Stop", "r-lead", tool_name=None)
+            old = pool.submit(self.stop_hook, "cli", True)
             time.sleep(2)
-            new = pool.submit(self.pulse, "Stop", "r-lead", ok=False, tool_name=None)
+            new = pool.submit(self.stop_hook, "cli", False)
             time.sleep(2)
             self.set_left(1, 300)
             self.assertIn("ada has 5 minutes left", new.result())
             self.assertEqual(old.result(), "")
         # The wait ends with the session that started it.
         hook = json.loads((self.root / ".claude/settings.json").read_text())["hooks"]["Stop"][0]["hooks"][0]["command"]
-        call = json.dumps({"hook_event_name": "Stop", "session_id": "s", "agent_id": "r-lead", "cwd": str(self.root)})
+        call = json.dumps({"hook_event_name": "Stop", "session_id": "s", "cwd": str(self.root)})
         session = subprocess.Popen([sys.executable, "-c", "import subprocess, sys, time\n"
                                     "p = subprocess.Popen(sys.argv[1], shell=True, stdin=subprocess.PIPE, text=True)\n"
                                     "p.stdin.write(sys.argv[2]); p.stdin.close(); print(p.pid, flush=True); time.sleep(60)",
-                                    hook, call], env={**ENV, "CLAUDE_PROJECT_DIR": str(self.root)}, stdout=subprocess.PIPE,
+                                    hook, call], env={**ENV, "CLAUDE_CODE_ENTRYPOINT": "cli",
+                                                          "CLAUDE_PROJECT_DIR": str(self.root)}, stdout=subprocess.PIPE,
                                    text=True)
         waiting = int(session.stdout.readline())
         time.sleep(2)
@@ -1268,102 +1213,52 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         else:
             self.fail("the wait outlived its session")
         self.crew("done", "ok", cwd=ada)
-        self.assertEqual(self.pulse("Stop", "r-lead", tool_name=None), "")
+        self.assertEqual(self.stop_hook("cli", True), "")
         self.assertIn("Every task is done", self.crew("watch"))
 
     def test_the_lead_still_hears_when_the_last_agent_has_left(self):
         self.crew("add", "one")
-        self.crew("add", "two", "--after", "1")
         ada = self.join("ada")
         self.crew("claim", cwd=ada)
-        number = self.submit(ada)
+        self.submit(ada)
+        self.crew("leave", cwd=ada)
         self.assertIn("#1 one waits for a reviewer", self.lead_hears())
-        with ThreadPoolExecutor() as pool:
-            watch = pool.submit(self.crew, "watch")
-            time.sleep(1)
-            self.crew("leave", cwd=ada)
-            time.sleep(6)
-            self.assertFalse(watch.done())
-            lin = self.join("lin", "--reviewer")
-            self.assertEqual(self.lead_hears(ok=True), "")  # It has heard of this one already.
-            self.crew("review", "1", cwd=lin)
-            self.assertIn("Anyone can claim it", self.crew("return", "1", "Add a test", cwd=lin))
-            self.assertIn("no helper is active, and tasks are ready: #1.", watch.result())
-        self.crew("leave", cwd=lin)
-        self.assertEqual(self.lead_hears(ok=True), "")
         # A newer wait says that it took over, and not that the work is done.
         with ThreadPoolExecutor() as pool:
             old = pool.submit(self.crew, "watch", ok=False)
             time.sleep(1)
             new = pool.submit(self.crew, "watch")
             self.assertIn("a newer wait took over", old.result())
-            self.crew("join", cwd=ada)
-            self.crew("claim", cwd=ada)
-            self.crew("submit", number, cwd=ada)
+            self.lead("review", "1")
+            self.lead("release", "someone else should look")
             self.assertIn("#1 one waits for a reviewer", new.result())
-        self.crew("leave", cwd=ada)
         self.lead("review", "1")
         self.lead("land", "1")
-        self.assertIn("tasks are ready: #2.", self.lead_hears())
-        self.crew("edit", "2", "--title", "nothing to do")
-        self.crew("join", cwd=ada)
-        self.crew("claim", cwd=ada)
-        self.crew("done", "ok", cwd=ada)
-        self.crew("leave", cwd=ada)
         self.assertFalse((self.root / ".crew/runs").exists())
 
-    def stop_hook(self, entry, ok, event="Stop", **more):
-        """What the lead's session sends when it is about to finish, or when one of its subagents is."""
-        call = json.dumps({"hook_event_name": event, "session_id": "s", "cwd": str(self.root), **more})
+    def stop_hook(self, entry, ok):
+        """What the lead's session sends when it is about to finish."""
+        call = json.dumps({"hook_event_name": "Stop", "session_id": "s", "cwd": str(self.root)})
         return self.crew("pulse", input=call, ok=ok, env={"CLAUDE_PROJECT_DIR": str(self.root), "CLAUDE_CODE_ENTRYPOINT": entry})
 
-    def test_a_lead_whose_session_waits_for_its_hook_hears_that_a_subagent_ended(self):
-        self.crew("add", "one", "--minutes", "45")
-        self.crew("add", "two", "--minutes", "45")
-        ada, grace = self.join("ada"), self.join("grace")
-        self.crew("claim", cwd=ada)
-        self.crew("claim", cwd=grace)
-        self.pulse("PostToolUse", agent_id=None, **self.bash(".crew/crew renew --help"))
-        self.pulse("PostToolUse", cwd=str(ada))
-        # One that has to go on has not ended.
-        self.assertIn("you still hold #1 one", self.pulse("SubagentStop", ok=False))
-        with ThreadPoolExecutor() as pool:
-            wait = pool.submit(self.stop_hook, "sdk-cli", False)
-            time.sleep(2)
-            self.assertFalse(wait.done())
-            self.stop_hook("sdk-cli", True, "SubagentStop", agent_id="r1", last_assistant_message="PEAR-77")
-            self.assertIn("a subagent of yours has ended. Its report:\nPEAR-77", wait.result())
-            # It hears so once, and crew's own news still arrives.
-            wait = pool.submit(self.stop_hook, "sdk-cli", False)
-            time.sleep(2)
-            self.assertFalse(wait.done())
-            self.set_left(2, 300)
-            self.assertIn("grace has 5 minutes left", wait.result())
-            # So does the report of one that ended while the lead was still writing.
-            self.stop_hook("sdk-cli", True, "SubagentStop", agent_id="r2", last_assistant_message="PLUM-78")
-            self.assertIn("PLUM-78", self.stop_hook("sdk-cli", False))
-            # An interactive session hears about its subagents from Claude Code.
-            self.stop_hook("cli", True, "SubagentStop", agent_id="r1", last_assistant_message="PEAR-77")
-            wait = pool.submit(self.stop_hook, "cli", False)
-            time.sleep(6)
-            self.assertFalse(wait.done())
-            self.set_left(1, 300)
-            self.assertIn("ada has 5 minutes left", wait.result())
-
-    def test_a_session_that_cannot_end_during_the_wait_needs_someone_to_wait_for(self):
+    def test_a_lead_that_cannot_be_woken_is_sent_to_watch(self):
         self.crew("add", "one", "--minutes", "45")
         self.pulse("PostToolUse", agent_id=None, **self.bash(".crew/crew renew --help"))
-        self.assertEqual(self.stop_hook("sdk-cli", True, background_tasks=[]), "")
+        self.assertEqual(self.stop_hook("sdk-cli", True), "")  # There is nobody to wait for.
         ada = self.join("ada")
         self.crew("claim", cwd=ada)
-        with ThreadPoolExecutor() as pool:
-            wait = pool.submit(self.stop_hook, "sdk-cli", False, background_tasks=[])
-            time.sleep(2)
-            self.assertFalse(wait.done())
-            self.crew("release", "no", cwd=ada)
-            self.crew("leave", cwd=ada)
-            self.assertIn("no helper is active", wait.result())
-        self.assertEqual(self.stop_hook("sdk-cli", True, background_tasks=[]), "")
+        for _ in range(2):
+            self.assertIn("Run `.crew/crew watch`", self.stop_hook("sdk-cli", False))
+        self.submit(ada)
+        self.crew("leave", cwd=ada)
+        self.assertIn("waits for a reviewer", self.stop_hook("sdk-cli", False))
+        self.assertIn("Run `.crew/crew watch`", self.stop_hook("sdk-cli", False))
+        self.lead("review", "1", "--person")
+        self.assertEqual(self.stop_hook("sdk-cli", True), "")  # It has to end, so that its user can answer.
+        self.crew("add", "two")
+        self.crew("join", cwd=ada)
+        self.crew("stop", "off task", "--agent", "ada")
+        self.assertEqual(self.stop_hook("sdk-cli", True), "")
 
     def test_an_agent_cannot_take_back_a_task_it_ran_out_of_time_for(self):
         self.crew("add", "one")
@@ -1495,8 +1390,8 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.git("commit", "-q", "--allow-empty", "-m", "person")
 
     def test_the_steps_to_finish_never_touch_main_themselves(self):
-        guide = (self.root / ".crew/AGENTS.md").read_text()
-        steps = re.search(r"### Finish\n.*?```\n(.*?)```", guide, re.S)[1]
+        guide = (self.root / ".crew/roles/lead.md").read_text()
+        steps = re.search(r"## Finish\n.*?```\n(.*?)```", guide, re.S)[1]
         for number in ("34", "35"):  # A team can finish more than once in the same project.
             self.crew("add", "one")
             ada = self.root / ".crew/worktrees/ada"
@@ -1687,7 +1582,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("review", "1", cwd=clone / ".crew/worktrees/kay")
         self.crew("return", "1", "Not yet", cwd=clone / ".crew/worktrees/kay")
         self.crew("join", "alan", cwd=clone)
-        self.assertIn("crew/1-one, which already has work on it", self.crew("claim", cwd=clone / ".crew/worktrees/alan"))
+        self.assertIn("Branch: crew/1-one.", self.crew("claim", cwd=clone / ".crew/worktrees/alan"))
         self.assertTrue((clone / ".crew/worktrees/alan/feature.txt").exists())
 
 

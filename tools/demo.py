@@ -680,6 +680,7 @@ class Run:
             with contextlib.suppress(self.crew.CrewError):  # Landing proved that this merge conflicts.
                 self.git(desk, "merge", "-q", "--no-ff", "origin/main")
             self.commit(desk, plan.story["touches"], "both\n", "Merge main")
+            self.git(desk, "push", "-q", "origin", "HEAD")
             self.command(who, "note", note)
             yield 20
         yield from self.land(who, task)

@@ -16,8 +16,8 @@ into main only when your check passes. You watch it happen on a live board, and 
   to give it more time or end it.
 - **No unreviewed code.** The lead decides who reviews each pull request: another agent, the lead itself, or you.
 - **No broken main.** Work lands one pull request at a time, after it's merged with main and passes your tests.
-- **Nothing to host.** crew is a Python program, a SQLite database, and a page of instructions for agents,
-  all copied into your project. It has no packages to install.
+- **Nothing to host.** crew is a Python program, a SQLite database, and a few pages of instructions for
+  agents, all copied into your project. It has no packages to install.
 - **Any agent.** An agent only needs a shell and the ability to read a Markdown file. crew has been tested
   with Claude Code.
 
@@ -78,7 +78,7 @@ because agents' worktrees need these files:
 | Path | Purpose |
 | --- | --- |
 | `.crew/crew`, `.crew/boards/` | The command and the designs of the live board |
-| `.crew/AGENTS.md` | Instructions for the lead, helpers, and reviewers |
+| `.crew/AGENTS.md`, `.crew/roles/` | Instructions for everyone, and for the lead, helpers, and reviewers |
 | `.crew/config.json` | Main branch, check command, board design, and names |
 | `.crew/crew.db` | Committed copy of the database |
 | `.crew/live.db` | The database in use, ignored by Git |
@@ -141,23 +141,24 @@ To stop agents, or start them again, use the following commands:
 
 - **Claims** are atomic, and last as long as the lead decided when it added the task. Nothing else extends
   them. Ten minutes before a claim expires, or after 15 minutes without a sign of life, crew asks the lead to
-  renew the claim or stop the agent. It also tells the lead when tasks are ready but no helper is left. In Claude
-  Code, this wakes the lead when it is idle. In `claude -p`, it also brings the reports of subagents that ended,
-  which Claude Code holds back while the lead waits.
+  renew the claim or stop the agent. In an interactive Claude Code session, this wakes the lead when it is idle.
+  Anywhere else, such as in `claude -p`, the lead runs `crew watch`, which returns when there is news.
 - **Splitting** a task creates subtasks and releases it. The parent is ready again when they are done.
 - **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's
   subtasks wait for them too, and crew refuses any that would deadlock.
 - **Branches and pull requests belong to tasks**, not to agents. An agent keeps one worktree, and `crew claim`
-  switches it to a new branch for the task, such as `crew/12-parse-config`. If a task is given up or returned,
-  whoever claims it next continues on its branch.
+  switches it to the task's branch, such as `crew/12-parse-config`. A task keeps its branch: whoever claims it
+  next, after it was given up or returned, continues there. crew then takes the previous agent's worktree off
+  the branch, and leaves its files alone.
 - **Review** starts when the author runs `crew submit` with the number of its pull request. crew then asks the
   lead who reviews it. The reviewer takes the task with `crew review`, and lands it or sends it back with
   `crew return`. A returned task keeps its branch and pull request. Its author's next claim prefers it, unless
   another helper takes it sooner. Because all agents use your account, and GitHub doesn't let an account approve
   its own pull request, a verdict is a comment on the pull request.
-- **Landing** takes a lock, merges main into the pull request in the reviewer's worktree, runs the check there,
-  then has GitHub merge the pull request with a merge commit. A conflict or failed check leaves main untouched.
-  If you merged the pull request on GitHub yourself, landing only records that.
+- **Landing** takes a lock, and refuses if the reviewer doesn't have the latest commit of the pull request. It
+  merges main into the pull request in the reviewer's worktree, runs the check there, then has GitHub merge the
+  pull request with a merge commit. A conflict or failed check leaves main untouched. If you merged the pull
+  request on GitHub yourself, landing only records that.
 - **The database is saved at the end**, by the lead, with `crew snapshot` and a pull request of its own. Until
   then, all agents use the ignored `live.db`, so a `git reset` or `git stash` cannot undo the team's state.
 - **Every action** is recorded in the `events` table, which refuses updates and deletes.

@@ -14,7 +14,6 @@ import signal
 import sqlite3
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -36,7 +35,7 @@ SUBTASKS = """CREATE TABLE {name} (
 SCHEMA = """
 CREATE TABLE stops (  -- target is an agent's name, or '*' for the whole team
     target TEXT PRIMARY KEY, reason TEXT NOT NULL, at INTEGER NOT NULL);
-CREATE TABLE agents (  -- branch is what the worktree is on, or empty between tasks
+CREATE TABLE agents (  -- branch is the one of its latest task
     name TEXT PRIMARY KEY, worktree TEXT NOT NULL UNIQUE, branch TEXT NOT NULL,
     active INTEGER NOT NULL DEFAULT 1, joined_at INTEGER NOT NULL, seen_at INTEGER NOT NULL,
     role TEXT NOT NULL DEFAULT 'helper' CHECK (role IN ('helper', 'reviewer')));
@@ -96,9 +95,7 @@ FOR_PERSON = ", for a person"  # Ends the detail of a review event when the lead
 TEAM = "*"
 SNAPSHOT = ".crew/crew.db"
 LEAD_WORKTREE = ".crew/worktrees/lead"  # Where the lead reviews.
-REVIEWED = "--glob=refs/worktree/reviewed*"  # The commit that `review` last checked out in a worktree, if any.
-GITHUB = re.compile(r"(?:https://(?:[^/@]+@)?|ssh://git@|git@)(?:ssh\.|www\.)?github\.com(?::\d+/|[:/])/?"
-                    r"([\w.-]+/[\w.-]+?)(?:\.git)?/?")
+GITHUB = re.compile(r"[/@.]github\.com(?::\d+)?[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 DESIGNS = {  # The first is the default.
     "transit": "Transit", "lineage": "Lineage", "layers": "Layers",
     "headquarters": "Headquarters", "tower": "Control tower", "classic": "Classic"}
@@ -157,10 +154,6 @@ class CrewError(Exception):
     pass
 
 
-class Interrupted(BaseException):
-    """The command was told to end. Unlike a CrewError, nothing on the way may treat this as a failed step."""
-
-
 def git(cwd, *args, env=None):
     result = subprocess.run(
         ["git", "-C", str(cwd), *args], capture_output=True, text=True,
@@ -168,10 +161,6 @@ def git(cwd, *args, env=None):
     if result.returncode:
         raise CrewError(f"git {' '.join(args)} failed:\n{(result.stdout + result.stderr).strip()}")
     return result.stdout.strip()
-
-
-def is_ancestor(cwd, commit, of):
-    return not git(cwd, "rev-list", "-n1", commit, f"^{of}")
 
 
 def gh(root, *args):
@@ -189,7 +178,7 @@ def gh(root, *args):
 def github(root):
     """The project's address on GitHub, or None if its `origin` is not there."""
     origin = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True)
-    found = GITHUB.fullmatch(origin.stdout.strip())
+    found = GITHUB.search(origin.stdout.strip())
     return f"https://github.com/{found[1]}" if found else None
 
 
@@ -233,9 +222,6 @@ def migrate(db):
         for step in range(version, SCHEMA_VERSION):
             for statement in MIGRATIONS[step]:
                 db.execute(statement)
-        broken = db.execute("PRAGMA foreign_key_check").fetchall()
-        if broken:
-            raise CrewError(f"the database refers to rows that do not exist, in: {', '.join({row['table'] for row in broken})}")
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     db.execute("PRAGMA foreign_keys = ON")
 
@@ -276,7 +262,7 @@ class Crew:
         self.names = config.get("names", DEFAULT_NAMES)
         self.db = open_db(self.live)
         migrate(self.db)
-        self.name = self.identify()
+        self.name, self.role = self.identify()
         # The main checkout is shared, so the log tells a person's actions from the lead's.
         by_agent = any(os.environ.get(name) for name in AGENT_ENV)
         self.actor = PERSON if self.name == LEAD and not by_agent else self.name
@@ -289,31 +275,20 @@ class Crew:
     def identify(self):
         """The main checkout is the lead, and so is its worktree for reviews. Any other is whoever joined from it."""
         if self.here in (self.root, self.root / LEAD_WORKTREE):
-            return LEAD
-        row = self.db.execute("SELECT name FROM agents WHERE worktree = ? AND active",
+            return LEAD, LEAD
+        row = self.db.execute("SELECT name, role FROM agents WHERE worktree = ? AND active",
                               (os.path.relpath(self.here, self.root),)).fetchone()
-        return row["name"] if row else None
+        return tuple(row) if row else (None, None)
 
     def member(self):
         if self.name is None:
             raise CrewError("this worktree has not joined; run `.crew/crew join NAME`")
         return self.name
 
-    def worker(self):
-        if self.member() == LEAD:
-            raise CrewError("helpers and reviewers run this, from their own worktrees. You are the lead here")
-        return self.name
-
-    def reviews(self):
-        """Whether this is a reviewer, and not a helper or the lead."""
-        return self.db.execute("SELECT 1 FROM agents WHERE name = ? AND role = ?",
-                               (self.name, REVIEWER)).fetchone() is not None
-
     def helper(self):
-        self.worker()
-        if self.reviews():
-            raise CrewError("reviewers do not work on tasks; take one that is waiting for a reviewer with"
-                            " `.crew/crew review ID`")
+        self.member()
+        if self.role != "helper":
+            raise CrewError(f"only helpers do this, from their own worktrees. You are {self.name}, a {self.role}")
 
     def lead(self):
         if self.name != LEAD:
@@ -337,26 +312,20 @@ class Crew:
             raise CrewError("you hold no live claim (it may have expired); run `.crew/crew claim`")
         return row
 
+    def reviews(self):
+        """The reviews that this agent holds. The lead also acts for a person."""
+        return self.db.execute("SELECT * FROM subtasks WHERE state = 'review' AND owner IN (?, ?) ORDER BY id",
+                               (self.name, PERSON if self.name == LEAD else None)).fetchall()
+
     def reviewing(self, task_id=None):
-        """The task whose review this agent holds. The lead also acts for a person, and can hold several."""
-        if self.member() != LEAD and not self.reviews():
-            raise CrewError("only the lead and reviewers can do this")
-        who = (LEAD, PERSON) if self.name == LEAD else (self.name, self.name)
-        held = self.db.execute("SELECT * FROM subtasks WHERE state = 'review' AND owner IN (?, ?) ORDER BY id",
-                               who).fetchall()
-        if task_id is None and len(held) > 1:
-            raise CrewError("say which review: " + ", ".join(f"#{task['id']}" for task in held))
-        for task in held:
-            if task_id in (None, task["id"]):
-                return task
-        if task_id is None:
-            raise CrewError("you hold no review")
-        task = self.task(task_id)
-        if task["state"] != "review":
-            raise CrewError(f"#{task_id} is not in review: {describe(self, task)}")
-        if task["owner"]:
-            raise CrewError(f"{task['owner']} has the review of #{task_id}")
-        raise CrewError(f"take the review first, with `.crew/crew review {task_id}`")
+        self.member()
+        held = {task["id"]: task for task in self.reviews()}
+        if task_id is None and len(held) != 1:
+            raise CrewError("say which review. You hold: " + (", ".join(f"#{held_id}" for held_id in held) or "none"))
+        task_id = task_id or next(iter(held))
+        if task_id not in held:
+            raise CrewError(f"you do not hold the review of #{task_id}: {describe(self, self.task(task_id))}")
+        return held[task_id]
 
     def stops(self):
         return self.db.execute("SELECT * FROM stops WHERE target IN (?, ?)",
@@ -379,10 +348,14 @@ class Crew:
 
     # Git and GitHub
 
-    @property
     def desk(self):
-        """The worktree in which this reviewer or the lead looks at pull requests."""
-        return self.root / LEAD_WORKTREE if self.name == LEAD else self.here
+        """The worktree in which this agent works. The lead has one for reviews."""
+        if self.name != LEAD:
+            return self.here
+        desk = self.root / LEAD_WORKTREE
+        if not desk.exists():  # With -f, because Git still knows the folder if someone deleted it.
+            git(self.root, "worktree", "add", "-q", "-f", "--detach", str(desk), f"origin/{self.main}")
+        return desk
 
     def repo(self):
         repo = github(self.root)
@@ -391,149 +364,86 @@ class Crew:
                             " github.com. Create one with `gh repo create`, or fix `git remote -v`")
         return repo
 
+    def gh_pr(self, action, number, *args):
+        return gh(self.root, "pr", action, str(number), "-R", self.repo().split("github.com/")[1], *args)
+
     def pr(self, number):
         """What GitHub says about a pull request."""
-        fields = "state,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,mergeable,mergeCommit,url"
+        fields = "state,isDraft,headRefName,headRefOid,baseRefName,mergeable,mergeCommit,url"
         return json.loads(self.gh_pr("view", number, "--json", fields))
 
-    def gh_pr(self, action, number, *args):
-        return gh(self.root, "pr", action, str(number), *args, "-R", self.repo().split("github.com/")[1])
-
-    def pushed_pr(self, number, branch, head):
-        """What GitHub says about a pull request once it knows about `head`. After a push that takes a moment."""
-        if self.pushed_head(branch) != head:
-            raise CrewError(f"{branch} on GitHub is not at your latest commit; run `git push -u origin HEAD`")
-        for _ in range(30):
+    def pushed_pr(self, task, number, head):
+        """The pull request of a task, if it can land and `head` is its latest commit."""
+        branch = task["branch"]
+        if git(self.root, "ls-remote", "origin", f"refs/heads/{branch}").split("\t")[0] != head:
+            again = "claim" if task["state"] == "claimed" else "review"
+            raise CrewError(f"your worktree is not at the latest commit of {branch} on GitHub. Get it with `.crew/crew"
+                            f" {again} {task['id']}`, or push what is yours with `git push origin HEAD`")
+        for _ in range(30):  # After a push, GitHub takes a moment to update the pull request.
             pr = self.pr(number)
-            if pr["headRefName"] != branch or pr["isCrossRepository"]:
+            if pr["headRefName"] != branch:
                 raise CrewError(f"PR {number} is from {pr['headRefName']}, not from {branch}")
             if pr["state"] != "OPEN" or pr["headRefOid"] == head and pr["mergeable"] != "UNKNOWN":
-                return pr
+                break
             time.sleep(2)
-        raise CrewError(f"GitHub is not ready with PR {number} yet; wait a minute, then run this again")
+        else:
+            raise CrewError(f"GitHub is not ready with PR {number} yet; wait a minute, then run this again")
+        # Someone may have merged it on GitHub already. Then `land` only records that.
+        usable = pr["state"] == "OPEN" or pr["state"] == "MERGED" and pr["headRefOid"] == head
+        if not usable or pr["isDraft"] or pr["baseRefName"] != self.main:
+            raise CrewError(f"PR {number} is {'a draft' if pr['isDraft'] else pr['state'].lower()} and goes into"
+                            f" {pr['baseRefName']}. It must be open, ready for review, and go into {self.main}: change it"
+                            " with `gh pr`, or open a new one")
+        return pr
 
-    def pushed_head(self, branch):
-        return git(self.root, "ls-remote", "origin", f"refs/heads/{branch}").split("\t")[0]
-
-    def update_main(self, *tasks):
-        """Gets main and the branches of these tasks from GitHub, brings the main checkout up to date, and returns main's
-        latest commit.
-
-        Git refuses to fetch a branch that is pushed at that moment, so this leaves all others alone. Branches start from
-        origin's main, so a main checkout that cannot follow holds nobody up, but the lead has to know."""
+    def fetch(self, *branches):
+        """Gets main and these branches from GitHub, updates the main checkout, and returns main's latest commit."""
         with open(self.dir / "fetch.lock", "w") as lock:  # Git refuses two fetches of the same branch at once.
             fcntl.flock(lock, fcntl.LOCK_EX)
-            wanted = [self.main]
-            for task in tasks:
-                wanted.append(f"crew/{task['id']}-*")
-                if task["branch"] and not task["branch"].startswith(f"crew/{task['id']}-"):
-                    wanted.append(f"{task['branch']}*")  # From before branches belonged to tasks. It may not be on GitHub.
             git(self.root, "fetch", "-q", "--no-tags", "origin",
-                *(f"+refs/heads/{name}:refs/remotes/origin/{name}" for name in wanted))
+                *(f"+refs/heads/{name}:refs/remotes/origin/{name}" for name in (self.main, *branches)))
             try:
-                branch = git(self.root, "branch", "--show-current")
-                if branch != self.main:
-                    raise CrewError(f"it is on {branch or 'no branch'}, not on {self.main}")
+                if git(self.root, "branch", "--show-current") != self.main:
+                    raise CrewError(f"it is not on {self.main}")
                 git(self.root, "merge", "-q", "--ff-only", f"origin/{self.main}")
-                if not is_ancestor(self.root, self.main, f"origin/{self.main}"):
-                    raise CrewError(f"{self.main} has commits that are not on GitHub, and agents do not get those")
-            except CrewError as error:
+            except CrewError as error:  # This holds nobody up, because branches start from origin's main.
                 print(f"crew: the main checkout does not match {self.main} on GitHub. The lead has to fix this: {error}",
                       file=sys.stderr)
         return git(self.root, "rev-parse", f"origin/{self.main}")
 
-    def require_settled(self, worktree):
+    def require_clean(self):
         """Nothing may get lost when a worktree moves on."""
-        if git(worktree, "status", "--porcelain"):
-            raise CrewError(f"{worktree} has uncommitted changes. Commit them if they are worth keeping, and remove"
-                            " them if not. `git merge --abort` undoes a merge that is not finished")
-        if git(worktree, "rev-list", "-n1", "HEAD", "--not", "--branches", "--remotes=origin", REVIEWED):
-            raise CrewError(f"{worktree} has commits that are on no branch. Push them to the branch they belong to with"
-                            f" `git push origin HEAD:BRANCH`, or drop them with `git switch --detach origin/{self.main}`")
+        desk = self.desk()
+        if git(desk, "status", "--porcelain"):
+            raise CrewError(f"{desk} has uncommitted changes. Commit them if they are worth keeping, and remove them if"
+                            " not. `git merge --abort` undoes a merge that is not finished")
+        if git(desk, "rev-list", "-n1", "HEAD", "--not", "--branches", "--remotes=origin"):
+            raise CrewError(f"{desk} has commits that are on no branch. Keep them with `git branch NAME`, or drop them with"
+                            f" `git switch --detach origin/{self.main}`")
 
-    def check_out(self, commit):
-        """Puts the worktree for reviews on a commit, and remembers which one."""
-        if self.desk.exists():
-            self.require_settled(self.desk)
-            git(self.desk, "switch", "-q", "--detach", commit)
-        else:
-            # With -f, because Git still knows the folder if someone deleted it.
-            git(self.root, "worktree", "add", "-q", "-f", "--detach", str(self.desk), commit)
-        git(self.desk, "update-ref", "refs/worktree/reviewed", commit)
-
-    def start_branch(self, task):
-        """Switches the worktree to the task's branch, and says what is on it. Returns the branch and the task's PR too."""
-        main, branch = f"origin/{self.main}", task["branch"]
-        words = re.sub(r"[^a-z0-9]+", "-", task["title"].lower()).strip("-")[:40].strip("-")
-        name = f"crew/{task['id']}-{words}".rstrip("-")
-        refs = git(self.root, "for-each-ref", "--format=%(refname)", "refs/heads/crew/", "refs/remotes/origin/crew/",
-                   f"refs/heads/{branch or name}").split()
-        local, pushed = f"refs/heads/{branch}" in refs, f"refs/remotes/origin/{branch}" in refs
-        if (local or pushed) and self.elsewhere(branch) is None:
-            git(self.here, "switch", "-q", *([branch] if local else ["-c", branch, "--no-track", f"origin/{branch}"]))
-            said = f"Branch: {branch}, which already has work on it. See it with `git log -p {main}..`"
-            if pushed and not is_ancestor(self.here, f"origin/{branch}", "HEAD"):
-                try:
-                    git(self.here, "merge", "-q", "--ff-only", f"origin/{branch}")
-                except CrewError:
-                    said += f"\nGitHub has other commits on this branch. Get them with `git merge --no-ff origin/{branch}`."
-            if not is_ancestor(self.here, main, "HEAD"):
-                said += f"\n{self.main} has moved on. Run `git merge --no-ff {main}` before you go on."
-            if task["pr"]:
-                said += (f"\nPR {task['pr']} belongs to this branch. Push your changes to it, then run"
-                         f" `.crew/crew submit {task['pr']}` again.")
-            return branch, task["pr"], said
-        def free(name):
-            """Whether a new branch can have this name. A claim that was cut short leaves a branch without any work."""
-            if f"refs/remotes/origin/{name}" in refs:
-                return False
-            return f"refs/heads/{name}" not in refs or is_ancestor(self.root, name, main) and self.elsewhere(name) is None
-
-        new = next(filter(free, itertools.chain([name], (f"{name}-{n}" for n in itertools.count(2)))))
-        git(self.here, "switch", "-q", "-C", new, "--no-track", main)
-        if local or pushed:  # A note, because whoever has the task later needs to know this too.
-            earlier = (f"Earlier work is on {branch}, which is still checked out in"
-                       f" {os.path.relpath(self.elsewhere(branch), self.root)}. See it with `git log -p {main}..{branch}`,"
-                       f" and take it over with `git merge --no-ff {branch}` if it is good.")
-            if task["pr"]:
-                earlier += (f" PR {task['pr']} belongs to that branch: open a new one, and close it with"
-                            f" `gh pr close {task['pr']}`.")
-            add_note(self, task["id"], earlier)
-        return new, None, f"Branch: {new}, from the latest {self.main}"
-
-    def elsewhere(self, branch):
-        """The other worktree that has a branch checked out, or None. Git calls a worktree detached in the middle of a
-        rebase or a bisect, but still keeps the branch for it."""
+    def check_out(self, task):
+        """Puts this agent's worktree on the task's branch, and brings it up to date. Prints what is left to do."""
+        desk, branch, main, pushed = self.desk(), task["branch"], f"origin/{self.main}", f"origin/{task['branch']}"
+        self.fetch(*[branch] if task["pr"] else [])
+        # A worktree that stays on a branch while it moves on would undo the new commits with its next one. So whoever was
+        # on it before is taken off it, without touching any file. In the middle of a rebase Git refuses the switch.
         for entry in git(self.root, "worktree", "list", "--porcelain").split("\n\n"):
-            lines = entry.splitlines()
-            path = Path(lines[0].split(" ", 1)[1]).resolve()
-            if path == self.here:
-                continue
-            if f"branch refs/heads/{branch}" in lines:
-                return path
-            if "detached" in lines and path.exists():
-                folder = Path(git(path, "rev-parse", "--path-format=absolute", "--git-dir"))
-                paused = [folder / name for name in ("rebase-merge/head-name", "rebase-apply/head-name", "BISECT_START")]
-                if any(file.exists() and file.read_text().strip() in (branch, f"refs/heads/{branch}") for file in paused):
-                    return path
-        return None
-
-    def leave_branch(self, task_id):
-        """Takes the worktree off a task's branch, so that whoever has the task next can use it. Deletes a branch that
-        nothing happened on. Uncommitted work stays where it is."""
-        task = self.task(task_id)
-        branch = task["branch"]
-        if not branch or not self.desk.exists() or git(self.desk, "branch", "--show-current") != branch:
-            return
-        if git(self.desk, "status", "--porcelain"):
-            print(f"Your uncommitted changes stay in this worktree, on {branch}. The next agent on #{task_id} gets a new"
-                  " branch.")
-            return
-        git(self.desk, "switch", "-q", "--detach")
-        self.db.execute("UPDATE agents SET branch = '' WHERE name = ?", (self.name,))
-        if not task["pr"] and is_ancestor(self.desk, "HEAD", f"origin/{self.main}"):
-            git(self.desk, "branch", "-q", "-D", branch)
-            self.db.execute("UPDATE subtasks SET branch = NULL WHERE id = ?", (task_id,))
+            path = entry.splitlines()[0].split(" ", 1)[1]
+            if f"branch refs/heads/{branch}" in entry.splitlines() and Path(path).resolve() != desk:
+                git(path, "update-ref", "--no-deref", "HEAD", "HEAD")
+        if not git(self.root, "branch", "--list", branch):
+            git(self.root, "branch", "--no-track", branch, pushed if task["pr"] else main)
+        git(desk, "switch", "-q", branch)
+        newer = {pushed: f"This branch has commits that are not on GitHub: see `git log {pushed}..`. Push them, or drop them"
+                         f" with `git reset --hard {pushed}`."} if task["pr"] else {}
+        if task["state"] == "claimed":  # Landing does this for a review.
+            newer[main] = f"{self.main} has moved on. Run `git merge --no-ff {main}` before you go on."
+        for ref, advice in newer.items():
+            behind, ahead = git(desk, "rev-list", "--count", "--left-right", f"{ref}...HEAD").split()
+            if ahead == "0":
+                git(desk, "merge", "-q", "--ff-only", ref)
+            elif behind != "0" or ref == pushed:
+                print(advice)
 
     def require_no_deadlock(self, task_id):
         """Refuse any loop in what the task waits for, including loops among its subtasks."""
@@ -597,7 +507,7 @@ def copy_program(folder):
     shutil.copy(source / "crew", folder / "crew")
     shutil.copytree(source / "boards", folder / "boards", dirs_exist_ok=True)
     (folder / "board.html").unlink(missing_ok=True)  # Earlier versions had a single board.
-    shutil.copy(source / "template/AGENTS.md", folder / "AGENTS.md")
+    shutil.copytree(source / "template", folder, dirs_exist_ok=True)  # The guide.
 
 
 def ignore_local_files(folder):
@@ -737,7 +647,7 @@ def cmd_join(crew, args):
         raise CrewError(f"this worktree already belongs to {crew.name}")
     crew.repo()
     gh(crew.root, "auth", "status", "--hostname", "github.com")
-    crew.update_main()
+    crew.fetch()
     if not git(crew.root, "ls-tree", f"origin/{crew.main}", "--", ".crew/crew"):
         raise CrewError(f"commit the .crew folder to {crew.main} and push it before agents join")
     role = REVIEWER if args.reviewer else "helper"
@@ -787,12 +697,10 @@ def cmd_leave(crew, args):
         raise CrewError("the lead does not leave. To take out an agent that is gone, run `.crew/crew leave NAME`")
     else:
         name = crew.name
-        if crew.held():
-            raise CrewError("submit your task, mark it done or release it before leaving")
-        if holdings(crew, name, "review"):
-            raise CrewError("land your review, return it or release it before leaving")
+        if crew.held() or crew.reviews():
+            raise CrewError("finish what you hold before leaving, or release it")
     with transaction(crew.db):
-        for task in holdings(crew, name, "claimed", "review"):
+        for task in holdings(crew, name):
             give_up(crew, task["id"], "release", f"{name} left")
         crew.db.execute("DELETE FROM assign WHERE agent = ?", (name,))
         crew.db.execute("UPDATE agents SET active = 0 WHERE name = ?", (name,))
@@ -803,14 +711,13 @@ def cmd_leave(crew, args):
 
 def end_messages(crew):
     """Turns the agent hooks off once the team is gone and has nothing left to do. Until then the lead needs them."""
-    if team_is_done(crew.db) and nobody_active(crew.db):
+    if team_is_done(crew.db) and not crew.db.execute("SELECT 1 FROM agents WHERE active").fetchone():
         shutil.rmtree(crew.dir / "runs", ignore_errors=True)
 
 
-def holdings(crew, name, *states):
-    """The tasks an agent holds, expired claims included."""
-    return crew.db.execute(f"SELECT * FROM subtasks WHERE owner = ? AND state IN ({', '.join('?' * len(states))})",
-                           (name, *states)).fetchall()
+def holdings(crew, name):
+    """The tasks and reviews an agent holds, expired claims included."""
+    return crew.db.execute("SELECT * FROM subtasks WHERE owner = ? AND state <> 'done'", (name,)).fetchall()
 
 
 def cmd_announce(crew, args):
@@ -840,7 +747,7 @@ def cmd_stop(crew, args):
     crew.member()
     with transaction(crew.db):
         target = stop_target(crew, args.agent)
-        for task in holdings(crew, target, "claimed", "review"):
+        for task in holdings(crew, target):
             agent = crew.db.execute("SELECT * FROM agents WHERE name = ?", (target,)).fetchone()
             detail = (f"{target} was stopped; its review of PR {task['pr']} is not finished" if task["state"] == "review"
                       else f"{target} was stopped; unfinished work may be on branch {task['branch']}"
@@ -908,8 +815,6 @@ def cmd_after(crew, args):
         task = crew.task(args.task)
         if task["state"] == "done":
             raise CrewError(f"#{task['id']} is already done")
-        if task["state"] == "review":
-            raise CrewError(f"#{task['id']} is in review; it can wait for other tasks once it is returned")
         crew.set_needs(task["id"], args.needs)
         needs = ", ".join(f"#{need}" for need in dict.fromkeys(args.needs)) or "nothing"
         log(crew.db, crew.actor, "after", task["id"], needs)
@@ -919,29 +824,23 @@ def cmd_after(crew, args):
                 raise CrewError(f"{task['owner']} is working on #{task['id']}; it must be released"
                                 " before it can wait for other tasks")
             give_up(crew, task["id"], "release", f"now waits for {needs}")
-            crew.leave_branch(task["id"])
             print(f"Released #{task['id']}")
     print(f"#{task['id']} now comes after {needs}")
 
 
 def cmd_claim(crew, args):
     crew.helper()
+    crew.require_clean()
+    held = crew.held()
+    if held and held["id"] == args.task:  # Its worktree may be elsewhere, if a claim was killed or its time was over.
+        crew.check_out(held)
+        print(f"You are on {held['branch']} again.")
+        return
     deadline = time.time() + args.wait * 60
     while True:
-        ready, problem = find_ready(crew, args)
-        if ready:
-            crew.require_settled(crew.here)
-            crew.update_main(*ready)  # Before the claim, because nobody else can use the database during one.
-            fetched = [task["id"] for task in ready]
-            with transaction(crew.db):
-                ready, problem = find_ready(crew, args)  # Another agent may have been faster.
-                row = next((task for task in ready if task["id"] in fetched), None)
-                if row:
-                    said = take(crew, row)
-            if row:
-                break
-            if ready:
-                continue
+        row, problem = try_claim(crew, args)
+        if row:
+            break
         if time.time() >= deadline or not crew.db.execute(
                 "SELECT 1 FROM subtasks WHERE state <> 'done'").fetchone():
             raise CrewError(problem)
@@ -949,56 +848,64 @@ def cmd_claim(crew, args):
         saw(crew.db, crew.name)
     print(f"Claimed #{row['id']} {row['title']}")
     show_details(crew, row)
-    print(said)
-    print(f"You have {row['minutes']} minutes, until {clock(time.time() + row['minutes'] * 60)}. Only the lead can"
-          " give you more.")
+    try:
+        crew.check_out(row)
+    except BaseException:
+        with transaction(crew.db):
+            give_up(crew, row["id"], "release", "its branch could not be checked out")
+        print(f"Released #{row['id']} again, because its branch could not be checked out. Tell the lead why, and claim"
+              " another task with `.crew/crew claim ID`.", flush=True)
+        raise
+    print(f"Branch: {row['branch']}. If it has work already, `git log -p origin/{crew.main}..` shows it.")
+    if row["pr"]:
+        print(f"PR {row['pr']} belongs to it. Push to it, then run `.crew/crew submit {row['pr']}` again.")
+    print(f"You have {row['minutes']} minutes, until {clock(row['lease_until'])}. Only the lead can give you more.")
 
 
-def find_ready(crew, args):
-    """The tasks to claim, best first, or none and the reason."""
-    crew.require_running()
-    if crew.held():
-        raise CrewError(f"you already hold #{crew.held()['id']}; submit it, mark it done, split or release it")
-    if args.task:
-        crew.task(args.task)
-        scope = "t.id = :task"
-    elif not args.any and crew.db.execute("SELECT 1 FROM assign WHERE agent = ?",
-                                          (crew.name,)).fetchone():
-        scope = """(t.author = :agent OR t.id IN (WITH RECURSIVE tree(id) AS (
-            SELECT task FROM assign WHERE agent = :agent
-            UNION SELECT s.id FROM subtasks s JOIN tree ON s.parent = tree.id)
-            SELECT id FROM tree))"""
-    else:
-        scope = "1"
-    # An agent whose time ran out cannot give itself more by claiming the task again. The lead decides that.
-    ready = crew.db.execute(
-        f"SELECT t.* FROM subtasks t WHERE {READY} AND {scope}"
-        " AND NOT (t.state = 'claimed' AND t.owner = :agent) ORDER BY t.author IS :agent DESC, t.id",
-        {"now": int(time.time()), "task": args.task, "agent": crew.name}).fetchall()
-    if ready:
-        return ready, None
-    if args.task and crew.task(args.task)["owner"] == crew.name and crew.task(args.task)["state"] == "claimed":
-        return [], f"your time for #{args.task} is over; only the lead can give you more"
-    if args.task:
-        return [], f"#{args.task} is not ready: {describe(crew, crew.task(args.task))}"
-    left = crew.db.execute("SELECT COUNT(*) FROM subtasks WHERE state <> 'done'").fetchone()[0]
-    if not left:
-        return [], "every task is done"
-    if scope != "1":
-        return [], "no task is ready in your assignment; `claim --any` looks everywhere"
-    return [], f"no task is ready yet, but {left} are not done; try `claim --wait 5`"
-
-
-def take(crew, task):
-    """Claims a ready task and switches to its branch. Returns what to say about the branch."""
-    branch, pr, said = crew.start_branch(task)
-    if task["state"] == "claimed":
-        log(crew.db, task["owner"], "expire", task["id"], at=task["lease_until"])
-    crew.db.execute("UPDATE subtasks SET state = 'claimed', owner = ?, lease_until = ?, branch = ?, pr = ? WHERE id = ?",
-                    (crew.name, int(time.time()) + task["minutes"] * 60, branch, pr, task["id"]))
-    crew.db.execute("UPDATE agents SET branch = ? WHERE name = ?", (branch, crew.name))
-    log(crew.db, crew.actor, "claim", task["id"])
-    return said
+def try_claim(crew, args):
+    """Claim a ready task. Returns the task, or None and the reason there is none."""
+    now = int(time.time())
+    with transaction(crew.db):
+        crew.require_running()
+        if held := crew.held():
+            raise CrewError(f"you already hold #{held['id']}. `.crew/crew claim {held['id']}` switches to its branch. To claim"
+                            " another, submit, finish, split or release this one first")
+        if args.task:
+            crew.task(args.task)
+            scope = "t.id = :task"
+        elif not args.any and crew.db.execute("SELECT 1 FROM assign WHERE agent = ?",
+                                              (crew.name,)).fetchone():
+            scope = """(t.author = :agent OR t.id IN (WITH RECURSIVE tree(id) AS (
+                SELECT task FROM assign WHERE agent = :agent
+                UNION SELECT s.id FROM subtasks s JOIN tree ON s.parent = tree.id)
+                SELECT id FROM tree))"""
+        else:
+            scope = "1"
+        # An agent whose time ran out cannot give itself more by claiming the task again. The lead decides that.
+        row = crew.db.execute(
+            f"SELECT t.* FROM subtasks t WHERE {READY} AND {scope}"
+            " AND NOT (t.state = 'claimed' AND t.owner = :agent) ORDER BY t.author IS :agent DESC, t.id LIMIT 1",
+            {"now": now, "task": args.task, "agent": crew.name}).fetchone()
+        if row is None:
+            if args.task and crew.task(args.task)["owner"] == crew.name and crew.task(args.task)["state"] == "claimed":
+                return None, f"your time for #{args.task} is over; only the lead can give you more"
+            if args.task:
+                return None, f"#{args.task} is not ready: {describe(crew, crew.task(args.task))}"
+            left = crew.db.execute("SELECT COUNT(*) FROM subtasks WHERE state <> 'done'").fetchone()[0]
+            if not left:
+                return None, "every task is done"
+            if scope != "1":
+                return None, "no task is ready in your assignment; `claim --any` looks everywhere"
+            return None, f"no task is ready yet, but {left} are not done; try `claim --wait 5`"
+        if row["state"] == "claimed":
+            log(crew.db, row["owner"], "expire", row["id"], at=row["lease_until"])
+        words = re.sub(r"[^a-z0-9]+", "-", row["title"].lower()).strip("-")[:40]
+        branch = row["branch"] or f"crew/{row['id']}-{words}".rstrip("-")
+        crew.db.execute("UPDATE subtasks SET state = 'claimed', owner = ?, lease_until = ?, branch = ? WHERE id = ?",
+                        (crew.name, now + row["minutes"] * 60, branch, row["id"]))
+        crew.db.execute("UPDATE agents SET branch = ? WHERE name = ?", (branch, crew.name))
+        log(crew.db, crew.actor, "claim", row["id"])
+        return crew.task(row["id"]), None
 
 
 def show_details(crew, task):
@@ -1058,19 +965,18 @@ def cmd_split(crew, args):
         for title, body in itertools.zip_longest(args.titles, args.body, fillvalue=""):
             crew.add_task(title, body, task["id"], task["minutes"])
         give_up(crew, task["id"], "split", f"into {len(args.titles)}")
-        crew.leave_branch(task["id"])
     print(f"#{task['id']} is released and becomes ready again when these are done.")
 
 
 def cmd_release(crew, args):
     with transaction(crew.db):
-        task = crew.reviewing(args.task) if crew.member() == LEAD or crew.reviews() else crew.current()
+        crew.member()
+        task = crew.current() if crew.role == "helper" else crew.reviewing(args.task)
         if args.task not in (None, task["id"]):
             raise CrewError(f"you hold #{task['id']}, not #{args.task}")
         refuse_while_landing(crew, task)
         give_up(crew, task["id"], "release", args.reason)
         add_note(crew, task["id"], f"Released: {args.reason}")
-        crew.leave_branch(task["id"])
     print(f"Released {'the review of ' if task['state'] == 'review' else ''}#{task['id']}")
 
 
@@ -1106,7 +1012,6 @@ def cmd_done(crew, args):
                         (task["id"],))
         add_note(crew, task["id"], args.result)
         log(crew.db, crew.actor, "done", task["id"], args.result)
-        crew.leave_branch(task["id"])
     print(f"Done #{task['id']}")
 
 
@@ -1121,7 +1026,7 @@ def cmd_note(crew, args):
         task_id = args.task
         if task_id:
             crew.task(task_id)
-        elif crew.name != LEAD and (held := crew.held() or next(iter(holdings(crew, crew.name, "review")), None)):
+        elif crew.name != LEAD and (held := crew.held() or next(iter(crew.reviews()), None)):
             task_id = held["id"]
         add_note(crew, task_id, args.body)
         log(crew.db, crew.actor, "note", task_id)
@@ -1131,115 +1036,78 @@ def cmd_note(crew, args):
 
 
 def cmd_submit(crew, args):
-    crew.require_running()
     task = crew.current()
-    crew.require_children_done(task["id"])
-    branch, head = git(crew.here, "branch", "--show-current"), git(crew.here, "rev-parse", "HEAD")
-    if branch != task["branch"]:
-        raise CrewError(f"the work on #{task['id']} belongs on {task['branch']}, but this worktree is on"
-                        f" {branch or 'no branch'}. To bring everything there, run"
-                        f" `git switch {task['branch']} && git merge {head[:10]}`")
-    crew.require_settled(crew.here)
-    if is_ancestor(crew.here, "HEAD", f"origin/{crew.main}") and not crew.pushed_head(branch):
-        raise CrewError("there is nothing to review; use `done` for a task that changes no files")
-    pr = crew.pushed_pr(args.pr, branch, head)
-    # Someone may have merged it on GitHub already. A reviewer still looks at it, and records it with `land`.
-    merged = pr["state"] == "MERGED" and pr["headRefOid"] == head and pr["baseRefName"] == crew.main
-    if pr["state"] != "OPEN" and not merged:
-        raise CrewError(f"PR {args.pr} is {pr['state'].lower()}; open a new one from {branch} with `gh pr create`")
-    if pr["baseRefName"] != crew.main:
-        raise CrewError(f"PR {args.pr} goes into {pr['baseRefName']}; run `gh pr edit {args.pr} --base {crew.main}`")
-    if pr["isDraft"]:
-        raise CrewError(f"PR {args.pr} is a draft; run `gh pr ready {args.pr}`")
+    crew.require_clean()
+    crew.pushed_pr(task, args.pr, git(crew.here, "rev-parse", "HEAD"))
     with transaction(crew.db):
         crew.require_running()
-        if crew.current()["id"] != task["id"]:
-            raise CrewError(f"you no longer hold #{task['id']}")
+        crew.current()  # Its time may be over by now.
         crew.require_children_done(task["id"])
         crew.db.execute("UPDATE subtasks SET state = 'review', owner = NULL, lease_until = NULL, author = ?, pr = ?"
                         " WHERE id = ?", (crew.name, args.pr, task["id"]))
         if args.note:
             add_note(crew, task["id"], args.note)
         log(crew.db, crew.actor, "submit", task["id"], f"PR {args.pr}")
-        crew.leave_branch(task["id"])
-    print(f"Sent #{task['id']} to review: PR {args.pr}. Claim your next task. If this one is returned, your `claim`"
-          " prefers it to others.")
+    print(f"Sent #{task['id']} to review: PR {args.pr}. Claim your next task.")
 
 
 def cmd_review(crew, args):
     if args.person:
         crew.lead()
-    elif crew.member() != LEAD and not crew.reviews():
+    elif crew.member() and crew.role == "helper":
         raise CrewError("helpers do not review; the lead decides who does")
+    else:
+        crew.require_clean()
     owner = PERSON if args.person else crew.name
-    task = crew.task(args.task)
-    if task["state"] != "review":
-        raise CrewError(f"#{task['id']} is not in review: {describe(crew, task)}")
-    number, pr = task["pr"], crew.pr(task["pr"])
-    crew.update_main(task)
     with transaction(crew.db):
         crew.require_running()
-        task = crew.task(args.task)
+        task, held = crew.task(args.task), crew.reviews()
         if task["state"] != "review" or task["owner"] not in (None, owner):
-            raise CrewError(f"#{task['id']} is taken: {describe(crew, task)}")
+            raise CrewError(f"#{task['id']} does not wait for a reviewer: {describe(crew, task)}")
         if task["author"] == crew.name:
             raise CrewError(f"#{task['id']} is your own work, so someone else has to review it")
-        for other in holdings(crew, crew.name, "review") if crew.name != LEAD else []:
-            if other["id"] != task["id"]:
-                raise CrewError(f"you already hold the review of #{other['id']}; land it, return it or release it")
-        if owner != PERSON and pr["state"] == "OPEN":
-            for name in (LEAD, PERSON) if crew.name == LEAD else (crew.name,):  # Everyone whose reviews land from there.
-                for other in holdings(crew, name, "review"):
-                    refuse_while_landing(crew, other)
-            crew.check_out(pr["headRefOid"])
+        if crew.name != LEAD and held and held[0]["id"] != task["id"]:
+            raise CrewError(f"you already hold the review of #{held[0]['id']}; land it, return it or release it")
+        if not args.person:
+            refuse_while_landing(crew, *held)  # In the same worktree.
         if not task["owner"]:
             crew.db.execute("UPDATE subtasks SET owner = ? WHERE id = ?", (owner, task["id"]))
             # Under the name of who holds it, which is the lead even if its tool does not say that it is an agent.
-            log(crew.db, crew.name, "review", task["id"], f"PR {number}{FOR_PERSON if args.person else ''}")
+            log(crew.db, crew.name, "review", task["id"], f"PR {task['pr']}{FOR_PERSON if args.person else ''}")
+    number, pr = task["pr"], crew.pr(task["pr"])
     print(f"#{task['id']} {task['title']}, by {task['author']}")
     show_details(crew, task)
     print(f"PR {number}: {pr['url']}")
-    land, back = f'.crew/crew land {task["id"]} "SUMMARY"', f'.crew/crew return {task["id"]} "REASON"'
-    if pr["state"] == "MERGED":
-        print(f"It is already merged on GitHub. Record that with `{land}`.")
-    elif pr["state"] == "CLOSED":
-        print(f"It is closed. Reopen it with `gh pr reopen {number}`, or send the task back with `{back}`.")
-    elif owner == PERSON:
-        print(f"A person reviews this. Once they merged it or agreed to it, run `{land}`. If they want changes, run"
-              f" `{back}`.")
+    if pr["state"] != "OPEN":
+        print(f"It is {pr['state'].lower()} on GitHub.")
+    elif args.person:
+        print("Send this address to the person, and wait for their answer.")
     else:
-        print(f"It is checked out in {crew.desk}\n"
-              f"  gh pr diff {number}\n"
-              f'  gh pr review {number} --comment --body "VERDICT"\n'
-              f"  {land}\n"
-              f"  {back}")
-    if owner == LEAD:
-        print(f'You review this as the lead. If you are a reviewer, run `.crew/crew release "Wrong directory" --task'
-              f" {task['id']}`, and start again from your own worktree.")
+        crew.check_out(task)
+        print(f"You review this as {crew.name}, on {task['branch']} in {crew.desk()}")
+    print(f'Then run `.crew/crew land {task["id"]} "SUMMARY"` or `.crew/crew return {task["id"]} "REASON"`.')
 
 
 def cmd_return(crew, args):
     with transaction(crew.db):
         task = crew.reviewing(args.task)
         refuse_while_landing(crew, task)
-        if task["owner"] != PERSON and crew.desk.exists():
-            crew.require_settled(crew.desk)  # A fix that was never pushed would be missing from the PR.
         crew.db.execute("UPDATE subtasks SET state = 'open', owner = NULL WHERE id = ?", (task["id"],))
         add_note(crew, task["id"], f"Returned: {args.reason}")
         log(crew.db, crew.actor, "return", task["id"], args.reason)
-        crew.leave_branch(task["id"])
     print(f"Returned #{task['id']}. Anyone can claim it, and {task['author']}'s `claim` prefers it to other tasks.")
     say_waiting(crew)
 
 
-def refuse_while_landing(crew, task):
-    """GitHub may be merging the pull request at this moment. The lock tells a landing from one that was killed."""
-    with open(crew.dir / "land.lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            if crew.db.execute(f"SELECT {LANDING} FROM subtasks t WHERE t.id = ?", (task["id"],)).fetchone()[0]:
-                raise CrewError(f"#{task['id']} is being landed right now. Wait until `land` has ended") from None
+def is_landing(crew, task):
+    return crew.db.execute(f"SELECT {LANDING} FROM subtasks t WHERE t.id = ?", (task["id"],)).fetchone()[0]
+
+
+def refuse_while_landing(crew, *tasks):
+    """GitHub may be merging the pull request at this moment, and the check runs in the reviewer's worktree."""
+    for task in tasks:
+        if is_landing(crew, task):
+            raise CrewError(f"#{task['id']} is being landed. Wait until `land` has ended. If it was killed, run it again")
 
 
 def say_waiting(crew):
@@ -1248,31 +1116,9 @@ def say_waiting(crew):
         print("Waiting for a reviewer: " + ", ".join(f"#{task['id']}" for task in waiting))
 
 
-@contextlib.contextmanager
-def show_life(crew):
-    """Landing can take long, and whoever lands is not gone."""
-    finished = threading.Event()
-
-    def show():
-        db = open_db(crew.live)
-        while True:
-            saw(db, crew.name)
-            if finished.wait(20):
-                break
-        db.close()
-
-    thread = threading.Thread(target=show)
-    thread.start()
-    try:
-        yield
-    finally:
-        finished.set()
-        thread.join()
-
-
 def cmd_land(crew, args):
     crew.reviewing(args.task)
-    with open(crew.dir / "land.lock", "w") as lock, show_life(crew):
+    with open(crew.dir / "land.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         with transaction(crew.db):
             task = crew.reviewing(args.task)
@@ -1289,11 +1135,10 @@ def cmd_land(crew, args):
                                                                   task["branch"], commit, summary, task["owner"]))
                 log(crew.db, crew.actor, "land", task["id"], summary)
         except BaseException as error:
-            reason = str(error).splitlines()[0] if isinstance(error, CrewError) else "it was interrupted"
-            log(crew.db, crew.actor, "land-failed", task["id"], reason)
+            log(crew.db, crew.actor, "land-failed", task["id"], (str(error) or "it was interrupted").splitlines()[0])
             raise
     print(f"Landed #{task['id']} on {crew.main} as {commit[:7]}, PR {task['pr']}")
-    crew.update_main()
+    crew.fetch()
     end_messages(crew)
     say_waiting(crew)
 
@@ -1302,78 +1147,43 @@ def land(crew, task, summary):
     """Merges the pull request of a reviewed task, and returns the merge commit."""
     crew.require_running()
     crew.require_children_done(task["id"])
-    number, branch, main = task["pr"], task["branch"], f"origin/{crew.main}"
+    number, branch, main, desk = task["pr"], task["branch"], f"origin/{crew.main}", crew.desk()
     pr = crew.pr(number)
-    if pr["state"] == "MERGED" and pr["baseRefName"] != crew.main:
-        raise CrewError(f"PR {number} was merged into {pr['baseRefName']}, not into {crew.main}; `return` the task, so that"
-                        " its author opens a new one")
-    if pr["state"] == "MERGED":
+    if pr["state"] == "MERGED" and pr["baseRefName"] == crew.main:
         return pr["mergeCommit"]["oid"]
-    if pr["state"] != "OPEN":
-        raise CrewError(f"PR {number} is closed; reopen it with `gh pr reopen {number}`, or `return` the task")
-    if pr["baseRefName"] != crew.main:
-        raise CrewError(f"PR {number} goes into {pr['baseRefName']}; run `gh pr edit {number} --base {crew.main}`")
-
-    base = crew.update_main(task)
-    pushed = crew.pushed_head(branch)
-    stand_on(crew, task, pushed)
-    before = git(crew.desk, "rev-parse", "HEAD")
+    crew.require_clean()
+    if task["owner"] == PERSON:  # They looked at GitHub, and not at a worktree.
+        crew.check_out(task)
+    before = git(desk, "rev-parse", "HEAD")
+    crew.pushed_pr(task, number, before)  # What lands is what was reviewed.
+    base = crew.fetch()
+    see = f"To see it, run `git merge --no-ff {main}` in {desk}. Push a small fix and land again, or `return` the task."
     try:
         try:
-            git(crew.desk, "merge", "-q", "--no-ff", "-m", f"Merge {crew.main} into {branch}", main)
+            git(desk, "merge", "-q", "--no-ff", "-m", f"Merge {crew.main} into {branch}", main)
         except CrewError as error:
-            # The first line of a failure goes into the history, so the advice comes after it.
-            raise CrewError(f"{branch} does not merge cleanly with {crew.main}\nIn {crew.desk}, run `git merge --no-ff {main}`,"
-                            " resolve it, commit and land again. If that is more than a trifle, undo it with"
-                            f" `git merge --abort` and `return` the task.\n{error}"
-                            ) from error
+            raise CrewError(f"{branch} does not merge cleanly with {crew.main}\n{see}\n{error}") from error
+        head = git(desk, "rev-parse", "HEAD")
         print(f"Running check: {crew.check}", flush=True)
-        code = subprocess.run(crew.check, shell=True, cwd=crew.desk).returncode
+        code = subprocess.run(crew.check, shell=True, cwd=desk).returncode
         if code:
-            raise CrewError(f"check failed with exit code {code}; nothing was merged\nTo see it with the latest"
-                            f" {crew.main}, run `git merge --no-ff {main}` and the check in {crew.desk}. Fix a trifle there,"
-                            " commit and land again. For anything else, undo the merge with"
-                            f" `git switch --detach {main}` and `return` the task.")
+            raise CrewError(f"check failed with exit code {code}; nothing was merged\n{see}")
         crew.require_running()
         crew.reviewing(task["id"])
         crew.require_children_done(task["id"])
-        if crew.update_main() != base:
-            raise CrewError(f"{crew.main} moved while the check ran; land again")
+        git(desk, "push", "-q", "origin", f"{head}:refs/heads/{branch}")
     except BaseException:
-        git(crew.desk, "reset", "-q", "--hard", before)
+        git(desk, "reset", "-q", "--hard", before)
         raise
-
-    head = git(crew.desk, "rev-parse", "HEAD")
-    if head != pushed:
-        git(crew.desk, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
-    crew.pushed_pr(number, branch, head)
+    crew.pushed_pr(task, number, head)
+    if crew.fetch() != base:  # As late as possible, because GitHub merges into whatever main is by then.
+        raise CrewError(f"{crew.main} moved after it was merged for the check; land again")
     crew.gh_pr("merge", number, "--merge", "--match-head-commit", head, "--subject", f"Merge {branch}: {summary}",
                "--body", f"Crew-Task: {task['id']}")
     pr = crew.pr(number)
     if pr["state"] != "MERGED":
         raise CrewError(f"GitHub took PR {number} but has not merged it yet. Once it has, land again to record that")
     return pr["mergeCommit"]["oid"]
-
-
-def stand_on(crew, task, pushed):
-    """Makes sure that what lands is what was reviewed: the PR's latest commit, with only the reviewer's own on top."""
-    desk, number, main = crew.desk, task["pr"], f"origin/{crew.main}"
-    if not pushed:
-        raise CrewError(f"{task['branch']} is not on GitHub any more; `return` the task")
-    if desk.exists():
-        if git(desk, "status", "--porcelain"):
-            raise CrewError(f"there are uncommitted changes\nCommit them in {desk} and land again, or remove them")
-        # Commits that are on GitHub came from someone else, unless they are on main. So did those that were in the PR when
-        # the review started and are not any more.
-        on_top = git(desk, "rev-list", f"{pushed}..HEAD", f"^{main}")
-        if is_ancestor(desk, pushed, "HEAD") and on_top == git(desk, "rev-list", f"{pushed}..HEAD", "--not",
-                                                                       "--remotes=origin", REVIEWED):
-            return
-    if task["owner"] == PERSON:  # They looked at GitHub, and not at a worktree.
-        crew.check_out(pushed)
-        return
-    raise CrewError(f"the latest commit of PR {number} is not checked out\nRun `.crew/crew review {task['id']}` to check it out"
-                    f" in {desk}, look at what is new, then land again")
 
 
 def cmd_guard(crew, args):
@@ -1404,32 +1214,6 @@ def cmd_pulse(args):
         return  # A fresh clone, where nobody has set up a team.
     db = open_db(folder / "live.db")
     migrate(db)
-    news = pulse(db, root, folder, call)
-    if news:
-        print("\n".join(f"crew: {text}" for text in news), file=sys.stderr)
-        sys.exit(2)
-    if event == "SubagentStop" and not interactive():
-        report = reports(folder, call) / re.sub(r"[^\w-]", "", call["agent_id"])
-        report.parent.mkdir(parents=True, exist_ok=True)
-        draft = folder / f"runs/{report.name}.draft"  # Moved when complete, so the lead never reads half a report.
-        draft.write_text(call.get("last_assistant_message") or "(It left no report.)")
-        draft.replace(report)
-
-
-def interactive():
-    """Only an interactive session goes on while its Stop hook runs. The others, such as claude -p, hold back the report
-    of a subagent until that hook ends, so the lead's wait passes it on."""
-    return os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli"
-
-
-def reports(folder, call):
-    """Where the reports of a session's subagents wait for its lead."""
-    return folder / "runs/reports" / re.sub(r"[^\w-]", "", call["session_id"])
-
-
-def pulse(db, root, folder, call):
-    """What the agent that made this call has to know now."""
-    event = call["hook_event_name"]
     # Claude Code gives each subagent an ID. Without one, the call is from the session itself.
     run = folder / "runs" / re.sub(r"[^\w-]", "", call.get("agent_id") or call["session_id"])
     known = run.read_text() if run.exists() else None
@@ -1440,28 +1224,40 @@ def pulse(db, root, folder, call):
         run.parent.mkdir(exist_ok=True)
         run.write_text(name)
     if not name:
-        return []
+        return
     finishing = event in ("Stop", "SubagentStop")
     if name == LEAD:
         if event == "PreToolUse":
-            return []
+            return
         news = [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)]
-        if not news and finishing:
-            if event == "SubagentStop":  # It can only wait inside this hook, so it waits only while someone holds a task.
-                return wait_for_news(db, folder, lambda: claims(db) or reviews(db))
-            # A session that is not interactive cannot end during the wait, so it needs someone to wait for.
-            alone = not interactive() and not call.get("background_tasks")
-            return wait_for_news(db, folder, lambda: not team_is_done(db) and not (alone and nobody_active(db)),
-                                 reports(folder, call))
+        if not news and event == "SubagentStop":
+            # A subagent can only wait inside this hook, so it waits only while someone holds a task.
+            news = wait_for_news(db, folder, lambda: any(
+                task["seen_at"] for task in tasks_in(db, "claimed") + tasks_in(db, "review")))
+        elif not news and event == "Stop" and os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli":
+            news = wait_for_news(db, folder, lambda: not team_is_done(db))
+        elif not news and event == "Stop" and others_are_busy(db):  # Such as claude -p, which ends with its last answer.
+            news = ["this session cannot be woken when it is idle, and your team is not finished. Run `.crew/crew watch`,"
+                    " which returns when there is news. If an agent is gone, take it out with `.crew/crew leave NAME`."]
     else:
         if not db.execute("SELECT 1 FROM agents WHERE name = ? AND active", (name,)).fetchone():
-            return []
+            return
         saw(db, name)
         if event == "PreToolUse":
             end_if_stopped(db, folder, name, call["tool_name"])
-            return []
+            return
         news = [text for key, text in agent_news(db, name, finishing) if first_to_tell(folder, name, key)]
-    return news
+    if news:
+        print("\n".join(f"crew: {text}" for text in news), file=sys.stderr)
+        sys.exit(2)
+
+
+def others_are_busy(db):
+    """Whether the lead has someone to wait for. It has to end its turn to hear from a person, about a review or a stop."""
+    if team_is_done(db) or db.execute("SELECT 1 FROM stops WHERE target = ?", (TEAM,)).fetchone():
+        return False
+    return db.execute("SELECT 1 FROM agents WHERE active AND name NOT IN (SELECT target FROM stops) UNION"
+                      " SELECT 1 FROM subtasks WHERE state = 'review' AND owner IS NOT ?", (PERSON,)).fetchone()
 
 
 def first_to_tell(folder, name, key):
@@ -1527,39 +1323,31 @@ def agent_news(db, name, finishing):
         elif finishing:
             news.append((f"holding {task['id']} {task['lease_until']}", f"you still hold {title}. Before you finish,"
                          " `submit` it, mark it `done`, or `release` it with a reason, so that it does not wait for you."))
-    for task in reviews(db):
+    for task in tasks_in(db, "review"):
         if finishing and task["owner"] == name:
             news.append((f"reviewing {task['asked']}", f"you still hold the review of #{task['id']} {task['title']}. Before you"
-                         " finish, `land` it, `return` it with reasons, or `release` it, so that it does not wait for you."))
+                         " finish, `land` it, `return` it, or `release` it with a reason."))
     last = db.execute("SELECT * FROM events WHERE agent = ? AND action IN ('claim', 'expire', 'release',"
                       " 'done', 'submit', 'land', 'split') ORDER BY id DESC", (name,)).fetchone()
     if last and last["action"] == "expire":
         owner = db.execute("SELECT owner FROM subtasks WHERE id = ?", (last["task"],)).fetchone()["owner"]
         news.append((f"taken {last['id']}", f"your claim on #{last['task']} expired, and {owner or 'nobody'}"
                      " has the task now. Stop working on it, and claim another."))
-    renewed = db.execute("SELECT e.id, e.task, s.lease_until, s.branch FROM events e JOIN subtasks s ON s.id = e.task"
+    renewed = db.execute("SELECT e.id, e.task, s.lease_until FROM events e JOIN subtasks s ON s.id = e.task"
                          " WHERE e.action = 'renew' AND s.owner = ? AND s.state = 'claimed'"
                          " ORDER BY e.id DESC", (name,)).fetchone()
     if renewed and renewed["lease_until"] > now:
         news.append((f"renewed {renewed['id']}", f"the lead gave you more time for #{renewed['task']}, until"
-                     f" {clock(renewed['lease_until'])}. Your work is on {renewed['branch']}: if you left that branch, run"
-                     f" `git switch {renewed['branch']}` first. Then carry on."))
+                     f" {clock(renewed['lease_until'])}. If you left its branch, run `.crew/crew claim {renewed['task']}`. Carry on."))
     return news
 
 
-def claims(db):
-    return db.execute("SELECT s.*, a.seen_at FROM subtasks s JOIN agents a ON a.name = s.owner"
-                      " WHERE s.state = 'claimed' ORDER BY s.lease_until").fetchall()
-
-
-def reviews(db):
-    """The reviews that an agent holds. `asked` is the event that says since when."""
-    return db.execute("SELECT s.*, a.seen_at, (SELECT MAX(id) FROM events WHERE task = s.id AND action = 'review') AS asked"
-                      " FROM subtasks s JOIN agents a ON a.name = s.owner WHERE s.state = 'review' ORDER BY s.id").fetchall()
-
-
-def nobody_active(db):
-    return not db.execute("SELECT 1 FROM agents WHERE active").fetchone()
+def tasks_in(db, state):
+    """Claimed tasks or those in review, with when the agent that has it was last seen. `asked` says since which event a
+    review is as it is."""
+    return db.execute("SELECT s.*, a.seen_at, (SELECT MAX(id) FROM events WHERE task = s.id AND action IN"
+                      " ('submit', 'review', 'release')) AS asked FROM subtasks s LEFT JOIN agents a ON a.name = s.owner"
+                      " WHERE s.state = ? ORDER BY s.lease_until, asked", (state,)).fetchall()
 
 
 def team_is_done(db):
@@ -1572,7 +1360,7 @@ def lead_news(db):
     for stop in db.execute("SELECT * FROM stops WHERE target = ?", (TEAM,)):
         news.append((f"stop {stop['at']}", f"the whole team was stopped: {stop['reason']}. Tell your user where things"
                      " stand. Only a person can resume."))
-    for task in claims(db):
+    for task in tasks_in(db, "claimed"):
         name, left, quiet = task["owner"], task["lease_until"] - now, now - task["seen_at"]
         work = f"#{task['id']} {task['title']}"
         choice = (f" Decide: `.crew/crew renew {task['id']} MINUTES` to give it more time, or"
@@ -1587,47 +1375,29 @@ def lead_news(db):
         elif quiet >= QUIET:
             news.append((f"quiet {name} {task['seen_at']}", f"{name} has shown no sign of life for {quiet // 60} minutes."
                          f" It holds {work} until {clock(task['lease_until'])}. Check on it.{choice}"))
-    # A review that was given up waits again, so the lead hears of it again.
-    for task in db.execute("SELECT s.*, (SELECT MAX(id) FROM events WHERE task = s.id AND action IN ('submit', 'release'))"
-                           " AS asked FROM subtasks s WHERE s.state = 'review' AND s.owner IS NULL ORDER BY asked"):
-        review = f"`.crew/crew review {task['id']}"
-        news.append((f"review {task['asked']}", f"#{task['id']} {task['title']} waits for a reviewer: PR {task['pr']}, by"
-                     f" {task['author']}. Decide who reviews it. Normally a reviewer: start one in the background, and tell"
-                     f" it to read `.crew/AGENTS.md`, run `.crew/crew join --reviewer`, and then {review}` from its"
-                     f" worktree. You, if the change is small or central: {review}`. Your user, if they want to decide:"
-                     f" {review} --person`."))
-    for task in reviews(db):
-        if now - task["seen_at"] >= QUIET:
-            name = task["owner"]
+    for task in tasks_in(db, "review"):
+        name, work, review = task["owner"], f"#{task['id']} {task['title']}", f"`.crew/crew review {task['id']}"
+        if name is None:
+            news.append((f"review {task['asked']}", f"{work} waits for a reviewer: PR {task['pr']}, by {task['author']}. Decide"
+                         " who reviews it: a reviewer that you start in the background, normally, which joins with"
+                         f" `.crew/crew join --reviewer` and runs {review}`; you, with {review}`; or your user, with"
+                         f" {review} --person`."))
+        elif task["seen_at"] and now - task["seen_at"] >= QUIET:
             news.append((f"quiet {name} {task['seen_at']}", f"{name} has shown no sign of life for"
-                         f" {(now - task['seen_at']) // 60} minutes. It has the review of #{task['id']} {task['title']}. Check"
-                         f" on it. If it is gone, run `.crew/crew stop \"REASON\" --agent {name}` to free the review."))
-    # What a helper left behind, or what became ready after the last one left. New tasks are the lead's own plan.
-    last = db.execute("SELECT id, at FROM events WHERE action IN ('return', 'land') OR action = 'leave' AND detail IN"
-                      " (SELECT name FROM agents WHERE role = 'helper') ORDER BY id DESC").fetchone()
-    if last and not db.execute("SELECT 1 FROM stops WHERE target = ? UNION SELECT 1 FROM agents WHERE active"
-                               " AND role = 'helper' AND name NOT IN (SELECT target FROM stops)", (TEAM,)).fetchone():
-        ready = db.execute(f"SELECT t.id FROM subtasks t WHERE {READY} AND t.created_at <= :at ORDER BY t.id",
-                           {"now": now, "at": last["at"]}).fetchall()
-        if ready:
-            news.append((f"nobody {last['id']}", "no helper is active, and tasks are ready: "
-                         + ", ".join(f"#{task['id']}" for task in ready)
-                         + ". Start helpers for them, or tell your user why they stay open."))
+                         f" {(now - task['seen_at']) // 60} minutes. It has the review of {work}. Check on it. If it is gone,"
+                         f" run `.crew/crew stop \"REASON\" --agent {name}` to free the review."))
     return news
 
 
-def wait_for_news(db, folder, busy, inbox=None):
-    """Waits until the lead has something to decide, or a report arrives in the folder `inbox`. Returns nothing if there is
-    nothing left to wait for, its session ends, or a later call takes over."""
+def wait_for_news(db, folder, busy):
+    """Waits until the lead has something to decide. Returns nothing if the work ends, its session ends, or a later
+    call takes over."""
     mine, watch, parent = str(os.getpid()), folder / "runs/watch", os.getppid()
     watch.write_text(mine)
-    while watch.exists() and watch.read_text() == mine and os.getppid() == parent:
-        news = [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)]
-        if not news and not busy():  # In this order, because the last agent to leave may leave something to decide.
+    while busy():
+        if not watch.exists() or watch.read_text() != mine or os.getppid() != parent:
             return []
-        for report in sorted(inbox.glob("*")) if inbox else ():
-            news.append(f"a subagent of yours has ended. Its report:\n{report.read_text()}")
-            report.unlink()
+        news = [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)]
         if news:
             return news
         time.sleep(5)
@@ -1653,8 +1423,7 @@ def describe(crew, task):
     if task["state"] == "open" and crew.blockers(task["id"]):
         return "waiting for " + ", ".join(f"#{blocker}" for blocker in crew.blockers(task["id"]))
     if task["state"] == "review":
-        landing = crew.db.execute(f"SELECT {LANDING} FROM subtasks t WHERE t.id = ?", (task["id"],)).fetchone()[0]
-        return (f"in review with {task['owner']}{', landing' if landing else ''}" if task["owner"]
+        return (f"in review with {task['owner']}{', landing' if is_landing(crew, task) else ''}" if task["owner"]
                 else "waiting for a reviewer") + f", PR {task['pr']}"
     if task["state"] != "claimed":
         return "ready" if task["state"] == "open" else task["state"]
@@ -1962,7 +1731,7 @@ def parse(argv):
     sub.add_argument("task", type=int)
     sub.add_argument("minutes", type=int)
     command("watch", cmd_watch, "lead: wait until there is something to decide, such as who reviews a task")
-    sub = command("done", cmd_done, "mark a task done that needed no code")
+    sub = command("done", cmd_done, "mark a task done that changed no files")
     sub.add_argument("result")
     sub = command("submit", cmd_submit, "send your task to review, with its open pull request")
     sub.add_argument("pr", type=pr_number, metavar="PR", help="the number or address of the pull request")
@@ -1995,22 +1764,18 @@ def parse(argv):
     return parser.parse_args(argv)
 
 
-def interrupted(number, frame):
-    raise Interrupted("landing was ended from outside, perhaps because it took too long; run it again")
-
-
 def main():
     # The hooks run on every tool call, so they skip building the command line parser.
     pulse = sys.argv[1:] == ["pulse"]
     args = argparse.Namespace(command="pulse", function=cmd_pulse) if pulse else parse(sys.argv[1:])
-    if args.command == "land":  # A tool that runs out of time ends it like this, and it has to tidy up.
-        signal.signal(signal.SIGTERM, interrupted)
+    # A tool that runs out of time ends a command like this, and `land` and `claim` have to tidy up.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("crew: ended from outside, perhaps because it took too long"))
     try:
         if args.command in ("install", "upgrade", "init", "pulse"):
             args.function(args)
         else:
             args.function(Crew(), args)
-    except (CrewError, Interrupted) as error:
+    except CrewError as error:
         print(f"crew: {error}", file=sys.stderr)
         sys.exit(1)
 
