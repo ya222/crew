@@ -1242,8 +1242,10 @@ def board_state(crew):
         return [dict(row) for row in db.execute(query, params)]
 
     events = rows("SELECT * FROM events ORDER BY id")
-    tasks = rows("SELECT t.*, (SELECT COUNT(*) FROM notes n WHERE n.task = t.id) AS notes"
-                 " FROM subtasks t ORDER BY t.id")
+    # Counted in one go: counting for each task alone reads all notes every time.
+    tasks = rows("SELECT t.*, COALESCE(n.count, 0) AS notes FROM subtasks t LEFT JOIN"
+                 " (SELECT task, COUNT(*) AS count FROM notes GROUP BY task) n ON n.task = t.id"
+                 " ORDER BY t.id")
     ready = {row["id"] for row in rows(f"SELECT t.id FROM subtasks t WHERE {READY}", {"now": now})}
     needs = {}
     for row in rows("SELECT * FROM depends ORDER BY needs"):
