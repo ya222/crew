@@ -52,11 +52,11 @@ You need Python 3.9 or later and Git, on Linux or macOS.
 
 ## Six board designs
 
-Every design shows the same information, in a light and a dark version. Switch between them at any time.
+Every design shows the same information, in light and in one to three dark looks. Switch between them at any time.
 
 | Lineage | Layers |
 | --- | --- |
-| ![Lineage: a line runs from each goal, through its subtasks, to the agent working on it and the time left on its claim](docs/images/lineage-light.webp) | ![Layers, dark: tasks as boxes, bigger when more work depends on them, with blocked tasks beneath what they wait for](docs/images/layers-dark.webp) |
+| ![Lineage: a line runs from each goal, through its subtasks, to the agent working on it and the time left on its claim](docs/images/lineage-light.webp) | ![Layers in Yellow dial, one of its three dark looks: tasks as boxes, bigger when more work depends on them, with blocked tasks beneath what they wait for](docs/images/layers-dark.webp) |
 | **Headquarters** | **Control tower** |
 | ![Headquarters: each agent is a pixel-art character, beside a tree of the project's tasks](docs/images/headquarters-light.webp) | ![Control tower, dark: tasks as flight strips in bays, with a chart of the time left on each claim](docs/images/tower-dark.webp) |
 
@@ -90,6 +90,9 @@ The board shows who is working on what, a timeline of every claim, each
 task by state, and the notes and the latest activity. Select a task or an agent to see its full history. The
 board is read-only and only reachable from your own machine.
 
+Stops, expired claims, and failed landings stay at the top until they are resolved. A task in progress says
+when its agent was last active, and warns when the claim is about to expire or the agent has gone quiet.
+
 To open one design directly, add its name to the address, such as `/tower`. The names are as follows:
 
 | Name | Look |
@@ -104,8 +107,10 @@ To open one design directly, add its name to the address, such as `/tower`. The 
 To change the project's default, set `board` in `.crew/config.json` or pass `--board` to `install`. To
 change it for one run, use `.crew/crew board --design tower`.
 
-The board follows your system's light or dark setting until you use the switch in its header. Sounds are
-off until you turn them on there. Each design has its own set, made from real recordings.
+The board follows your system's light or dark setting until you choose a look in its header. Transit and
+Lineage have two dark looks, Layers has three, and the others have one. Each design remembers your choice.
+
+Sounds are off until you turn them on in the header. Each design has its own set, made from real recordings.
 
 Agents that join without a name get one from a built-in set. By default these are computing pioneers, such
 as `ada` and `grace`. For cheerful names, such as `happy` and `snappy`, set `names` to `cheerful` in

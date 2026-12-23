@@ -75,8 +75,9 @@ function watcher() {
     const fresh = !before || state.project !== before.project || (last?.id || 0) < (before.event?.id || 0) || known && known.at !== before.event.at;
     const found = fresh ? [] : changes(before, state), warn = new Set();
     for (const task of state.tasks.filter(isHeld)) {
-      const key = `${task.id} ${task.owner} ${task.since}`, left = task.lease_until - state.now;
-      const due = left < Math.min(SOON, state.lease / 2);  // A short lease is not already about to expire when it starts.
+      // Landing holds its claim until it ends. A claim that the lead gave more time can come to its end once more.
+      const more = state.events.findLast(e => e.action === "renew" && e.task === task.id)?.id || 0, key = `${task.id} ${task.owner} ${task.since} ${more}`;
+      const due = task.state === "claimed" && task.lease_until - state.now < Math.min(SOON, task.minutes * 30);  // A short claim is not already about to expire when it starts.
       if (due && !fresh && !warned.has(key)) found.push(["expiring", key]);
       if (due || warned.has(key)) warn.add(key);
     }
@@ -259,7 +260,7 @@ async function news(state) {
 const STYLE = `
 .crew-sound { --crew-sound-paper: #ffffff; --crew-sound-ink: #1b1f24; --crew-sound-dim: #59626c; --crew-sound-line: #d3d8de; --crew-sound-hover: #eef1f4; --crew-sound-accent: #1b1f24; --crew-sound-radius: 4px; --crew-sound-font: inherit;
   display: inline-flex; flex: none; align-items: stretch; }
-:where([data-theme="dark"]) .crew-sound { --crew-sound-paper: #20252b; --crew-sound-ink: #eceff2; --crew-sound-dim: #a4adb7; --crew-sound-line: #3e4650; --crew-sound-hover: #2d343c; --crew-sound-accent: #eceff2; }
+:where([data-theme="dark"]) .crew-sound { --crew-sound-paper: #161616; --crew-sound-ink: #f2f2f2; --crew-sound-dim: #a6a6a6; --crew-sound-line: #4a4a4a; --crew-sound-hover: #2a2a2a; --crew-sound-accent: #f2f2f2; }
 .crew-sound-toggle, .crew-sound-more { font: inherit; color: inherit; background: none; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); padding: 4px 8px; margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .crew-sound-toggle { border-radius: var(--crew-sound-radius) 0 0 var(--crew-sound-radius); }
 .crew-sound-more { border-radius: 0 var(--crew-sound-radius) var(--crew-sound-radius) 0; border-left: 0; padding: 4px 6px; }

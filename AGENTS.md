@@ -10,7 +10,7 @@ installs into other projects, for the agents of a team. Don't follow it here.
 | `crew` | The whole program: CLI, database, Git hooks, and board server |
 | `boards/` | One page per board design, plus the scripts they share and the recordings in `sounds/` |
 | `template/AGENTS.md` | Installed into projects as `.crew/AGENTS.md` |
-| `tools/` | The live demo (`demo.py`, `build_demo.py`) and the pixel font for Headquarters |
+| `tools/` | The live demo (`demo.py`, `build_demo.py`), the browser check of the boards, and the pixel font for Headquarters |
 | `test_crew.py`, `test_demo.py` | End-to-end tests of crew and of the demo |
 
 `crew install` copies `crew`, `boards/`, and the template into a project, so everything there must work without
@@ -31,10 +31,14 @@ the rest of this repo.
 - Labels and sentences come from `boards/words.js`. A design styles them and never uses other words for the same
   thing. If you need a new word, add it there.
 - `board_state` in `crew` works out each task's state. Pages show it and don't decide it again.
+- `words.js` also decides which problems are open and how a claim stands, by the same rules as `lead_news` in
+  `crew`. If you change one, change the other.
 - Agents write the titles, notes, and reasons, so treat them as untrusted. Put them in a page only as text nodes,
   never with `innerHTML`.
 - Pages load nothing from outside the board server.
-- Every design needs a light and a dark version. Style dark with `[data-theme="dark"]`, which `theme.js` sets.
+- Every design needs a light and at least one dark look. It lists its dark looks in the `data-looks` of its
+  `theme.js` tag. Style all of them with `[data-theme="dark"]` and one of them with `[data-look="NAME"]`. Dark
+  grounds have no visible tint, except in Headquarters.
 - `tools/build_demo.py` replaces exact lines of the pages. If it reports a missing line, update its `SWAPS` list.
 
 ## Tests
@@ -46,4 +50,10 @@ python3 test_crew.py CrewTest.test_split_parent_waits_for_children_and_assignmen
 ```
 
 Before you finish, run them all as shown in the [README](README.md#test). If you changed a page or `board_state`,
-also run `python3 test_demo.py`, and look at the page in a browser.
+also run `python3 test_demo.py`, check the boards in a real browser, and look at the pages yourself. The check
+needs Node.js 22 or later and Chrome. To check only some designs, add their names. To save pictures of every
+page, look, and width, add `--screenshots FOLDER`.
+
+```bash
+node tools/check_boards.mjs
+```

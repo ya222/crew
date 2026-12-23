@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>crew</title>
 <link rel="icon" href="data:,">
-<script src="/theme.js"></script>
+<script src="/theme.js" data-design="layers" data-looks="dial blue sheets"></script>
 <script src="/words.js"></script>
 <style>
 /* A stack read from top to bottom. What can be done now is the top row, and a task lies beneath
@@ -21,25 +21,46 @@
   --spent: #f0bdb3; --on-spent: #2a100c; --spent-2: #5e261c;
   --done: #15191c; --past: #15191c; --on-past: #f3f4f4; --main: #1757a6; --alert: #b3261a; --stop: #b3261a; --on-stop: #ffffff;
 }
-/* In the dark the stack is a dusk sky: work under way is the lit band at the top, what is landing is the brightest
-   thing in it, and waiting work sinks through plum towards the ground with every step down. Crimson is only for
-   trouble. */
-:root:where([data-theme="dark"]) {
-  color-scheme: dark;
-  --page: #1b0d1f; --ink: #fbeee6; --soft: #c4a8be; --rule: #4d2d50; --hover: #2f1934; --field: #130816;
-  --reach: #25132a; --wait: #33193a; --on-wait: #f8eaf0; --wait-2: #d6b9d0;
-  --open: #1b0d1f; --on-open: #fff3df; --open-2: #dcc3b5; --edge: #ffe3c2;
-  --claim: #f9ab82; --on-claim: #220f10; --claim-2: #562619; --level: #4b1230; --track: #d3845f;
-  --land: #fdebc9; --on-land: #220f10; --land-2: #5d4634; --land-level: #dc5327; --land-track: #e2ca9f;
-  --key: #64356a; --spent: #bd143d; --on-spent: #ffffff; --spent-2: #ffdbe1; --lapsed: #451226;
-  --done: #a67aa3; --past: #6a3f6e; --on-past: #fbeee6; --main: #ffc9a6; --alert: #ff8297; --stop: #bd143d;
+/* Dark. Only boxes have a colour, never the ground. What a filter leaves out loses its colour too, or it would tint the ground. */
+:root[data-theme="dark"] { color-scheme: dark; --field: #000000; --on-spent: #ffffff; --on-stop: #ffffff; }
+[data-theme="dark"] .off { filter: grayscale(1); }
+/* Yellow dial: a warm black, cream type and one yellow, as on the dial of a watch. Boxes cast a black shadow over everything
+   that waits for them, and waiting work darkens with every step down. */
+:root[data-look="dial"] {
+  --page: #161412; --ink: #ece8e1; --soft: #aea8a3; --rule: #4b4744; --hover: #36322f;
+  --reach: #000000; --wait: #373532; --on-wait: #ece8e1; --wait-2: #beb8b3;
+  --open: #000000; --on-open: #f5f1ea; --open-2: #beb8b3; --edge: #f5f1ea;
+  --claim: #eda600; --on-claim: #14110a; --claim-2: #46310a; --level: #fffaf0; --track: #7d5600;
+  --land: #f5f1ea; --on-land: #14110a; --land-2: #524d44; --land-level: #eda600; --land-track: #57524e;
+  --key: #4a4744; --spent: #c42a1a; --spent-2: #ffe3dd; --lapsed: #c42a1a;
+  --done: #918b85; --past: #918b85; --on-past: #000000; --main: #f5f1ea; --alert: #ff5a40; --stop: #c42a1a;
 }
-:where([data-theme="dark"]) .s1 { --wait: #64356a; }
-:where([data-theme="dark"]) .s2 { --wait: #552c5b; }
-:where([data-theme="dark"]) .s3 { --wait: #47244d; }
-:where([data-theme="dark"]) .s4 { --wait: #3b1d41; }
-:where([data-theme="dark"]) .box.expired, :where([data-theme="dark"]) .k-expired { --edge: #ff8297; }
-:where([data-theme="dark"]) .o-live { --live: var(--claim); }
+[data-look="dial"] .s1 { --wait: #4a4744; } [data-look="dial"] .s2 { --wait: #403e3b; } [data-look="dial"] .s4 { --wait: #2f2c29; }
+[data-look="dial"] .o-live { --live: #eda600; } [data-look="dial"] #sound { --crew-sound-accent: #eda600; }
+/* Blue signs: the blue of the light board fills every box under way, like a station sign at night. White is finished work,
+   so a box that is landing is already white inside its blue edge. */
+:root[data-look="blue"] {
+  --page: #0b0b0b; --ink: #f7f7f7; --soft: #adadad; --rule: #454545; --hover: #303030;
+  --reach: #1c1c1c; --wait: #404040; --on-wait: #ffffff; --wait-2: #cfcfcf;
+  --open: #000000; --on-open: #ffffff; --open-2: #c4c4c4; --edge: #ffffff;
+  --claim: #1a63c6; --on-claim: #ffffff; --claim-2: #dfeafb; --level: #ffffff; --track: #5089d6;
+  --land: #ffffff; --on-land: #000000; --land-2: #474747; --land-level: #1a63c6; --land-track: #c4c4c4;
+  --key: #404040; --spent: #cc2519; --spent-2: #ffffff; --lapsed: #cc2519;
+  --done: #efefef; --past: #efefef; --on-past: #000000; --main: #ffffff; --alert: #ff4f3e; --stop: #cc2519;
+}
+[data-look="blue"] :is(.box.landing, .span.joining, .k-landing) { box-shadow: inset 0 0 0 3px var(--claim); } [data-look="blue"] .span.joining .w { box-shadow: inset -1px 0 0 var(--claim); }
+[data-look="blue"] .o-live { --live: #2a78e4; } [data-look="blue"] #sound { --crew-sound-accent: #2a78e4; }
+/* White sheets: true black, and each white sheet on it is work under way. Blue is time and landing, red is trouble. */
+:root[data-look="sheets"] {
+  --page: #000000; --ink: #f5f5f3; --soft: #a6a6a4; --rule: #3d3d3c; --hover: #262626;
+  --reach: #131313; --wait: #2b2b2b; --on-wait: #f5f5f3; --wait-2: #b4b4b2;
+  --open: #000000; --on-open: #ffffff; --open-2: #b4b4b2; --edge: #ffffff;
+  --claim: #f0f0ee; --on-claim: #000000; --claim-2: #474746; --level: #1463d2; --track: #c9c9c7;
+  --land: #1463d2; --on-land: #ffffff; --land-2: #dfeafb; --land-level: #ffffff; --land-track: #5089dd;
+  --key: #333333; --spent: #cf2318; --spent-2: #ffffff; --lapsed: #cf2318;
+  --done: #8f8f8d; --past: #8f8f8d; --on-past: #000000; --main: #4b93ff; --alert: #ff4b3a; --stop: #cf2318;
+}
+[data-look="sheets"] .o-live { --live: #1f6fe0; } [data-look="sheets"] .k-claimed { box-shadow: inset 4px 0 0 var(--level); } [data-look="sheets"] .span.o-live:not(.joining) { box-shadow: inset 0 2px 0 var(--level); }
 * { box-sizing: border-box; }
 html { background: var(--page); }
 body {
@@ -61,14 +82,16 @@ a:not(.hit):not(.link):hover { text-decoration: underline; text-underline-offset
 code { font: 11.5px/15px "Ubuntu Sans Mono", ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 
 /* Head */
-#top { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr) auto; gap: 8px 28px; align-items: start; flex: none; }
+#top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 28px; align-items: start; flex: none; }
 #figure { display: flex; gap: 12px; align-items: flex-start; white-space: nowrap; }
 #figure .big { font-size: 38px; line-height: 36px; font-weight: 700; letter-spacing: -.025em; } .reach .big { font-weight: 700; letter-spacing: -.03em; } .reach .last { font-size: var(--sub); line-height: var(--line); margin-top: 8px; } #figure p { padding-top: 3px; }
 #say { max-height: 45px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; max-width: 560px; padding-top: 1px; }
-#notices { display: grid; gap: 3px; max-height: 112px; overflow: auto; min-width: 0; }
-.notice { background: var(--stop); color: var(--on-stop); padding: 5px 10px; overflow-wrap: anywhere; min-height: 40px; align-content: center; }
-.notice :focus-visible { outline-color: currentColor; outline-offset: -1px; }
-.notice.failed { background: var(--ink); color: var(--page); }
+#notices { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; } #notices:empty { display: none; }
+.notice { flex: 1 1 auto; max-width: 100%; background: var(--stop); color: var(--on-stop); padding: 5px 10px; } .notice b, .warn { font-weight: 700; }
+.notice.expired { background: var(--spent); color: var(--on-spent); box-shadow: inset 0 0 0 1px var(--edge); } .notice.failed { background: var(--page); color: var(--alert); box-shadow: inset 0 0 0 2px var(--alert); }
+.notice :focus-visible { outline-color: currentColor; outline-offset: -1px; } .notice a { text-decoration: underline; text-underline-offset: 2px; }
+.notice.offline { flex-basis: 100%; background: var(--ink); color: var(--page); } .doing .notice { flex: none; }
+.warn { background: var(--stop); color: var(--on-stop); padding: 0 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 #tools { display: grid; grid-template-columns: auto auto auto auto; gap: 5px 10px; justify-content: end; }
 #home { font-size: 15px; line-height: 20px; max-width: 200px; } #fresh { grid-column: 2 / -1; line-height: 20px; color: var(--soft); text-align: right; white-space: nowrap; }
 #filter, #design { height: 25px; border: 1px solid var(--soft); border-radius: 0; background: var(--field); padding: 0 8px; margin: 0; }
@@ -109,7 +132,6 @@ code { font: 11.5px/15px "Ubuntu Sans Mono", ui-monospace, Menlo, Consolas, mono
 .box:has(.hit:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; z-index: 3; overflow: hidden; }
 .box:has(.hit:hover) .hit { text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: .12em; }
 .gauge { left: 0; top: 0; bottom: 0; background: var(--tr); } .gauge i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--lv); }
-.gauge u { position: absolute; left: 0; right: 0; height: 1px; background: var(--bg); }
 .box .many { top: 6px; bottom: 5px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--two) transparent; } .many a { display: block; color: var(--fg); } .many a:focus-visible { outline-offset: -2px; }
 .off { opacity: .22; }
 .blank { font-weight: 700; letter-spacing: -.02em; } .blank small { display: block; font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: 0; margin-top: 8px; max-width: 620px; } .blank code { font-size: 13px; }
@@ -142,7 +164,7 @@ td:last-child, th:last-child { padding-right: 0; } td.r, th.r { text-align: righ
 .now { flex: none; display: grid; gap: 28px; grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 390px); height: clamp(190px, 27vh, 330px); }
 .name { font-weight: 700; letter-spacing: -.035em; white-space: nowrap; } .self { display: flex; flex-direction: column; gap: 5px; min-width: 0; } .self .soft { overflow-wrap: anywhere; } .state { font-size: 16px; line-height: 20px; font-weight: 700; }
 .doing { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 0; } .doing .stack { min-height: 90px; overflow: hidden; }
-.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; } .figures > div { border-top: 1px solid var(--rule); padding-top: 5px; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.figures { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 0 18px; } .figures > div { border-top: 1px solid var(--rule); padding-top: 5px; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .figures dd { font-size: 32px; line-height: 34px; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
 .line { flex: none; } .line .stack { flex: none; height: clamp(112px, 16vh, 220px); }
 .tick { top: 0; bottom: 0; border-left: 1px solid var(--rule); padding: 1px 0 0 4px; color: var(--soft); }
@@ -157,9 +179,9 @@ td:last-child, th:last-child { padding-right: 0; } td.r, th.r { text-align: righ
 #tip { position: fixed; z-index: 10; pointer-events: none; max-width: 380px; padding: 5px 9px; background: var(--ink); color: var(--page); white-space: pre-line; overflow-wrap: anywhere; } #tip:empty { display: none; }
 
 @media (max-width: 1450px) { #top { column-gap: 20px; } .over, .low, .under, .now { column-gap: 22px; } #filter { width: 100px; } }
-@media (max-width: 1280px) { #top { grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 2; grid-row: 1; } #say { max-width: none; } #say:empty { display: none; } #say + #notices:empty { display: none; } }
+@media (max-width: 1280px) { #top { grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 2; grid-row: 1; } #say { max-width: none; } #say:empty { display: none; } #say { grid-column: 1 / -1; } #notices { grid-row: auto; } }
 @media (max-width: 1200px) {
-  body { height: auto; padding: 12px 16px 24px; } #say, #notices { grid-column: 1 / -1; }
+  body { height: auto; padding: 12px 16px 24px; }
   .over, .low, .under, .agent .under, .boss .under { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto !important; } .right { display: contents; }
   .over .stackbox .stack { height: max(760px, 78vh); flex: none; } .page .stack { flex: none; } .task .stack { height: max(560px, 62vh); }
   .list { max-height: 60vh; } .now { grid-template-columns: minmax(0, 1fr); height: auto; row-gap: 14px; } .doing .stack { height: 190px; flex: none; } .page .under .list { max-height: 50vh; }
@@ -312,7 +334,7 @@ function measureTasks() {
 // A task is also released by someone else when its agent is stopped or marked as left.
 function aim(e) {
   if (e.action === "release" && isBoss(e.agent)) return e.detail.match(/^([a-z0-9-]+) (?:was stopped|left)(?:;|$)/)?.[1];
-  if (e.action === "stop") return e.detail.split(": ")[0];
+  if (e.action === "stop" || e.action === "renew") return e.detail.split(": ")[0];
   return e.action === "resume" || e.action === "assign" || e.action === "leave" && e.detail !== e.agent ? e.detail : null;
 }
 
@@ -748,9 +770,8 @@ function details(t, width, long, key, size = 12) {
   const ids = waits.map(x => `#${x.id}`).join(", ");
   const fits = (text, strong) => long || textWidth(text, size, false) + textWidth(strong, size, true) - textWidth(strong, size, false) <= width;
   if (active(t)) {
-    const halt = stopFor({ name: t.owner }) ? "stopped" : null, whole = halt ? " left, stopped" : t.state === "landing" ? " left, landing" : " left", name = `${t.owner} ${span(left)}`;
-    const after = fits(name + whole, name) ? whole : halt ? ", stopped" : t.state === "landing" ? ", landing" : "";
-    add(name + after, [who(t.owner, `${key}-who`), " ", h("b", {}, span(left)), after], name, 3);
+    const claim = CrewWords.claim(t, data), halt = stopFor({ name: t.owner }), said = halt ? lower(CrewWords.agent.stopped) : t.state === "landing" ? lower(STATE.landing) : long ? lower(claim.full) : claim.text;
+    add(`${t.owner}, ${said}`, [who(t.owner, `${key}-who`), ", ", claim.alarm || halt ? h("span", { class: "warn", "data-tip": claim.tip }, said) : said], claim.alarm || halt ? said : t.owner, 3);
   }
   if (active(t) && waits.length) {
     const why = CrewWords.carryOn(t.owner, "it", ids);
@@ -803,9 +824,9 @@ function compose(t, { w, h: tall }, { cap, outside, heading, prefix = "k" }) {
 }
 function drawBox(t, { x, y, w, h: tall }, options) {
   const { heading, outside, prefix = "k" } = options, { gauge, inset, sub, line, note, hold, most, beside, shown, set, rows } = compose(t, { w, h: tall }, options);
-  const left = Math.min(1, Math.max(0, (t.lease_until - now) / data.lease)), top = 6 + line + Math.round(set.size * .06), pull = set.size >= 26 ? -Math.round(set.size * .06) : null;
+  const top = 6 + line + Math.round(set.size * .06), pull = set.size >= 26 ? -Math.round(set.size * .06) : null;
   return h("div", { class: `box ${t.state} s${Math.min(6, steps.get(t.id) || 0)}${matches(taskText(t)) ? "" : " off"}`, "data-key": `${prefix}-${t.id}`, style: { left: x, top: y, width: w, height: tall, "--in": inset, "--sub": sub, "--line": line } },
-    active(t) ? h("div", { class: "gauge", "aria-hidden": "true", style: { width: gauge } }, h("i", { style: { height: `${left * 100}%` } }), h("u", { style: { top: "33.33%" } }), h("u", { style: { top: "66.67%" } })) : null,
+    active(t) ? h("div", { class: "gauge", "aria-hidden": "true", style: { width: gauge } }, h("i", { style: { height: `${CrewWords.claim(t, data).part * 100}%` } })) : null,
     h("div", { class: "kick" }, h("b", {}, `#${t.id}`), t.state !== "done" && hold ? h("span", { class: "one" }, note.replace(/\d+$/, ""), h("b", {}, String(hold))) : h("span", { class: "one" }, note), beside ? h("span", { class: "beside" }, beside.node) : null),
     h(heading || "a", { class: heading ? "hit still" : "hit", href: heading ? null : taskHref(t.id), tabindex: heading ? -1 : null, "data-head": heading ? "" : null, "data-key": `${prefix}l-${t.id}`, "data-tip": set.cut || !shown && !beside && !outside && t.waiting_for.length ? `${t.title}${t.waiting_for.length ? `\n${LABEL.waiting} ${t.waiting_for.map(id => `#${id}`).join(", ")}` : ""}` : null, "aria-label": set.cut || set.lines.length > 1 ? `#${t.id} ${t.title}, ${STATE[t.state].toLowerCase()}` : null,
       style: { top, "font-size": set.size, "line-height": set.lead, "letter-spacing": `${spacing(set.size)}em`, "margin-left": pull } }, set.lines.join("\n")),
@@ -859,12 +880,12 @@ function drawTop() {
 
 function drawNotices() {
   patchChildren($("notices"), data ? [
-    failure ? h("div", { class: "notice failed", "data-key": "failure" }, h("b", {}, CrewWords.offline(failure, data.now))) : "",
-    // Resume belongs at the end of this block, next to the reason.
-    ...data.stops.map(stop => stopNotice(stop, "stop")),
-  ].filter(Boolean) : [h("div", { class: "notice failed" }, h("b", {}, CrewWords.offline(failure)))]);
+    failure ? h("div", { class: "notice offline", "data-key": "failure" }, h("b", {}, CrewWords.offline(failure, data.now))) : "",
+    // Resume belongs at the end of the notice of a stop, next to the reason.
+    ...CrewWords.problems(data, stopper).map(({ key, kind, words }) => h("div", { class: `notice one ${kind}`, "data-key": key, "data-tip": CrewWords.plain(words) }, wording(words, key, true))),
+  ].filter(Boolean) : [h("div", { class: "notice offline" }, h("b", {}, CrewWords.offline(failure)))]);
 }
-const stopNotice = (stop, key) => h("div", { class: "notice", "data-key": `${key}-${stop.target}` }, wording(CrewWords.stopped(stop, stopper(stop), when(stop.at), now), `${key}-${stop.target}`, true));
+const stopNotice = (stop, key) => h("div", { class: "notice", "data-key": `${key}-${stop.target}` }, wording(CrewWords.stopped(stop, stopper(stop), now), `${key}-${stop.target}`, true));
 
 const section = (title, more, name, body, extra) => h("section", { class: `sec${extra ? ` ${extra}` : ""}`, "aria-label": title, "data-key": `sec-${name}` }, h("div", { class: "head" }, h("h2", {}, title), more), body);
 const list = (name, ...body) => h("div", { class: "list", "data-scroll": name }, body);
@@ -878,7 +899,7 @@ function drawBoard(missing) {
     h("div", { class: "left" },
       h("section", { class: "sec stackbox", "aria-label": "Tasks to do" }, h("div", { class: "head" }, h("h2", {}, `${open.length} to go`), missing ? h("span", { class: "alert" }, missing) : null, open.length ? h("span", { class: "soft", style: { flex: "1 1 400px" } },
         "A task lies beneath everything it waits for. The more tasks it holds up, the bigger its box; waiting ones are at half scale, and none is too small to read. ",
-        `The side bar is ${LABEL.timeLeft}, out of ${span(data.lease)}.`, h("span", { id: "folded" }, apart())) : null),
+        `The side bar is ${LABEL.timeLeft}.`, h("span", { id: "folded" }, apart())) : null),
         h("div", { class: "stack", "data-own": "stack", "data-key": "stack" })),
       h("div", { class: "low", style: { height: Math.min(16, Math.max(5, data.agents.length)) * 16 + 66 } }, drawAgents(), drawEvents())),
     h("div", { class: "right" },
@@ -896,16 +917,16 @@ function drawAgents() {
     .sort((a, b) => rank[a.state] - rank[b.state] || (a.task?.lease_until || 0) - (b.task?.lease_until || 0) || (a.agent.name < b.agent.name ? -1 : 1));
   const col = (width, label, right) => h("th", { scope: "col", class: right ? "r" : null, style: width ? { width } : null }, label);
   return h("section", { class: "sec", "aria-label": LABEL.agents, "data-key": "sec-agents" }, h("div", { class: "head" }, h("h2", {}, count(data.agents.filter(a => a.active).length, "agent")), all.length ? drawRanges() : null),
-    list("agents", all.length ? h("table", { class: "agents" }, h("thead", {}, h("tr", {}, col(Math.min(120, Math.max(62, ...all.map(a => textWidth(a.agent.name, 12, true) + 14))), LABEL.agent), col(Math.max(58, ...all.map(a => textWidth(wordOf(a.state), 12, true) + 12)), LABEL.state), col(null, LABEL.workingOn), col("26%", `${LABEL.claims} since ${when(start)}`), col(38, upper(LABEL.left), true), col(48, LABEL.landed, true), tight ? col(38, "Seen", true) : col(60, LABEL.seen, true))),
+    list("agents", all.length ? h("table", { class: "agents" }, h("thead", {}, h("tr", {}, col(Math.min(120, Math.max(62, ...all.map(a => textWidth(a.agent.name, 12, true) + 14))), LABEL.agent), col(Math.max(58, ...all.map(a => textWidth(wordOf(a.state), 12, true) + 12)), LABEL.state), col(null, LABEL.workingOn), col(tight ? "20%" : "24%", `${LABEL.claims} since ${when(start)}`), col(128, LABEL.life, true), col(48, LABEL.landed, true))),
       h("tbody", {}, all.map(({ agent, task, state }) => {
-        const mine = data.claims.filter(c => c.agent === agent.name), last = mine[mine.length - 1], left = task && task.lease_until - now, area = agent.assigned && tasks.get(agent.assigned);
+        const mine = data.claims.filter(c => c.agent === agent.name), last = mine[mine.length - 1], claim = task && CrewWords.claim(task, data), area = agent.assigned && tasks.get(agent.assigned);
         return h("tr", { class: `${agent.active ? "" : "gone"}${matches(agent.name, task ? taskText(task) : "") ? "" : " off"}`, "data-key": `a-${agent.name}` },
           h("td", { class: "one" }, h("a", { href: agentHref(agent.name), "data-key": `al-${agent.name}`, "data-tip": `${agent.name}\n${CrewWords.member(agent, now)}${area ? `\n${LABEL.assigned} #${area.id} ${area.title}` : ""}` }, h("b", {}, agent.name))),
           h("td", { class: state === "stopped" || state === "expired" ? "alert" : state === "landing" ? "main" : state === "idle" ? "soft" : null }, wordOf(state)),
           h("td", { class: "one" }, task ? taskLink(task, `at-${agent.name}`) : last?.end ? h("a", { class: "soft", href: taskHref(last.task), "data-key": `at-${agent.name}`, "data-tip": `#${last.task} ${tasks.get(last.task).title}` }, CrewWords.last(last, tasks, now).map(([kind, value]) => kind === "task" ? `#${value}` : value).join("")) : h("span", { class: "soft" }, NONE.claims)),
           h("td", {}, h("div", { class: "life" }, mine.filter(c => (c.end || now) > start).map(c => { const a = Math.max(c.start, start), b = c.end || now; return h("i", { class: `o-${c.outcome}`, "data-tip": `#${c.task} ${tasks.get(c.task).title}\n${CrewWords.took(outcomeOf(c), b - c.start, when(c.start))}`, style: { left: `${(a - start) / range * 100}%`, width: `calc(${(b - a) / range * 100}% - 1px)` } }); }))),
-          h("td", { class: `r${left !== undefined && left !== null && left <= 0 ? " alert" : ""}` }, task ? h("b", {}, left > 0 ? span(left) : `-${span(-left)}`) : null),
-          h("td", { class: "r" }, String(data.landed.filter(l => l.agent === agent.name).length)), h("td", { class: "r soft" }, span(now - agent.seen_at)));
+          h("td", { class: `r${claim?.alarm ? " alert" : claim ? "" : " soft"}`, "data-tip": claim?.tip }, claim?.look === "expired" ? CrewWords.expiredAgo(now - task.lease_until) : claim ? claim.text : agent.active ? CrewWords.active(agent.seen_at, now) : `${span(now - agent.seen_at)} ago`),
+          h("td", { class: "r" }, String(data.landed.filter(l => l.agent === agent.name).length)));
       }))) : h("p", { class: "none" }, coded(NONE.agents))), all.length ? drawMarks() : null);
 }
 
@@ -937,7 +958,7 @@ const historySection = (key, events, error, about) => section(LABEL.history, h("
   events.filter(e => matches(CrewWords.eventText(e, tasks))).map(e => eventRow(e, about))));
 
 function drawTask(t) {
-  const past = record("task", t.id), landed = data.landed.find(l => l.task === t.id), claims = data.claims.filter(c => c.task === t.id).reverse(), left = t.lease_until && t.lease_until - now, waits = t.waiting_for.map(id => tasks.get(id));
+  const past = record("task", t.id), landed = data.landed.find(l => l.task === t.id), claims = data.claims.filter(c => c.task === t.id).reverse(), claim = t.lease_until && CrewWords.claim(t, data), waits = t.waiting_for.map(id => tasks.get(id));
   const fact = (name, ...value) => [h("dt", {}, name), h("dd", {}, value)];
   return h("div", { class: "page task", "data-key": `view-task-${t.id}` },
     h("section", { class: "sec stackbox", "aria-label": `Task ${t.id}` }, h("div", { class: "head" }, h("h2", {}, `Task #${t.id}`), h("span", { class: "soft" }, "What comes before it lies above, what waits for it lies beneath."), h("span", { style: { "margin-left": "auto" } }, back())),
@@ -946,7 +967,7 @@ function drawTask(t) {
       section(LABEL.about, t.body ? null : h("span", { class: "soft" }, "It has no description."), "about", list(`task-${t.id}-about`, t.body ? h("div", { class: "pre about" }, t.body) : null, h("dl", { class: "facts" },
         fact(LABEL.state, h("span", { class: t.state === "expired" ? "alert" : null }, STATE[t.state]), !active(t) && waits.length ? [t.state === "waiting" ? " for " : `, and ${lower(LABEL.waiting)} `, listed([...waits.filter(x => x.parent !== t.id).map(x => ref(x, `tw-${x.id}`)), waits.some(x => x.parent === t.id) ? count(waits.filter(x => x.parent === t.id).length, "subtask") : null].filter(Boolean), " and ")] : null),
         t.owner ? fact(t.state === "expired" ? LABEL.wasWith : t.state === "done" ? LABEL.doneBy : LABEL.agent, who(t.owner, "task-owner")) : null,
-        left ? fact(LABEL.claim, left > 0 ? `${span(left)} ${LABEL.left}` : upper(CrewWords.expiredAgo(-left))) : null,
+        claim ? fact(LABEL.claim, h("span", { class: claim.alarm ? "alert" : null, "data-tip": claim.tip }, claim.full)) : null,
         t.state === "done" ? null : fact("Holds up", count(holds.get(t.id), "task")),
         fact(LABEL.addedBy, who(t.created_by, "task-by"), ` at ${when(t.created_at)}`),
         landed ? [fact(LABEL.landed, `${when(landed.at)} from ${landed.branch}`), fact(LABEL.commit, h("code", {}, landed.commit_sha.slice(0, 12))), landed.summary === t.title ? null : fact(LABEL.summary, landed.summary)] : null))),
@@ -1002,7 +1023,7 @@ function drawAgent(name) {
   const agent = data.agents.find(a => a.name === name);
   if (!agent && isBoss(name)) return drawBoss(name);
   if (!agent) return h("div", { class: "page", "data-key": "view-none" }, h("h1", { class: "state", tabindex: -1, "data-head": "" }, NONE.agent(name)), h("p", {}, back()));
-  const task = taskOf(name), stop = agent.active && stopFor(agent), state = condition(agent, task);
+  const task = taskOf(name), stop = agent.active && stopFor(agent), state = condition(agent, task), claim = task && CrewWords.claim(task, data);
   const claims = data.claims.filter(c => c.agent === name), past = record("agent", name), orders = ["lead", "person"].map(who => record("agent", who)), landed = new Map(data.landed.filter(l => l.agent === name).map(l => [l.task, l]));
   const length = c => (c.end || now) - c.start, of = (...kinds) => claims.filter(c => kinds.includes(c.outcome));
   const spent = of("land", "done").map(length).sort((a, b) => a - b);
@@ -1020,7 +1041,7 @@ function drawAgent(name) {
     h("header", { class: "now" },
       // Stop and Resume belong at the end of this block, beneath the state they change.
       drawName(name, [h("p", { class: `state${state === "stopped" || state === "expired" ? " alert" : state === "landing" ? " main" : ""}` }, CrewWords.agent[state]),
-        h("p", { class: "soft" }, `${LABEL.seen} ${span(now - agent.seen_at)} ago. ${LABEL.joined} ${when(agent.joined_at)} on ${agent.branch}.`, area ? [` ${LABEL.assigned} `, h("a", { class: "link", href: taskHref(area.id), "data-key": "agent-area" }, `#${area.id} ${area.title}`), "."] : null)]),
+        h("p", { class: "soft" }, claim ? [h("span", { class: claim.alarm ? "alert" : null, "data-tip": claim.tip }, claim.full), ". "] : null, `${claim && claim.look !== "expired" ? "" : `${LABEL.seen} ${span(now - agent.seen_at)} ago. `}${LABEL.joined} ${when(agent.joined_at)} on ${agent.branch}.`, area ? [` ${LABEL.assigned} `, h("a", { class: "link", href: taskHref(area.id), "data-key": "agent-area" }, `#${area.id} ${area.title}`), "."] : null)]),
       h("div", { class: "doing" }, stop ? stopNotice(stop, "agent-stop") : null,
         h("div", { class: "stack", "data-own": "current", "data-key": "current" })),
       h("dl", { class: "figures" }, figure(String(spent.length), spent.length === 1 ? CrewWords.one.done : FIGURE.done), figure(median === null ? NONE.median : span(median), FIGURE.median), figure(`${Math.min(100, Math.round(busy * 100))}%`, FIGURE.busy), figure(String(of("expire").length), of("expire").length === 1 ? CrewWords.one.expired : FIGURE.expired),

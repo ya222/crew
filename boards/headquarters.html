@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>crew</title>
 <link rel="icon" href="data:,">
-<script src="/theme.js"></script>
+<script src="/theme.js" data-design="headquarters" data-looks="dark"></script>
 <script src="/words.js"></script>
 <style>
 /* A small pixel typeface for names, numbers and timeline labels. One pixel is a tenth of the font size, so use 10, 20, 30 or 40px. */
@@ -35,7 +35,7 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 .pixel, .name { font-family: var(--pixel); font-weight: 400; font-size: 20px; line-height: 20px; }
-.tiny { font-family: var(--pixel); font-size: 10px; line-height: 10px; }
+.tiny { font-family: var(--pixel); font-size: 10px; line-height: 10px; } .goal .tiny { white-space: nowrap; }
 .id { font-family: var(--pixel); font-size: 10px; line-height: 10px; white-space: nowrap; }
 .dim { color: var(--ink-2); }
 .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -153,7 +153,7 @@ a.span:hover { text-decoration: none; filter: brightness(1.15); z-index: 2; } .s
 .span.expire { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-mix(in srgb, var(--c) 45%, var(--panel)) 4px 8px); color: var(--ink); }
 .span.expire b { background: var(--panel); font-weight: 400; padding: 0 2px; margin-left: -1px; }
 .span.narrow { font-size: 0; padding: 0; }
-.ahead { top: 4px; bottom: 4px; background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 6px); }
+.ahead { top: 4px; bottom: 4px; background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 6px); } .ahead.beyond { mask: linear-gradient(90deg, #000 60%, transparent); }
 .halt { top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--stopped) 0 3px, transparent 3px 8px); opacity: .8; }
 
 /* Campaign map: one road per goal, one tile per task, lit when done */
@@ -611,7 +611,7 @@ const GLYPHS = {
   after: "#.....# ####### #.#.#.# #.#.#.# ####### #.#.#.# #.#.#.#",
 };
 Object.assign(GLYPHS, { live: GLYPHS.working, claimed: GLYPHS.working, land: GLYPHS.done, expire: GLYPHS.expired, claim: GLYPHS.working, stop: GLYPHS.stopped,
-  "land-start": GLYPHS.landing, "land-failed": GLYPHS.expiring, leave: GLYPHS.left, resume: GLYPHS.ready, join: GLYPHS.ready, announce: GLYPHS.note });
+  "land-start": GLYPHS.landing, "land-failed": GLYPHS.expiring, leave: GLYPHS.left, resume: GLYPHS.ready, join: GLYPHS.ready, announce: GLYPHS.note, renew: GLYPHS.add, end: GLYPHS.stopped });
 for (const [kind, art] of Object.entries(GLYPHS)) GLYPHS[kind] = art.split(" ").flatMap((row, y) => [...row].map((c, x) => c === "#" ? `M${x} ${y}h1v1h-1z` : "")).join("");
 function glyph(kind, size = "") {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
@@ -630,7 +630,7 @@ const COLUMNS = [
   [STATE.done, "done", ["done"], NONE.done],
 ];
 const LOOK = { claimed: "working", landing: "landing", done: "done", expired: "expired", ready: "ready", waiting: "waiting" };
-const EVENT_LOOK = { land: "done", done: "done", "land-start": "landing", "land-failed": "expired", expire: "expired", stop: "stopped", claim: "working", resume: "ready", join: "ready" };
+const EVENT_LOOK = { land: "done", done: "done", "land-start": "landing", "land-failed": "expired", expire: "expired", stop: "stopped", end: "stopped", claim: "working", resume: "ready", join: "ready", renew: "ready" };
 const DESIGN = "headquarters";
 const DONE_LIMIT = 100, FEW = 6;
 
@@ -675,19 +675,20 @@ function inOrder(list) {
   return [...placed];
 }
 const figure = (name, pose) => h("span", { class: `sprite pose-${pose}`, style: { "background-image": sheet(name, pose === "gone" ? "plain" : pose), "animation-delay": `-${name.length * 370 % 1300}ms` } });
-const hp = (t, look) => h("span", { class: `hp ${look}`, "data-tip": CrewWords.expires(t.owner, t.lease_until - data.now) }, h("i", { style: { width: `${Math.max(0, Math.min(100, (t.lease_until - data.now) / data.lease * 100))}%` } }));
+const claimOf = t => t && t.lease_until ? CrewWords.claim(t, data) : null;
+const hp = (t, look) => h("span", { class: `hp ${look}`, "data-tip": claimOf(t).tip }, h("i", { style: { width: `${claimOf(t).part * 100}%` } }));
 
 const wordOf = look => look === "expiring" ? "Expiring" : CrewWords.agent[look];
 // Everything the board says about how an agent is doing comes from here.
 function status(agent) {
   const mine = data.tasks.filter(t => t.owner === agent.name && ["claimed", "landing", "expired"].includes(t.state));
   // An expired task keeps its owner until someone takes it, so it only counts while it is the agent's latest claim.
-  const task = mine.find(t => t.state !== "expired" || data.claims.findLast(c => c.agent === agent.name)?.task === t.id), left = task ? task.lease_until - data.now : 0;
+  const task = mine.find(t => t.state !== "expired" || data.claims.findLast(c => c.agent === agent.name)?.task === t.id), claim = claimOf(task), left = claim ? claim.left : 0;
   const stop = data.stops.find(s => s.target === agent.name) || data.stops.find(s => s.target === "*");
   const [look, pose] = !agent.active ? ["left", "gone"] : stop ? ["stopped", "stop"] : !task ? ["idle", "idle"]
     : task.state === "expired" ? ["expired", "lost"] : task.state === "landing" ? ["landing", "land"]
-    : left < data.lease / 6 ? ["expiring", "warn"] : ["working", "work"];
-  return { look, word: wordOf(look), pose, task, left, stop };
+    : claim.look === "expires" ? ["expiring", "warn"] : ["working", claim.alarm ? "warn" : "work"];
+  return { look, word: wordOf(look), pose, task, claim, left, stop };
 }
 
 function draw() {
@@ -745,15 +746,13 @@ const failedLanding = t => { const last = t.state === "claimed" && data.events.f
 
 // Everything that has gone wrong, in one strip.
 function drawAlerts() {
-  const lost = data ? data.tasks.filter(t => t.state === "expired") : [], failed = data ? data.tasks.map(failedLanding).filter(Boolean) : [], brief = t => h("a", { href: `#task-${t.id}` }, `#${t.id}`);
   patch($("alerts"), [
     failure && h("div", { class: "alert expired", role: "alert", style: { "flex-basis": "100%" }, "data-key": "failure" }, h("span", {}, failure)),
-    ...data?.stops.map(s => h("div", { class: "alert stopped", "data-key": `stop-${s.target}` }, h("span", {}, stopped(s)))) || [],
-    lost.length > 0 && h("div", { class: "alert expired", "data-key": "lost" }, h("span", {}, lost.length === 1 ? wording(CrewWords.expired(lost[0], data.now), true)
-      : [`${lost.length} ${FIGURE.expired}${lost.some(t => t.waiting_for.length) ? "" : " and anyone can claim the tasks"}: `, lost.map((t, i) => [i ? ", " : "", agentLink(t.owner), " ", brief(t)])])),
-    ...failed.map(e => h("div", { class: "alert expiring", "data-key": `failed-${e.task}` }, h("span", {}, wording(CrewWords.failed(e, data.now), true))))]);
+    ...(data ? CrewWords.problems(data, whoStopped) : []).map(({ key, kind, words }) =>
+      h("div", { class: `alert ${kind === "failed" ? "expiring" : kind}`, "data-key": key, "data-tip": CrewWords.plain(words) }, h("span", { class: "cut" }, wording(words, true))))]);
 }
-const stopped = s => wording(CrewWords.stopped(s, stoppers.get(`${s.target} ${s.at}`), clock(s.at), data.now), true);
+const whoStopped = s => stoppers.get(`${s.target} ${s.at}`);
+const stopped = s => wording(CrewWords.stopped(s, whoStopped(s), data.now), true);
 
 function ruler(start, end, most) {
   const steps = [300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400], step = steps.find(s => (end - start) / s <= most) || Math.ceil((end - start) / most / 86400) * 86400;
@@ -779,12 +778,12 @@ function track(agent, r, long) {
         "data-key": `${agent.name}-${c.task}-${c.start}`, "aria-label": `${long ? "" : `${agent.name}, `}#${c.task} ${t.title}, ${CrewWords.took(outcome(c), end - c.start, clock(c.start))}`, "data-tip": `#${c.task} ${t.title}\n${CrewWords.took(outcome(c), end - c.start, clock(c.start))}` },
         c.outcome === "expire" ? h("b", {}, text) : text);
     }),
-    left > 0 && h("span", { class: "ahead live", "data-key": "ahead", style: { left: `${r.at(data.now)}%`, width: `${r.at(task.lease_until) - r.at(data.now)}%` }, "data-tip": CrewWords.expires(agent.name, left) }),
+    left > 0 && h("span", { class: `ahead live${r.at(task.lease_until) > 99.9 ? " beyond" : ""}`, "data-key": "ahead", style: { left: `${r.at(data.now)}%`, width: `${r.at(task.lease_until) - r.at(data.now)}%` }, "data-tip": claimOf(task).tip }),
     h("span", { class: "now", "data-key": "now", style: { left: `${r.at(data.now)}%` } }));
 }
 
 function drawRoster(view) {
-  const range = Number($("range").value), r = ruler(data.now - range, data.now + Math.max(data.lease, range * .06), 9);
+  const range = Number($("range").value), r = ruler(data.now - range, data.now + CrewWords.ahead(data, range), 9);
   const team = data.agents.filter(a => a.active || data.claims.some(c => c.agent === a.name && (c.end || data.now) > r.start));
   const shown = team.filter(a => { const { task } = status(a); return matches(a.name) || !!task && taskMatches(task); });
   $("crew").classList.toggle("many", shown.length > 12);
@@ -795,14 +794,14 @@ function drawRoster(view) {
     const s = status(agent), mine = data.claims.filter(c => c.agent === agent.name), last = mine.filter(c => c.end).sort((a, b) => b.end - a.end)[0];
     const finished = mine.filter(c => c.outcome === "land" || c.outcome === "done").length, open = view?.kind === "agent" && view.name === agent.name;
     return h("li", { class: `${s.look}${open ? " open" : ""}`, "data-key": agent.name },
-      stand(s.look, s.left / data.lease, figure(agent.name, s.pose), "a", { href: `#agent-${agent.name}`, tabindex: "-1", "aria-hidden": "true", "data-tip": s.left > 0 ? `The sun sets when the claim expires, in ${span(s.left)}` : null }),
+      stand(s.look, s.claim?.part || 0, figure(agent.name, s.pose), "a", { href: `#agent-${agent.name}`, tabindex: "-1", "aria-hidden": "true", "data-tip": s.left > 0 ? `${s.claim.full}\nThe sun sets when the claim expires.` : null }),
       h("div", { class: "lines" },
         h("div", { class: "line first" },
           h("a", { class: "name", href: `#agent-${agent.name}`, "data-key": `name-${agent.name}`, "aria-current": open ? "page" : null }, agent.name), badge(s.look, s.word),
           agent.assigned && h("a", { class: "cut dim", href: `#task-${agent.assigned}`, "data-tip": `${LABEL.assigned} #${agent.assigned} ${tasks.get(agent.assigned).title} and its subtasks` }, `${lower(LABEL.assigned)} `, id(agent.assigned)),
-          h("span", { class: "figure push" }, h("b", {}, String(finished)), ` ${lower(STATE.done)}`), h("span", { class: "figure dim", "data-tip": "Time since its last crew command" }, more("last "), `seen ${ago(agent.seen_at)}`, more(" ago"))),
+          h("span", { class: "figure push" }, h("b", {}, String(finished)), ` ${lower(STATE.done)}`), s.task ? null : h("span", { class: "figure dim" }, agent.active ? CrewWords.active(agent.seen_at, data.now) : `${ago(agent.seen_at)} ago`)),
         h("div", { class: "line" }, s.task ? [crest(s.task), taskLink(s.task, { class: "cut", "data-key": `task-${agent.name}` }),
-            h("span", { class: `figure push${s.look === "expiring" || s.left <= 0 ? " bad" : ""}` }, s.left > 0 ? `${span(s.left)} ${LABEL.left}` : CrewWords.expiredAgo(-s.left)), hp(s.task, s.look)]
+            h("span", { class: `figure push${s.claim.alarm ? " bad" : ""}`, "data-tip": s.claim.tip }, s.left > 0 ? s.claim.text : CrewWords.expiredAgo(data.now - s.task.lease_until)), hp(s.task, s.look)]
           : h("span", { class: "cut dim" }, last ? wording(CrewWords.last(last, tasks, data.now)) : NONE.claims)),
         track(agent, r)));
   }) : [h("li", { class: "empty", style: { display: "block", padding: "8px" } }, words() ? NONE.match : NONE.agents)]);
@@ -863,25 +862,25 @@ function drawColumn([title, look, states, none]) {
 function lookOf(t) {
   if (t.state !== "claimed" && t.state !== "landing") return LOOK[t.state];
   if (data.stops.some(s => s.target === t.owner || s.target === "*")) return "stopped";
-  return t.state === "claimed" && t.lease_until - data.now < data.lease / 6 ? "expiring" : LOOK[t.state];
+  return t.state === "claimed" && claimOf(t).look === "expires" ? "expiring" : LOOK[t.state];
 }
 
 function card(t) {
-  const kids = children.get(t.id) || [], left = t.lease_until - data.now, active = t.state === "claimed" || t.state === "landing", look = lookOf(t), parent = tasks.get(t.parent);
+  const kids = children.get(t.id) || [], claim = claimOf(t), active = t.state === "claimed" || t.state === "landing", look = lookOf(t), parent = tasks.get(t.parent);
   return h("div", { class: `card ${look}`, "data-key": `card-${t.id}` },
     active && agentLink(t.owner, face(t.owner)),
     h("div", {},
       taskLink(t, { class: "title", "data-key": `title-${t.id}`, "data-tip": parent ? `${t.title}\n${LABEL.partOf} #${parent.id} ${parent.title}` : null }),
-      t.state === "expired" && h("div", { class: "meta" }, h("span", { class: "bad" }, upper(CrewWords.expiredAgo(-left))), h("span", { class: "cut" }, lower(LABEL.wasWith), " ", agentLink(t.owner))),
+      t.state === "expired" && h("div", { class: "meta" }, h("span", { class: "bad" }, upper(CrewWords.expiredAgo(data.now - t.lease_until))), h("span", { class: "cut" }, lower(LABEL.wasWith), " ", agentLink(t.owner))),
       !active && holding(t).length > 0 && h("div", { class: "meta held" }, door(true), h("span", {}, `${LABEL.waiting} `, ids(holding(t)))),
       (active || t.state === "done" || parent || kids.length > 0 || t.notes > 0) && h("div", { class: "meta" },
         active || t.state === "done" ? agentLink(t.owner) : null, parent && crest(t),
-        active && look !== "working" && h("span", { class: "outcome" }, mark(look), h("span", { class: "word" }, look)),
+        active && look !== "working" && look !== "expiring" && h("span", { class: "outcome" }, mark(look), h("span", { class: "word" }, look)),
         kids.some(k => k.state !== "done") && h("span", { class: "pips", "data-tip": kids.map(k => `#${k.id} ${k.title}: ${STATE[k.state].toLowerCase()}`).join("\n") }, kids.slice(0, 24).map(k => h("i", { class: LOOK[k.state] }))),
         !active && t.state !== "done" && parent && h("span", { class: "cut" }, `in #${parent.id} ${parent.title}`),
         active && t.notes > 0 && h("span", { class: "outcome", "data-tip": plural(t.notes, "note"), "aria-label": plural(t.notes, "note") }, glyph("note"), String(t.notes)),
         h("span", { class: "push" }, t.state === "done" && kids.length > 0 && h("span", { class: "word" }, `${plural(kids.length, "subtask")}, `), [kids.some(k => k.state !== "done") ? CrewWords.share(kids.filter(k => k.state === "done").length, kids.length) : null, t.notes && !active ? plural(t.notes, "note") : null,
-          active ? `${span(left)} ${LABEL.left}` : t.state === "done" ? ago(t.since) : null].filter(Boolean).join(", ")),
+          t.state === "done" ? ago(t.since) : null].filter(Boolean).join(", "), t.state === "claimed" && h("span", { class: claim.alarm ? "bad" : null, "data-tip": claim.tip }, `${kids.some(k => k.state !== "done") ? ", " : ""}${claim.text}`)),
         active && hp(t, look))));
 }
 
@@ -936,12 +935,12 @@ function agentPage(view) {
   const claim = s.task && [...own.mine].reverse().find(c => c.task === s.task.id);
   const freed = s.stop && data.notes.find(n => n.task && Math.abs(n.at - s.stop.at) < 3 && n.body.startsWith(`${agent.name} was stopped; `));
   const says = {
-    working: () => [`${LABEL.workingOn} `, held, " for ", ago(claim.start), `. ${CrewWords.expires(agent.name, s.left)}.`],
+    working: () => [`${LABEL.workingOn} `, held, " for ", ago(claim.start), "."],
     expiring: () => [`${LABEL.workingOn} `, held, " for ", ago(claim.start), h("span", { class: "bad" }, `. The claim expires in ${span(s.left)}`), s.task.waiting_for.length ? [", then the task waits for ", ids(s.task.waiting_for), "."] : ", then anyone can claim the task."],
     landing: () => [`${STATE.landing} `, held, ". Its check is running or the merge is under way."],
     expired: () => wording(CrewWords.expired(s.task, data.now).map(([kind, value]) => [kind === "id" ? "task" : kind, value])),
     idle: () => last ? [wording(CrewWords.last(last, tasks, data.now)), "."] : [NONE.claims],
-    stopped: () => [stopped(s.stop), ".", held && [" Still holds ", held, s.left > 0 ? `, with ${span(s.left)} ${LABEL.onClaim}.` : ", but its claim has expired."], freed && [" It was on ", taskLink(tasks.get(freed.task)), `, which was released. Unfinished work may be on branch ${agent.branch}.`]],
+    stopped: () => [stopped(s.stop), ".", held && [" Still holds ", held, s.left > 0 ? "." : ", but its claim has expired."], freed && [" It was on ", taskLink(tasks.get(freed.task)), `, which was released. Unfinished work may be on branch ${agent.branch}.`]],
     left: () => [`Left the team. ${LABEL.seen} ${ago(agent.seen_at)} ago.`],
   }[s.look](), broke = s.task && failedLanding(s.task);
   if (broke) says.push(h("span", { class: "bad" }, " ", wording(CrewWords.failed(broke, data.now), true), "."));
@@ -955,19 +954,19 @@ function agentPage(view) {
   const r = ruler(own.since, Math.max(data.now, s.left > 0 ? s.task.lease_until : 0) + 60, 10);
   // Orders are logged under whoever gave them: the lead, a person, or for a team stop any agent, which the latest events cover.
   const once = list => [...new Map(list.map(e => [e.id, e])).values()].sort(newest);
-  const orders = once([...(got?.orders || []), ...data.events]).filter(e => e.action === "release" ? isRole(e.agent) && [`${agent.name} was stopped`, `${agent.name} left`].includes(e.detail.split(";")[0]) : ["stop", "resume", "assign", "leave"].includes(e.action) && [agent.name, "team"].includes(e.action === "stop" ? e.detail.split(": ")[0] : e.detail));
+  const orders = once([...(got?.orders || []), ...data.events]).filter(e => e.action === "release" ? isRole(e.agent) && [`${agent.name} was stopped`, `${agent.name} left`].includes(e.detail.split(";")[0]) : ["stop", "resume", "assign", "leave", "renew"].includes(e.action) && [agent.name, "team"].includes(["stop", "renew"].includes(e.action) ? e.detail.split(": ")[0] : e.detail));
   const history = got && once([...got.events, ...orders.filter(e => e.at >= own.since || e.action === "assign")]);
   const halts = orders.filter(e => e.action === "stop").map(e => ({ from: e.at, to: Math.min(data.now, ...orders.filter(o => o.action === "resume" && o.id > e.id).map(o => o.at)), text: e.detail }));
 
   return [
     h("section", { class: `panel sheet ${s.look}`, "aria-label": agent.name, "data-key": `sheet-${agent.name}` },
       back(),
-      stand(s.look, s.left / data.lease, figure(agent.name, s.pose)),
+      stand(s.look, s.claim?.part || 0, figure(agent.name, s.pose)),
       h("div", { class: "who-am-i" },
         // Stop and Resume belong at the end of this row, beside the state they change.
         h("div", { class: "orders" }, h("h2", { tabindex: "-1", id: "heading" }, agent.name), badge(s.look, s.word)),
         h("p", { class: "says" }, says),
-        s.left > 0 && h("div", { class: "line" }, hp(s.task, s.look), h("span", { class: "dim" }, `${span(s.left)} ${LABEL.onClaim}`)),
+        s.left > 0 && h("div", { class: "line" }, hp(s.task, s.look), h("span", { class: s.claim.alarm ? "bad" : "dim", "data-tip": s.claim.tip }, s.claim.full)),
         h("dl", {}, fact(LABEL.branch, agent.branch), fact(LABEL.joined, clock(agent.joined_at)), fact(LABEL.seen, `${ago(agent.seen_at)} ago`),
           fact(LABEL.assigned, agent.assigned ? taskLink(tasks.get(agent.assigned)) : NONE.assigned),
           spoils.length > 0 && fact("Done for", h("span", { class: "tally" }, spoils.map(([goal, n]) => h("a", { href: `#task-${goal.id}`, "aria-label": `${goal.title}, ${plural(n, "task")}`, "data-tip": `${plural(n, "task")} done for #${goal.id} ${goal.title}` }, crest(goal), String(n))))))),
@@ -1024,12 +1023,12 @@ function claimTable(claims, first) {
 function taskPage(view) {
   const t = tasks.get(Number(view.name));
   if (!t) return missing(NONE.task(view.name));
-  const kids = children.get(t.id) || [], left = t.lease_until - data.now, got = loaded(view), notes = data.notes.filter(n => n.task === t.id), landed = data.landed.find(l => l.task === t.id);
+  const kids = children.get(t.id) || [], claim = claimOf(t), got = loaded(view), notes = data.notes.filter(n => n.task === t.id), landed = data.landed.find(l => l.task === t.id);
   const active = t.state === "claimed" || t.state === "landing", owner = t.owner && data.agents.find(a => a.name === t.owner), claims = data.claims.filter(c => c.task === t.id).reverse();
   const above = []; for (let p = t.parent; p; p = tasks.get(p).parent) above.unshift(tasks.get(p));
   const goal = goalOf(t), tree = goal ? under(goal) : [], look = lookOf(t), r = ruler(t.created_at - 60, (t.state === "done" ? t.since : Math.max(data.now, active ? t.lease_until : 0)) + 60, 10);
   const held = holding(t), unfinished = kids.filter(k => k.state !== "done").length, who = t.owner && agentLink(t.owner);
-  const says = { claimed: () => [who, ` ${look === "stopped" ? "holds this but is stopped" : "is working on this"}. ${CrewWords.expires(t.owner, left)}.`], landing: () => [who, look === "stopped" ? " was landing this when it was stopped." : " is landing this now."], done: () => [`${LABEL.doneBy} `, who, ` ${ago(t.since)} ago.`],
+  const says = { claimed: () => [who, ` ${look === "stopped" ? "holds this but is stopped" : "is working on this"}.`], landing: () => [who, look === "stopped" ? " was landing this when it was stopped." : " is landing this now."], done: () => [`${LABEL.doneBy} `, who, ` ${ago(t.since)} ago.`],
     expired: () => wording(CrewWords.expired(t, data.now)), ready: () => ["Anyone can claim it."], waiting: () => [`${LABEL.waiting} `, held.length > 0 && ids(held), held.length > 0 && unfinished > 0 && " and ", unfinished > 0 && plural(unfinished, "subtask"), "."] }[t.state]();
   // What it comes after itself, then what it inherits from the tasks above it, nearest first.
   const comes = t.needs.map(n => ({ task: tasks.get(n) })), needed = data.tasks.filter(o => o.needs.includes(t.id)).map(task => ({ task }));
@@ -1041,12 +1040,12 @@ function taskPage(view) {
   return [
     h("section", { class: `panel sheet ${LOOK[t.state]}${comes.length + needed.length ? " tight" : ""}`, "aria-label": `Task ${t.id}`, "data-key": `sheet-${t.id}` },
       back(),
-      owner ? stand(active ? status(owner).look : LOOK[t.state], active ? left / data.lease : 0, figure(owner.name, t.state === "done" ? "plain" : status(owner).pose), "a", { href: `#agent-${owner.name}`, "aria-label": owner.name })
+      owner ? stand(active ? status(owner).look : LOOK[t.state], active ? claim.part : 0, figure(owner.name, t.state === "done" ? "plain" : status(owner).pose), "a", { href: `#agent-${owner.name}`, "aria-label": owner.name })
         : stand(LOOK[t.state], 0, held.length ? door(true) : goals.has(t.id) ? castle(t) : glyph(LOOK[t.state])),
       h("div", { class: "who-am-i" },
         above.length > 0 && h("div", { class: "cut" }, h("span", { class: "dim" }, `${LABEL.partOf} `), crest(t, false), " ", above.map((p, i) => [i ? h("span", { class: "dim" }, " / ") : null, taskLink(p)])),
         h("div", { class: "orders" }, h("h2", { class: "words", tabindex: "-1", id: "heading" }, h("span", { class: "pixel" }, `#${t.id}`), ` ${t.title}`), badge(LOOK[t.state], STATE[t.state])),
-        h("p", { class: "says" }, says), active && h("div", { class: "line" }, hp(t, look), h("span", { class: "dim" }, `${span(left)} ${LABEL.onClaim}`)),
+        h("p", { class: "says" }, says), active && h("div", { class: "line" }, hp(t, look), h("span", { class: claim.alarm ? "bad" : "dim", "data-tip": claim.tip }, claim.full)),
         h("dl", {}, fact(LABEL.addedBy, agentLink(t.created_by), ` at ${clock(t.created_at)}`), !comes.length && !needed.length && [fact(LABEL.after, "nothing"), fact(LABEL.neededBy, "nothing")], landed && fact(LABEL.landed, `${clock(landed.at)} from ${landed.branch}`), landed && fact(LABEL.commit, h("span", { class: "sha" }, landed.commit_sha.slice(0, 9))), landed && landed.summary !== t.title && fact(LABEL.summary, landed.summary))),
       goal && h("div", { class: "keepsake" }, (owner || goal !== t) && castle(goal), h("div", {}, h("p", {}, crest(goal), " ", goal === t ? "Goal" : taskLink(goal)),
         h("p", { class: "pixel", style: { "white-space": "nowrap" } }, CrewWords.share(tree.filter(k => k.state === "done").length, tree.length)), h("p", { class: "dim" }, "subtasks done"),
@@ -1061,7 +1060,7 @@ function taskPage(view) {
         claims.map(c => { const end = c.end || data.now, width = r.at(end) - r.at(c.start), text = [face(c.agent), width > 6 ? ` ${c.agent}` : ""];
           return h("a", { href: `#agent-${c.agent}`, class: `span ${c.outcome === "done" ? "land" : c.outcome}${width < 3 ? " narrow" : ""}`, style: { left: `${r.at(c.start)}%`, width: `${width}%` }, "data-key": `t-${c.agent}-${c.start}`,
             "aria-label": `${c.agent}, ${CrewWords.took(outcome(c), end - c.start, clock(c.start))}`, "data-tip": `${c.agent}\n${CrewWords.took(outcome(c), end - c.start, clock(c.start))}` }, width < 3 ? null : c.outcome === "expire" ? h("b", {}, text) : text); }),
-        active && h("span", { class: "ahead live", "data-key": "ahead", style: { left: `${r.at(data.now)}%`, width: `${r.at(t.lease_until) - r.at(data.now)}%` }, "data-tip": CrewWords.expires(t.owner, left) }),
+        active && h("span", { class: "ahead live", "data-key": "ahead", style: { left: `${r.at(data.now)}%`, width: `${r.at(t.lease_until) - r.at(data.now)}%` }, "data-tip": claim.tip }),
         t.state !== "done" && h("span", { class: "now", "data-key": "now", style: { left: `${r.at(data.now)}%` } })),
       h("div", { class: "lane" }, notes.map(n => h("span", { class: "idle", style: { left: `${r.at(n.at)}%` }, "data-tip": `Note by ${n.agent} at ${clock(n.at)}\n${n.body}` }, glyph("note"))),
         under(t).filter(k => k.state === "done").map(k => h("a", { href: `#task-${k.id}`, class: "done", "aria-label": `#${k.id} ${k.title} done`, style: { left: `${r.at(k.since)}%` }, "data-tip": `#${k.id} ${k.title}\n${LABEL.doneBy} ${k.owner} at ${clock(k.since)}` }, glyph("done", "x2"))))),

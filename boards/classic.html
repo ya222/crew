@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>crew</title>
 <link rel="icon" href="data:,">
-<script src="/theme.js"></script>
+<script src="/theme.js" data-design="classic" data-looks="dark"></script>
 <script src="/words.js"></script>
 <style>
 :root {
@@ -15,12 +15,27 @@
   --live: #257de0; --done: #00997a; --back: #93a1ad; --expired: #e0561b; --alarm: #c4430f; --late: #b83e0c; --go: #1a66bd;
   --mono: "Ubuntu Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
-:root:where([data-theme="dark"]) {
-  color-scheme: dark;
-  --desk: #0f161d; --panel: #17212a; --card: #1e2a35; --line: #314150; --line-soft: #263440;
-  --ink: #e4ebf1; --ink-2: #94a5b4; --hover: #263746;
-  --live: #338ced; --done: #00a888; --back: #6c7d8b; --expired: #e76624; --alarm: #c4430f; --late: #f08a55; --go: #6db0f7;
+/* Dark is black print: a true black page, ruled with thin lines like a printed form. Only live work (blue), done work (green)
+   and trouble (orange) have a colour. */
+:root[data-theme="dark"] {
+  color-scheme: dark; scrollbar-color: #6e6e6e #000000;
+  --desk: #000000; --panel: #000000; --card: #000000; --line: #4a4a4a; --line-soft: #2b2b2b;
+  --ink: #f5f5f5; --ink-2: #a3a3a3; --hover: #1f1f1f;
+  --live: #1f6ae6; --done: #0b7d46; --back: #6e6e6e; --expired: #f0561a; --alarm: #f0561a; --late: #ff6f38; --go: #ffffff;
 }
+[data-theme="dark"] :focus-visible { outline-color: #ffffff; } [data-theme="dark"] #top ::placeholder { color: var(--ink-2); opacity: 1; }
+[data-theme="dark"] #stops > .stopped { color: #000000; }
+/* White rules head each part, and what is open is marked in white. */
+[data-theme="dark"] :is(.col h2, .about h2, .row.head) { border-bottom-color: #f5f5f5; } [data-theme="dark"] .row.head { color: var(--ink); }
+[data-theme="dark"] .row.open { box-shadow: inset 4px 0 #ffffff; } [data-theme="dark"] .card.open { border-color: #ffffff; box-shadow: 0 0 0 1px #ffffff; background: var(--hover); }
+[data-theme="dark"] .item.order { background: #1f1f1f; } [data-theme="dark"] :is(.needs a, .close, a.go) { text-decoration: underline; text-decoration-color: #8c8c8c; text-underline-offset: 2px; }
+/* Full squares are done, open ones are free to take, and what was given back is hollow. */
+[data-theme="dark"] .dot.ready { background: none; border: 2px solid #ffffff; } [data-theme="dark"] .pips .dot.ready { border-width: 1px; }
+[data-theme="dark"] #progress .ready { background: #000000; box-shadow: inset 0 0 0 1.5px #ffffff; } [data-theme="dark"] #progress .landing { background: #000000; box-shadow: inset 0 0 0 1.5px var(--live); }
+[data-theme="dark"] .bar { font-weight: 600; } [data-theme="dark"] .bar.expired { color: #000000; } [data-theme="dark"] .bar.back { background: #000000; box-shadow: inset 0 0 0 1px #7a7a7a; color: #b0b0b0; } [data-theme="dark"] .key .back { background: #000000; box-shadow: inset 0 0 0 1px #7a7a7a; }
+[data-theme="dark"] .bar:is(:hover, :focus-visible) { filter: none; box-shadow: 0 0 0 1px #000000, 0 0 0 3px #ffffff; } [data-theme="dark"] .bar.back:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 1px #7a7a7a, 0 0 0 1px #000000, 0 0 0 3px #ffffff; }
+[data-theme="dark"] .lease { opacity: 1; } [data-theme="dark"] .now { border-color: #ffffff; } [data-theme="dark"] .halt { background: rgb(255 255 255 / .1); }
+[data-theme="dark"] #theme { --crew-theme-on: #f5f5f5; --crew-theme-on-ink: #000000; } [data-theme="dark"] #sound { --crew-sound-accent: #ffffff; }
 * { box-sizing: border-box; }
 body {
   margin: 0; height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 6px;
@@ -52,9 +67,9 @@ a:hover { text-decoration: underline; }
 #progress i { background: var(--c); border-radius: 2px; min-width: 2px; }
 #top { gap: 6px 14px; }
 #controls { display: flex; flex-wrap: wrap; gap: 6px; }
-#stops { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 4px; max-height: 88px; overflow-y: auto; }
+#stops { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 4px; }
 #stops:empty { display: none; }
-#stops > * { background: var(--alarm); color: #fff; padding: 2px 8px; border-radius: 3px; overflow-wrap: anywhere; min-width: 0; }
+#stops > * { flex: 1 1 auto; max-width: 100%; padding: 2px 8px; border: 1px solid var(--alarm); border-radius: 3px; color: var(--late); } #stops > .stopped { background: var(--alarm); color: #fff; } #stops .id { color: inherit; }
 #top input, #top select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; }
 #top input { width: 100px; }
 #fresh.bad { color: var(--late); font-weight: 600; }
@@ -62,9 +77,9 @@ a:hover { text-decoration: underline; }
 /* Agents */
 #agents { max-height: 38vh; overflow-y: auto; }
 .row { display: grid; align-items: center; gap: 0 8px; padding: 0 10px; height: 23px; border-top: 1px solid var(--line-soft);
-  grid-template-columns: 100px 92px 62px minmax(300px, 1fr) minmax(240px, 2.4fr) 44px 52px; }
+  grid-template-columns: 100px 92px 62px minmax(280px, 1fr) 112px minmax(240px, 2.4fr) 44px; }
 .row.head { position: sticky; top: 0; z-index: 3; background: var(--panel); border-top: 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 11px; }
-.row.gone { opacity: .55; }
+.row.gone { color: var(--ink-2); } .row.gone .name { font-weight: 400; }
 .row:not(.head):hover { background: var(--hover); }
 .row.open { background: var(--hover); box-shadow: inset 3px 0 var(--live); }
 .row .name { font-weight: 600; line-height: 22px; }
@@ -83,7 +98,7 @@ a:hover { text-decoration: underline; }
 .bar.narrow { font-size: 0; padding: 0; }
 .bar:hover, .bar:focus-visible { filter: brightness(1.15); z-index: 2; text-decoration: none; }
 .lease { top: 4px; bottom: 4px; border: 1px solid var(--c); border-left: 0; border-radius: 0 2px 2px 0;
-  background: repeating-linear-gradient(135deg, var(--c) 0 1px, transparent 1px 5px); opacity: .75; }
+  background: repeating-linear-gradient(135deg, var(--c) 0 1px, transparent 1px 5px); opacity: .75; } .lease.beyond { border-right: 0; mask: linear-gradient(90deg, #000 60%, transparent); }
 
 /* Columns */
 #work { min-height: 0; overflow-y: auto; }
@@ -179,13 +194,13 @@ code { font: 11px var(--mono); color: var(--ink-2); }
 @media (max-width: 1000px) {
   body { height: auto; display: block; }
   body > * { margin-bottom: 6px; }
-  .row { grid-template-columns: 80px 90px minmax(90px, 1fr) minmax(120px, 1.5fr); }
+  .row { grid-template-columns: 80px 90px minmax(90px, 1fr) 112px minmax(100px, 1.3fr); }
   .key { display: none; }
   #fresh { order: 1; margin-left: auto; }
   #counts, #progress { order: 2; flex: 0 0 100%; }
   #stops { order: 3; flex-basis: 100%; }
   #controls { order: 4; margin: 0; }
-  .row > :nth-child(3), .row > :nth-child(6), .row > :nth-child(7) { display: none; }
+  .row > :nth-child(3), .row > :nth-child(7) { display: none; }
   #work { overflow: visible; }
   .board { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); grid-template-rows: none; height: auto; }
   .col { max-height: 70vh; }
@@ -196,7 +211,7 @@ code { font: 11px var(--mono); color: var(--ink-2); }
   .single #agents { display: none; }
 }
 @media (max-width: 560px) {
-  .row { grid-template-columns: 62px 90px minmax(50px, 1fr) minmax(90px, 1.3fr); }
+  .row { grid-template-columns: 62px 90px minmax(50px, 1fr) minmax(90px, 1.3fr); } .row > :nth-child(5) { display: none; }
   .about dl { grid-template-columns: 70px minmax(0, 1fr); flex-basis: 100%; }
 }
 
@@ -353,8 +368,9 @@ function stoppedBy(stop) {
   const others = stop.target === "*" ? [...agents.keys()] : [];
   return find(data.events) || find(["lead", "person", ...others].flatMap(name => recordOf("agent", name).events));
 }
-const stopWords = (stop, key) => CrewWords.stopped(stop, stoppedBy(stop), when(stop.at), now).map(([kind, value], i) =>
-  kind === "agent" ? who(value, `${key}-${i}`) : kind === "quiet" ? [": ", h("b", {}, value.slice(2))] : i ? value : h("b", {}, value));
+const said = (words, key) => words.map(([kind, value], i) => kind === "agent" ? who(value, `${key}-${i}`) : kind === "id" ? idLink(value, `${key}-${i}`)
+  : kind === "quiet" ? [": ", h("b", {}, value.slice(2))] : i && kind !== "alarm" ? value : h("b", {}, value));
+const stopWords = (stop, key) => said(CrewWords.stopped(stop, stoppedBy(stop), now), key);
 
 // Drawing
 
@@ -374,7 +390,7 @@ function draw() {
     $("design").append(...data.designs.map(d => h("option", { value: d.name }, d.label)));
     $("design").value = DESIGN;
   }
-  patchChildren($("stops"), data.stops.map(s => h("span", { "data-key": `stop-${s.target}` }, stopWords(s, `stop-who-${s.target}`))));
+  patchChildren($("stops"), CrewWords.problems(data, stoppedBy).map(({ key, kind, words }) => h("span", { class: `cut ${kind}`, "data-key": key, "data-tip": CrewWords.plain(words) }, said(words, key))));
   drawCounts();
   drawAgents(at.agent);
   // The time labels depend on how wide the timeline turned out to be.
@@ -423,8 +439,8 @@ function bar(c, { at, px }, key, titled) {
     href: `#task-${c.task}`, "data-key": key, "aria-label": `${titled ? "" : `${c.agent}, `}#${c.task} ${t.title}, ${took}`,
     "data-tip": `#${c.task} ${t.title}\n${took}` }, `#${c.task}${titled ? ` ${t.title}` : ""}`);
 }
-const claimLeft = (task, { at }) => task && task.lease_until > now ? h("span", { class: "lease live", style: { left: `${at(now)}%`, width: `${at(task.lease_until) - at(now)}%` },
-  "data-tip": CrewWords.expires(task.owner, task.lease_until - now) }) : null;
+const claimLeft = (task, { at }) => task && task.lease_until > now ? h("span", { class: `lease live${at(task.lease_until) > 99.9 ? " beyond" : ""}`, style: { left: `${at(now)}%`, width: `${at(task.lease_until) - at(now)}%` },
+  "data-tip": CrewWords.claim(task, data).tip }) : null;
 
 // What an agent without a task did last.
 function lastWords(name) {
@@ -433,28 +449,28 @@ function lastWords(name) {
 }
 
 function drawAgents(open) {
-  const range = Number($("range").value), start = now - range, line = scale(start, now + Math.max(data.lease, range * 0.06), trackWidth || innerWidth / 2);
+  const range = Number($("range").value), start = now - range, line = scale(start, now + CrewWords.ahead(data, range), trackWidth || innerWidth / 2);
   const rows = [];
   for (const agent of data.agents) {
     const claims = data.claims.filter(c => c.agent === agent.name && (c.end || now) > start);
     if (!agent.active && !claims.length && open !== agent.name) continue;
     const task = taskOf(agent.name);
     if (!matches(agent.name, task ? `#${task.id} ${task.title}` : "")) continue;
-    const [look, word] = condition(agent, task);
+    const [look, word] = condition(agent, task), claim = task && CrewWords.claim(task, data);
     rows.push(h("div", { class: `row${agent.active ? "" : " gone"}${open === agent.name ? " open" : ""}`, "data-key": `row-${agent.name}` },
       h("a", { class: "name cut", href: open === agent.name ? "#board" : `#agent-${agent.name}`, "data-key": `name-${agent.name}`, "aria-current": open === agent.name && "true", "data-tip": `${agent.name}\n${CrewWords.member(agent, now)}` }, agent.name),
       h("span", { class: "state" }, dot(look), word),
       agent.assigned ? h("a", { class: "id", href: `#task-${agent.assigned}`, "data-key": `a-${agent.name}`, "data-tip": `${LABEL.assigned} #${agent.assigned} ${tasks.get(agent.assigned).title}` }, `#${agent.assigned}`) : h("span"),
       h("span", { class: "cut" }, task ? taskLink(task, `t-${agent.name}`) : h("span", { class: "dim" }, lastWords(agent.name))),
+      h("span", { class: `num${claim?.alarm ? " late" : claim ? "" : " dim"}`, "data-tip": claim?.tip }, claim?.look === "expired" ? CrewWords.expiredAgo(now - task.lease_until) : claim ? claim.text : agent.active ? CrewWords.active(agent.seen_at, now) : `${span(now - agent.seen_at)} ago`),
       h("div", { class: "track" }, line.grid(false), claims.map(c => bar(c, line, `c-${c.task}-${c.start}`)), claimLeft(task, line)),
-      h("span", { class: "num" }, String(data.landed.filter(l => l.agent === agent.name).length)),
-      h("span", { class: "num dim" }, span(now - agent.seen_at))));
+      h("span", { class: "num" }, String(data.landed.filter(l => l.agent === agent.name).length))));
   }
   patchChildren($("agents"), [
     h("div", { class: "row head", "data-key": "head" }, h("span", {}, LABEL.agent), h("span", {}, LABEL.state), h("span", {}, LABEL.assigned), h("span", {}, LABEL.workingOn, h("span", { class: "key" },
         h("span", {}, dot("done"), STATE.done.toLowerCase()), h("span", {}, dot("back"), innerWidth > 1700 ? FIGURE.released : CrewWords.outcome.release.toLowerCase()), h("span", {}, dot("expired"), innerWidth > 1520 ? STATE.expired.toLowerCase() : "expired"),
         h("span", {}, h("i", { class: "lease live" }), innerWidth > 1700 ? LABEL.timeLeft : `time ${LABEL.left}`))),
-      h("div", { class: "track" }, line.grid(true)), h("span", { class: "num" }, LABEL.landed), h("span", { class: "num" }, LABEL.seen)),
+      h("span", { class: "num" }, LABEL.life), h("div", { class: "track" }, line.grid(true)), h("span", { class: "num" }, LABEL.landed)),
     ...rows, ...(rows.length ? [] : [h("div", { class: "empty" }, words() ? NONE.match : NONE.agents)])]);
 }
 
@@ -473,12 +489,12 @@ function drawColumn([state, look], shown, open) {
 }
 
 function drawCard(t, open) {
-  const kids = children.get(t.id) || [], left = t.lease_until - now, waits = isBlocked(t) ? outside(t) : [];
+  const kids = children.get(t.id) || [], claim = isActive(t) && CrewWords.claim(t, data), waits = isBlocked(t) ? outside(t) : [];
   return h("div", { class: `card${open ? " open" : ""}`, "data-key": `card-${t.id}` },
     h("div", { class: "title" }, h("a", { href: open ? "#board" : `#task-${t.id}`, "aria-current": open && "true", "data-key": `k-${t.id}` }, h("span", { class: "id" }, `#${t.id}`), ` ${t.title}`)),
     waits.length ? h("div", { class: "needs" }, `${LABEL.waiting} `, idList(waits, `w-${t.id}`)) : null,
     h("div", { class: "meta" },
-      t.state === "expired" ? h("span", { class: "late" }, who(t.owner, `o-${t.id}`), `'s claim ${CrewWords.expiredAgo(-left)}`) : t.owner ? who(t.owner, `o-${t.id}`) : null,
+      t.state === "expired" ? h("span", { class: "late" }, who(t.owner, `o-${t.id}`), `'s claim ${CrewWords.expiredAgo(now - t.lease_until)}`) : t.owner ? who(t.owner, `o-${t.id}`) : null,
       t.state === "landing" ? h("span", { class: "state" }, dot("landing"), STATE.landing.toLowerCase()) : null,
       kids.length ? h("span", { class: "pips", "data-tip": kids.map(k => `#${k.id} ${k.title}: ${STATE[k.state].toLowerCase()}`).join("\n") },
         kids.slice(0, 24).map(k => dot(LOOK[k.state]))) : null,
@@ -486,8 +502,8 @@ function drawCard(t, open) {
       h("span", { class: "right" }, [
         kids.length ? CrewWords.share(kids.filter(k => k.state === "done").length, count(kids.length, "subtask")) : null,
         t.notes ? count(t.notes, "note") : null,
-        isActive(t) ? `${span(left)} ${LABEL.left}` : t.state === "expired" ? null : span(now - t.since)].filter(Boolean).join(" · "))),
-    isActive(t) ? h("div", { class: `left ${LOOK[t.state]}` }, h("i", { style: { width: `${Math.min(100, left / data.lease * 100)}%` } })) : null);
+        claim ? h("span", { class: claim.alarm ? "late" : null, "data-tip": claim.tip }, claim.text) : t.state === "expired" ? null : span(now - t.since)].filter(Boolean).flatMap((part, i) => i ? [" · ", part] : [part]))),
+    claim ? h("div", { class: `left ${LOOK[t.state]}` }, h("i", { style: { width: `${claim.part * 100}%` } })) : null);
 }
 
 // The words come from words.js, the same for every design. Here they get their looks.
@@ -529,10 +545,10 @@ function drawTask(t) {
   // A subtask also waits for whatever the tasks above it come after, which its own list would not explain.
   const inherited = [...above].reverse().map(p => [p, p.needs.filter(n => t.waiting_for.includes(n) && !t.needs.includes(n))]).filter(x => x[1].length);
   const waiting = isBlocked(t) ? [waits.length ? idList(waits, "state") : null, waits.length && kidsLeft ? " and " : "", kidsLeft ? count(kidsLeft, "subtask") : ""] : null;
-  const facts = [[LABEL.state, t.state === "waiting" ? [`${LABEL.waiting} `, waiting] : t.state === "expired" ? h("span", { class: "late" }, STATE.expired) : STATE[t.state]],
+  const claim = t.lease_until && CrewWords.claim(t, data), facts = [[LABEL.state, t.state === "waiting" ? [`${LABEL.waiting} `, waiting] : t.state === "expired" ? h("span", { class: "late" }, STATE.expired) : STATE[t.state]],
     [LABEL.waiting, t.state === "expired" && waiting],
     [t.state === "done" ? LABEL.doneBy : t.state === "expired" ? LABEL.wasWith : LABEL.agent, t.owner && who(t.owner, "owner")],
-    [LABEL.claim, t.lease_until && (t.lease_until > now ? `${span(t.lease_until - now)} ${LABEL.left}` : upper(CrewWords.expiredAgo(now - t.lease_until)))],
+    [LABEL.claim, claim && h("span", { class: claim.alarm ? "late" : null, "data-tip": claim.tip }, claim.full)],
     [LABEL.addedBy, [who(t.created_by, "creator"), ` at ${when(t.created_at)}`]],
     [LABEL.landed, landed && [`${when(landed.at)} from ${landed.branch}`]], [LABEL.commit, landed && h("code", { "data-tip": landed.commit_sha }, landed.commit_sha.slice(0, 10))], [LABEL.summary, landed && landed.summary !== t.title && landed.summary]];
   return h("aside", { class: "panel col flat task", "aria-label": `Task ${t.id}`, "data-key": `task-${t.id}` },
@@ -551,7 +567,7 @@ function drawTask(t) {
 }
 
 // Whether someone else's event was about this agent, alone or with the whole team.
-const aimedAt = (e, name) => e.agent !== name && (e.action === "stop" ? e.detail.startsWith(`${name}: `) || e.detail.startsWith("team: ") && e.at >= agents.get(name).joined_at
+const aimedAt = (e, name) => e.agent !== name && (e.action === "renew" ? e.detail.startsWith(`${name}: `) : e.action === "stop" ? e.detail.startsWith(`${name}: `) || e.detail.startsWith("team: ") && e.at >= agents.get(name).joined_at
   : e.action === "resume" && e.detail === "team" ? e.at >= agents.get(name).joined_at : e.action === "release" ? e.detail.startsWith(`${name} was stopped;`) || e.detail === `${name} left`
   : ["resume", "assign", "leave"].includes(e.action) && e.detail === name);
 
@@ -577,7 +593,7 @@ function drawAgent(name) {
   const agent = agents.get(name);
   if (!agent && isBoss(name)) return drawBoss(name);
   if (!agent) return h("div", { class: "panel empty", "data-key": "nobody" }, h("span", { tabindex: -1, "data-head": "" }, `${NONE.agent(name)} `), h("a", { class: "go", href: "#board" }, LABEL.back));
-  const task = taskOf(name), [look, word] = condition(agent, task), stops = agent.active ? stopsFor(name) : [], area = agent.assigned && tasks.get(agent.assigned);
+  const task = taskOf(name), claim = task && CrewWords.claim(task, data), [look, word] = condition(agent, task), stops = agent.active ? stopsFor(name) : [], area = agent.assigned && tasks.get(agent.assigned);
   const past = recordOf("agent", name), orders = ["lead", "person"].map(boss => recordOf("agent", boss)), broken = [past, ...orders].find(x => x.error) || past;
   // Any agent can stop the team, so the latest events are searched as well.
   const events = [...new Map([...past.events, ...[...data.events.filter(e => e.action === "stop"), ...orders.flatMap(o => o.events)].filter(e => aimedAt(e, name))].map(e => [e.id, e])).values()].sort((a, b) => b.at - a.at || b.id - a.id);
@@ -597,7 +613,7 @@ function drawAgent(name) {
   return h("div", { class: "agent", "data-key": `agent-${name}` },
     h("section", { class: "panel about", "aria-label": `Agent ${name}` },
       h("h2", { tabindex: -1, "data-head": "" }, name, h("span", { class: "state" }, dot(look), h("span", {}, word, task ? [stops.length ? ", holding " : task.state === "landing" ? " " : " on ", taskLink(task, "now")] : null,
-        task ? h("span", { class: "dim" }, task.lease_until > now ? `, ${span(task.lease_until - now)} ${LABEL.onClaim}` : stops.length ? `, its claim ${CrewWords.expiredAgo(now - task.lease_until)}` : `, ${span(now - task.lease_until)} ago`) : null)),
+        claim ? [". ", h("span", { class: claim.alarm ? "late" : "dim", "data-tip": claim.tip }, claim.full)] : null)),
         h("a", { class: "close", href: "#board", "data-key": "close" }, LABEL.back)),
       h("div", { class: "body" },
         stops.map(s => h("div", { class: "stopped", "data-key": `why-${s.target}` }, stopWords(s, `why-by-${s.target}`))),

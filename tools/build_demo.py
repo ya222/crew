@@ -83,6 +83,7 @@ REPLAY_JS = r"""
 //   transit/board.html?at=1:58:30            stands still at 1 h 58 min 30 s
 //   transit/board.html?at=1:58:30&speed=30   plays from there, 30 times as fast as real time
 //   transit/board.html?at=1:58:30&range=3600 shows only the last hour, as if someone had pressed "1 hour"
+//   transit/board.html?at=1:58:30&look=black shows one look of the board, by its name in theme.js
 //   await crewDemo.show(7110)                in that page: goes to a moment and waits until it is drawn
 //
 // The run starts at 09:00 in the time zone of whoever looks at it.
@@ -167,6 +168,8 @@ const crewDemo = (() => {
   // With the bar around it, the bar has the clock.
   const ready = query.has("bar") ? parent.crewPlayer
     : Replay.load("../replay.json").then(run => new Player(run, { at: query.has("at") ? Replay.seconds(query.get("at")) : run.open, speed: speed || 30, playing: speed > 0 }));
+  // This script runs before theme.js, which then finds the look as if someone had chosen it.
+  if (query.has("look")) localStorage.setItem(`crew-theme-${location.pathname.split("/").at(-2)}`, query.get("look"));
   let player = null, timer = 0, ask = null, again = false, moved = false, shown = [], range = Number(query.get("range") || 0);
 
   ready.then(found => {
@@ -577,7 +580,7 @@ footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; colo
     <li style="--l: var(--l6)"><svg aria-hidden="true"><path d="M0 8H150l30 30"/><path class="m" d="M0 38H900"/><circle class="s" cx="180" cy="38" r="8"/></svg><h3>Land</h3><p>The agent’s work joins main, but only if your project’s check passes first.</p></li>
     <li style="--l: var(--l3)"><svg aria-hidden="true"><path d="M0 24H174"/><path class="thin" d="M170 24L188 8H900M170 24L188 40H900"/></svg><h3>Split</h3><p>A task that is too big becomes smaller ones. It is ready again when they are done.</p></li>
     <li style="--l: var(--l4)"><svg aria-hidden="true"><path style="--l: var(--l2)" d="M0 10H180"/><path class="later" d="M180 38H900"/><path class="m" d="M180 10V38"/><circle class="s" cx="180" cy="10" r="8"/><circle class="s" cx="180" cy="38" r="8"/><path class="g" d="M180 10V38"/></svg><h3>Wait</h3><p>A task can come after others. No one can claim it until they are done.</p></li>
-    <li style="--l: var(--l8)"><svg aria-hidden="true"><path stroke-dasharray="14 6" d="M0 24H174"/><path class="x" d="M180 15l18 18m0-18l-18 18"/></svg><h3>Expire</h3><p>If an agent goes silent, its claim expires, and anyone can claim the task.</p></li>
+    <li style="--l: var(--l8)"><svg aria-hidden="true"><path stroke-dasharray="14 6" d="M0 24H174"/><path class="x" d="M180 15l18 18m0-18l-18 18"/></svg><h3>Expire</h3><p>The lead decides how long an agent gets. After that its claim expires, and anyone can claim the task.</p></li>
     <li style="--l: var(--l7)"><svg aria-hidden="true"><path d="M0 24H168"/><circle class="h" cx="196" cy="24" r="17"/><path class="hb" d="M186 24H206"/></svg><h3>Stop</h3><p>You can stop one agent or everyone. They cannot claim or land until a person resumes them.</p></li>
   </ul>
 </section>
