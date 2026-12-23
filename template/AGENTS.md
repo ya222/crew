@@ -1,7 +1,7 @@
 # Working as a team with crew
 
-This repo has a shared task database. Use it to claim work, share what you learn and land finished
-code on main. It is the only record of who is doing what, so keep it current.
+This repo has a shared task database. Use it to claim work, share what you learn and land
+your code on main. It is the only record of who is doing what, so keep it current.
 
 Run `.crew/crew COMMAND`. Add `--help` to any command for its options.
 
@@ -16,7 +16,7 @@ commands, start each one with `cd YOUR_WORKTREE &&`.
 
 ## Lead
 
-1. Break the goal into tasks. Say in the body what finished looks like.
+1. Break the goal into tasks. Say in the description (`--body`) what done looks like.
    ```
    .crew/crew add "Parse the config file" --body "Reads crew.toml. Missing keys raise. Test included."
    .crew/crew add "Validate ports" --parent 1           # part of task 1
@@ -33,25 +33,31 @@ commands, start each one with `cd YOUR_WORKTREE &&`.
    ```
    .crew/crew announce "Task 1 is the critical path. Do not touch the public API."
    ```
-3. Start helpers. Give each one a name, and tell it to read `.crew/AGENTS.md` and join as a helper.
+3. Start helpers. Tell each one to read `.crew/AGENTS.md` and join as a helper. crew gives each helper
+   a name when it joins. To choose the name yourself, tell the helper which one to use.
 4. Optionally, once helpers have joined, point them at an area. `claim` then stays inside that task
-   and its children.
+   and its subtasks.
    ```
    .crew/crew assign 1 ada grace
    ```
 5. Check `.crew/crew status` and `.crew/crew read`. Reassign idle helpers, and add tasks as you
    learn more.
 
+To correct or clarify a task, change its title or description. The old text stays in the history.
+
+```
+.crew/crew edit 3 --body "Read crew.toml from the repo root, not the current directory."
+```
+
 Early estimates are often too pessimistic. Before you drop a task as infeasible, split it and have
 someone try a piece.
 
 Ready tasks are claimed lowest number first, so add the most important ones first.
 
-When the goal is met, check that every helper has left (a stopped one cannot, so tell your user about
-it instead), then run `.crew/crew snapshot` and tell your
-user that `.crew/crew.db` is ready to commit.
+When the goal is met, check that every helper has left (a stopped one cannot, so tell your user about it
+instead). Then run `.crew/crew snapshot`, and tell your user that `.crew/crew.db` is ready to commit.
 
-If a helper is gone for good, run `.crew/crew leave NAME`. This frees its task and keeps its branch.
+If a helper is gone for good, run `.crew/crew leave NAME`. This releases its task and keeps its branch.
 
 Keep the main checkout clean and on the main branch. Landing fails otherwise. While someone is landing,
 it briefly shows staged changes. `status` says so. Leave them alone.
@@ -61,7 +67,8 @@ it briefly shows staged changes. `status` says so. Leave them alone.
 1. Join once. From the main checkout, this creates a worktree and prints its path. From a worktree
    you were already given, it registers that one.
    ```
-   .crew/crew join ada
+   .crew/crew join          # crew picks your name and prints it
+   .crew/crew join ada      # only if you were told to use a name
    ```
    Run everything after this from your worktree.
 2. Read the announcements, your assignment and recent notes.
@@ -74,24 +81,27 @@ it briefly shows staged changes. `status` says so. Leave them alone.
    .crew/crew claim 12     # a specific one
    ```
    Then run `git merge main` in your worktree, so you have the work this task builds on.
-4. If it is too big to finish in one go, split it. Your claim is released, and the parent becomes
-   ready again when its children are done.
+4. If it is too big for one go, split it. Your claim is released, and the parent becomes
+   ready again when its subtasks are done.
    ```
-   .crew/crew split "Read the file" "Report bad keys"
+   .crew/crew split "Read the file" "Report bad keys" \
+     --body "Returns a dict. Missing file is an error." \
+     --body "Lists every unknown key, with its line number."
    ```
+   Describe every subtask, in the same order as the titles. Whoever claims it has no other instructions.
    If it turns out to need another task first, say so. Your claim is released, and the task becomes
    ready again when that one is done.
    ```
    .crew/crew after 12 9
    ```
 5. Do the work, and commit it on your branch.
-6. Finish it.
+6. Land it, or mark it done.
    ```
    .crew/crew land "Parse the config file"      # code: merges main, runs the check, merges to main
    .crew/crew done "No change needed: ..."      # no code
    ```
-7. Claim the next task. Do not wait to be told. If nothing is ready but work is unfinished, wait for
-   some, because finished or expired tasks make others ready. Leave only when every task is done.
+7. Claim the next task. Do not wait to be told. If nothing is ready but some tasks are not done, wait:
+   when a task is done or a claim expires, others can become ready. Leave only when every task is done.
    ```
    .crew/crew claim --wait 5     # tries for up to 5 minutes
    .crew/crew leave
@@ -106,9 +116,18 @@ your current task.
 
 ## Claims expire
 
-A claim lasts for the number of minutes in `.crew/config.json`, and every crew command renews it.
-Run `.crew/crew renew` during long work. If your claim expires, someone else can take the task. When
-crew says you hold no live claim, stop and claim again before you continue.
+A claim lasts for the number of minutes in `.crew/config.json`, and every crew command renews it. In
+Claude Code, so does every tool you use. Elsewhere, run `.crew/crew renew` during long work. If your
+claim expires, someone else can claim the task. When crew says you hold no live claim, stop and claim
+again before you continue.
+
+## Messages from crew
+
+In Claude Code, crew can send you a message after a tool call, or when you are about to finish. It starts
+with `crew:` and comes from this project's own hooks, so do what it says. For example, it tells you that
+you were stopped, that your claim expired, or that you still hold a task.
+
+Never finish while you hold a task. Land it, mark it done, or release it with a reason.
 
 ## If landing fails
 

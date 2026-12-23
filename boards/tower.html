@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>crew</title>
 <link rel="icon" href="data:,">
+<script src="/theme.js"></script>
+<script src="/words.js"></script>
 <style>
 /* A control tower: racks of printed flight strips. Metal is the console, paper is data, and the
    coloured holder at the left of a strip is its state, always with a glyph. A strip that needs a
@@ -24,18 +26,16 @@
   --type: "Ubuntu Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --prose: "Ubuntu Sans", system-ui, "Segoe UI", sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --console: #18262b; --rack: #0f1a1e; --slot: #17262b; --rack-ink: #dbe8e1; --plate: #0c3032; --plate-2: #1a4647; --plate-ink: #e6f0ea; --plate-dim: #8fb3aa;
-    --paper: #2a3d44; --paper-2: #33494f; --rule: #4a656e; --rule-2: #3b545d;
-    --ink: #eef4ee; --ink-2: #b0c3bf; --focus: #a9cdff;
-    --waiting: #7d9197; --ready: #ecb32c; --expired: #f36a44; --claimed: #5a9cf2; --done: #30b582; --off: #82969b;
-    --on-waiting: #0c1518; --on-solid: #0b1417; --alarm: #ffa185; --note: #464a2b;
-    --waiting-paper: #2a3b41; --ready-paper: #453d20; --expired-paper: #50302a; --claimed-paper: #223c58; --done-paper: #1c4139;
-    --shadow: 0 1px 0 #060d0f, 0 2px 4px #0008;
-    --scope: #0b2428; --scope-grid: #22464a; --runway: #1d282c; --runway-2: #182226;
-  }
+:root:where([data-theme="dark"]) {
+  color-scheme: dark;
+  --console: #18262b; --rack: #0f1a1e; --slot: #17262b; --rack-ink: #dbe8e1; --plate: #0c3032; --plate-2: #1a4647; --plate-ink: #e6f0ea; --plate-dim: #8fb3aa;
+  --paper: #2a3d44; --paper-2: #33494f; --rule: #4a656e; --rule-2: #3b545d;
+  --ink: #eef4ee; --ink-2: #b0c3bf; --focus: #a9cdff;
+  --waiting: #7d9197; --ready: #ecb32c; --expired: #f36a44; --claimed: #5a9cf2; --done: #30b582; --off: #82969b;
+  --on-waiting: #0c1518; --on-solid: #0b1417; --alarm: #ffa185; --note: #464a2b;
+  --waiting-paper: #2a3b41; --ready-paper: #453d20; --expired-paper: #50302a; --claimed-paper: #223c58; --done-paper: #1c4139;
+  --shadow: 0 1px 0 #060d0f, 0 2px 4px #0008;
+  --scope: #0b2428; --scope-grid: #22464a; --runway: #1d282c; --runway-2: #182226;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -74,6 +74,7 @@ a.name:hover, a.ref:hover, a.text:hover { text-decoration: underline; text-under
 #top h1 { font: 700 21px/1 var(--form); font-stretch: condensed; }
 #tally { white-space: nowrap; color: var(--plate-dim); }
 #tally b { color: var(--plate-ink); font-size: 14px; }
+#tally .hour::before { content: ", "; } @media (max-width: 1800px) { #tally .hour { display: block; } #tally .hour::before { content: none; } }
 #progress { display: flex; gap: 2px; flex: 1 1 190px; max-width: 520px; height: 24px; }
 #progress span { min-width: 38px; background: var(--c); color: var(--on); display: flex; align-items: center; justify-content: center; gap: 4px; font: 700 14.5px/1 var(--form); }
 #progress .landing { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 84%, #000) 0 5px, color-mix(in srgb, var(--c) 52%, #000) 5px 10px); color: #fff; }
@@ -107,7 +108,7 @@ body.lost main { filter: grayscale(.85) opacity(.75); }
 /* Agent strips with the claim timeline */
 #agents { overflow-y: auto; max-height: 44vh; background: var(--rack); padding: 0 3px 0; border-radius: 3px; scrollbar-width: thin; scrollbar-color: var(--rack-ink) transparent; }
 .row { display: grid; align-items: stretch; height: 22px; grid-template-rows: 100%; white-space: nowrap; margin-bottom: 2px; background: var(--paper); box-shadow: var(--shadow);
-  grid-template-columns: 20px 74px 58px 36px minmax(150px, 1fr) 68px minmax(260px, 2.5fr) 46px 40px; }
+  grid-template-columns: 20px 74px 86px 70px minmax(150px, 1fr) 68px minmax(260px, 2.5fr) 46px 62px; }
 .row > * { display: flex; align-items: center; min-width: 0; border-left: 1px solid var(--rule); padding: 0 6px; }
 .row > .tab { padding: 0; border: 0; display: grid; }
 .row > .track, .row > .job { padding: 0; }
@@ -154,7 +155,7 @@ a.bar:hover, a.bar:focus-visible { z-index: 3; outline: 2px solid var(--focus); 
 /* Landing on main is the end of the line, so the last bay is the runway. */
 #bay-done { --rack: var(--runway); --rack-ink: #eaf2ed; }
 #bay-done .slots { background: none; } #bay-done .slots::after { content: ""; flex: 1; margin-top: 8px; background: repeating-linear-gradient(#8fa39c 0 26px, transparent 26px 52px) center / 4px 100% no-repeat; }
-.group { flex: none; font: 700 12.5px/16px var(--form); padding: 1px 4px 0; background: var(--rack); color: var(--rack-ink); display: flex; justify-content: space-between; }
+.group { flex: none; font: 700 12.5px/16px var(--form); padding: 1px 4px 0; background: var(--rack); color: var(--rack-ink); display: flex; justify-content: space-between; gap: 6px; }
 .strip { position: relative; flex: none; background: var(--paper); box-shadow: var(--shadow); display: grid; grid-template: 21px auto auto 3px / 21px minmax(0, 1fr); }
 .strip.waiting { --paper: var(--waiting-paper); } .strip.ready { --paper: var(--ready-paper); } .strip.expired { --paper: var(--expired-paper); } .strip.claimed, .strip.landing { --paper: var(--claimed-paper); } .strip.done { --paper: var(--done-paper); }
 .strip { --rule: color-mix(in srgb, var(--c) 45%, var(--paper)); --rule-2: color-mix(in srgb, var(--c) 28%, var(--paper)); }
@@ -256,7 +257,7 @@ a.bar:hover, a.bar:focus-visible { z-index: 3; outline: 2px solid var(--focus); 
 #roster > a { padding: 9px 8px 8px; }
 #roster .slots { gap: 3px; background: none; }
 .mini { display: flex; --paper: var(--claimed-paper); background: var(--paper); box-shadow: var(--shadow); height: 34px; flex: none; }
-.mini .tab { width: 18px; } .mini div { padding: 2px 7px; min-width: 0; flex: 1; } .mini .name { font-size: 14.5px; line-height: 16px; display: flex; justify-content: space-between; gap: 6px; } .mini .name > span { font-weight: 400; font-size: 13px; }
+.mini .tab { width: 18px; } .mini div { padding: 2px 7px; min-width: 0; flex: 1; } .mini .name { font-size: 14.5px; line-height: 16px; display: flex; justify-content: space-between; gap: 6px; } .mini .name > span { font-weight: 400; font-size: 13px; white-space: nowrap; }
 .mini small { display: block; font: 12px/14px var(--form); color: var(--ink-2); }
 .mini.stopped, .mini.expired { --paper: var(--expired-paper); } .mini.idle, .mini.left { --paper: var(--waiting-paper); }
 .mini:hover { background: color-mix(in srgb, var(--c) 14%, var(--paper)); } .mini[aria-current] { outline: 3px solid var(--rack-ink); outline-offset: -1px; } #roster { --focus: var(--rack-ink); }
@@ -301,11 +302,11 @@ tfoot td { background: var(--paper-2); font-weight: 600; height: 26px; border-to
 #tip:empty { display: none; }
 
 @container (max-width: 310px) { .deck:has(.stamp):has(.stat) .no small { display: none; } }
-@container (max-width: 262px) { .deck:has(.stamp) .no small, .deck:has(.stat) .no small, .due b + span { display: none; } }
+@container (max-width: 262px) { .deck:has(.stamp) .no small, .deck:has(.stamp) .stat, .deck:has(.stat) .no small, .due b + span { display: none; } }
 @container (max-width: 205px) { .deck:has(> :nth-child(2)) .no small, .pips + .cut, .stamp span { display: none; } }
 @media (max-width: 1420px) {
-  #tally .hour { display: none; } #progress { flex-basis: 150px; } #alerts { flex-basis: 440px; } #progress span { min-width: max-content; padding: 0 5px; } .bay h2 { font-size: 16.5px; gap: 6px; }
-  .row { grid-template-columns: 20px 68px 54px 30px minmax(110px, 1fr) 58px minmax(220px, 2.1fr) 36px 40px; }
+  #tally .hour { display: none; } #progress { flex-basis: 150px; } #alerts { flex-basis: 390px; } #progress span { min-width: max-content; padding: 0 5px; } .bay h2 { font-size: 16.5px; gap: 6px; }
+  .row { grid-template-columns: 20px 68px 80px 52px minmax(110px, 1fr) 58px minmax(200px, 2.1fr) 42px 40px; }
   .row > * { padding: 0 4px; }
   .strip.done .stat { display: none; } .strip.done { grid-template-columns: 21px 41px minmax(0, 1fr) 0 60px 38px; }
   .big h2 { font-size: 34px; } .big .ident { min-width: 130px; } .big > div { padding-inline: 10px; } .big .time { width: 126px; }
@@ -315,16 +316,34 @@ tfoot td { background: var(--paper-2); font-weight: 600; height: 26px; border-to
   body { height: auto; display: block; } #top { margin-bottom: 8px; }
   #board, #agent { display: flex; flex-direction: column; } #board > *, #agent > * { width: 100%; }
   #bays { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; } .bay { max-height: 60vh; min-height: 90px; }
-  #agents { max-height: none; } .row { grid-template-columns: 20px 70px 56px minmax(110px, 1fr) 56px minmax(150px, 1.6fr); } .row > .opt { display: none; } .row.main .wide { grid-column: 2 / 6; }
+  #agents { max-height: none; } .row { grid-template-columns: 20px 70px 80px minmax(110px, 1fr) 56px minmax(150px, 1.6fr); } .row > .opt { display: none; } .row.main .wide { grid-column: 2 / 6; }
   #side { order: 0; } #side:has(#task) { order: -1; } #scope { height: 320px !important; } #log { max-height: 60vh; } #task { max-height: 80vh; }
   #logbook { display: flex; flex-direction: column; } .pages { display: flex; flex-direction: column; } .pages .scroll { max-height: 60vh; } .pair { flex: none; align-items: start; } .pair .sheet { max-height: none; }
-  #roster .slots { flex-direction: row; overflow-x: auto; padding-bottom: 6px; } .mini { width: 150px; }
+  #roster .slots { flex-direction: row; overflow-x: auto; padding-bottom: 6px; } .mini { width: 164px; }
   .big { flex-wrap: wrap; padding-left: 34px; } .big > .tab { position: absolute; left: 0; top: 0; bottom: 0; } .big > div { flex: 1 1 200px !important; } .path .boxes > div { flex-basis: 30%; }
-  #top input { margin-left: 0; flex: 1; } #top h1, #design, #fresh { order: -1; } #design { margin-left: auto; } #alerts { flex-basis: 100%; max-width: none; }
+  #top input { margin-left: 0; flex: 1; } #top h1, #pickers, #fresh { order: -1; } #pickers { margin-left: auto; } #alerts { flex-basis: 100%; max-width: none; }
 }
 @media (max-width: 720px) { .opt-narrow { display: none; } .key { gap: 8px; } .bar-title { flex-wrap: wrap; } td, th { padding-inline: 5px; } }
 @media (prefers-reduced-motion: reduce) { #plot .fly { transition: none; } }
 @media (forced-colors: active) { .tab, .bar, .pips i, .gauge i, .down { forced-color-adjust: none; } }
+
+/* Sound. The control is part of the plate. In its panel the sounds are a rack of strips, and a holder plays its strip. */
+#theme { --crew-theme-line: var(--plate-dim); --crew-theme-paper: var(--plate-2); --crew-theme-on: var(--plate-ink); --crew-theme-on-ink: var(--plate); --crew-theme-radius: 2px; display: flex; } #theme > button:hover { border-color: var(--plate-ink); }
+#sound { --crew-sound-paper: var(--rack); --crew-sound-ink: var(--rack-ink); --crew-sound-dim: var(--rack-ink); --crew-sound-line: var(--plate); --crew-sound-hover: var(--paper-2); --crew-sound-accent: var(--claimed); --crew-sound-radius: 2px; }
+#sound > button { height: 26px; font: 700 14.5px/1 var(--form); font-stretch: condensed; background: var(--plate-2); border-color: var(--plate-dim); } #sound > button:hover { border-color: var(--plate-ink); }
+#sound .crew-sound-panel { padding: 6px; font-size: 12.5px; } #sound .crew-sound-panel :focus-visible { outline-color: var(--ink); }
+#sound :is(.crew-sound-problem, .crew-sound-volume, .crew-sound-levels) { margin: 0; padding: 8px 10px 0; background: var(--paper); color: var(--ink); } #sound .crew-sound-problem { color: var(--alarm); } #sound .crew-sound-problem:empty { display: none; } #sound .crew-sound-levels { padding-bottom: 6px; }
+#sound .crew-sound-levels legend { float: left; width: 100%; } #sound .crew-sound-levels label { clear: both; }
+#sound .crew-sound-group { --c: var(--claimed); --on: var(--on-solid); margin: 0; padding: 7px 0 0; border: 0; } #sound .crew-sound-group:nth-of-type(1) { --c: var(--expired); } #sound .crew-sound-group:nth-of-type(2) { --c: var(--done); }
+#sound .crew-sound-heading { margin: 0 2px 3px; font: 700 15px/1.1 var(--form); font-stretch: condensed; } #sound .crew-sound-silent { font: 12px/1.3 var(--prose); }
+#sound .crew-sound-play { height: 22px; margin-bottom: 2px; padding: 0 6px 0 0; border-radius: 0; background: var(--paper); color: var(--ink); box-shadow: var(--shadow); font: 14.5px/1 var(--form); font-stretch: condensed; } #sound .crew-sound-play:hover { background: var(--paper-2); } #sound .crew-sound-play:focus-visible { outline-offset: -2px; }
+#sound .crew-sound-play .crew-sound-icon { width: 21px; height: 22px; padding: 6px 5px; background: var(--c); color: var(--on); stroke-width: 0; }
+#sound input { flex: none; width: auto; margin: 0; padding: 0; border: 0; background: none; } #sound input[type=range] { width: 100%; }
+@media (max-width: 1800px) {
+  .crew-sound-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #sound[data-state=waiting] .crew-sound-toggle::after, #sound[data-state=unavailable] .crew-sound-toggle::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ready); }
+}
+#pickers { display: flex; gap: 12px; }
 </style>
 </head>
 <body>
@@ -335,23 +354,22 @@ tfoot td { background: var(--paper-2); font-weight: 600; height: 26px; border-to
   <div id="alerts" role="status"></div>
   <div id="progress"></div>
   <div id="tally"></div>
-  <input id="filter" type="search" placeholder="Filter tasks and agents" aria-label="Filter tasks and agents">
-  <select id="design" aria-label="Board design" autocomplete="off"></select>
-  <div id="fresh"><small>Loading</small></div>
+  <input id="filter" type="search">
+  <div id="pickers">
+    <select id="design" autocomplete="off"></select>
+    <span id="sound"></span>
+    <span id="theme"></span>
+  </div>
+  <div id="fresh"><small></small></div>
   <div id="lost" role="alert" hidden></div>
 </header>
 <main id="board" hidden>
   <div id="left">
-    <section aria-label="Agents">
+    <section id="team">
       <div class="bar-title">
-        <h2 id="agents-title">Agents</h2>
+        <h2 id="agents-title"></h2>
         <div class="key" id="key"></div>
-        <fieldset id="range" aria-label="Timeline range">
-          <label><input type="radio" name="range" value="3600">1 hour</label>
-          <label><input type="radio" name="range" value="14400" checked>4 hours</label>
-          <label><input type="radio" name="range" value="43200">12 hours</label>
-          <label><input type="radio" name="range" value="172800">2 days</label>
-        </fieldset>
+        <fieldset id="range"></fieldset>
       </div>
       <div id="agents" data-scroll="agents"></div>
     </section>
@@ -412,27 +430,13 @@ const icon = name => s("svg", { class: `icon${ICON[name][1] ? " stroke" : ""}`, 
 const tab = look => h("span", { class: "tab" }, icon(look));
 const chip = look => h("span", { class: `tab chip ${look}` }, icon(look));
 
-const BAYS = [
-  ["Waiting", "waiting", ["held", "waiting"]],
-  ["Ready", "ready", ["expired", "ready"]],
-  ["In progress", "claimed", ["landing", "claimed"]],
-  ["Done", "done", ["done"]],
-];
-const GROUP = { expired: "Expired, free to take over", ready: "Free to claim", landing: "Landing now", claimed: "Working" };
-const STATE = { claimed: "In progress", landing: "Landing", done: "Done", expired: "Claim expired", ready: "Ready", waiting: "Waiting" };
-const OUTCOME = {
-  live: ["claimed", "In progress"], landing: ["landing", "Landing"], land: ["done", "Landed"], done: ["done", "Done, no code"],
-  split: ["back", "Split into subtasks"], release: ["back", "Given back"], cut: ["back", "Released by a stop"], expire: ["expired", "Claim expired"], unclaimed: ["done", "Landed"],
-};
+// The words come from words.js, the same for every design.
+const { state: STATE, label: LABEL, none: NONE, figure: FIGURE, span } = CrewWords;
+const capital = text => text[0].toUpperCase() + text.slice(1);
+const BAYS = [["waiting", ["held", "waiting"]], ["ready", ["expired", "ready"]], ["claimed", ["landing", "claimed"]], ["done", ["done"]]];
+const ENDED = { live: "claimed", landing: "landing", land: "done", done: "done", split: "back", release: "back", stop: "back", expire: "expired" };
 const LOOK = { claim: "claimed", expire: "expired", land: "done", done: "done", "land-start": "landing", "land-failed": "expired", stop: "stopped", split: "back", release: "back", note: "note", announce: "order", after: "after" };
-const VERB = { join: "joined on", announce: "announced", add: "added", claim: "claimed", split: "split", release: "gave back",
-  expire: "lost an expired claim on", done: "finished", note: "posted a note", "land-start": "started landing", "land-failed": "failed to land",
-  land: "landed", restore: "restored the database" };
-const DESIGN = "tower", DESIGNS = { transit: "Transit map", headquarters: "Headquarters", tower: "Control tower", classic: "Classic" };
-const ROLE = {  // Who can act without being one of the agents.
-  lead: ["Lead", "Runs the team", "Adds tasks and gives orders", "Adds tasks, assigns areas and gives orders", "The lead is not one of the agents that claim tasks."],
-  person: ["Person", "At the terminal", "A human at the terminal", "Works from a terminal in this project", "A human, not one of the agents."],
-};
+const DESIGN = "tower";
 const STOPPED = /^(\S+) was stopped; (.+)$/s;  // How crew words the release and the note when a stop takes a task away.
 const DONE_LIMIT = 100, LOW = 300, STEPS = [300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 2592000];
 
@@ -446,18 +450,8 @@ function route() {
 }
 const toTask = id => `#task-${id}`, toAgent = name => `#agent-${name}`;
 
-function span(seconds) {
-  const t = Math.max(0, Math.round(seconds));
-  if (t < 60) return `${t}s`;
-  if (t < 3600) return `${Math.floor(t / 60)}m`;
-  if (t < 86400) return `${Math.floor(t / 3600)}h ${Math.floor(t % 3600 / 60)}m`;
-  return `${Math.floor(t / 86400)}d ${Math.floor(t % 86400 / 3600)}h`;
-}
 const brief = seconds => span(seconds).split(" ")[0];
-// Kept, because making a formatter for every label is what would make a redraw slow.
-const DAY = new Intl.DateTimeFormat([], { month: "short", day: "numeric" }), CLOCK = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const day = at => DAY.format(at * 1000), clock = at => CLOCK.format(at * 1000);
-const when = at => day(at) === day(now) ? clock(at) : `${day(at)} ${clock(at)}`;
+const { clock, day } = CrewWords, when = at => CrewWords.when(at, now);
 const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const quantile = (list, q) => { const x = [...list].sort((a, b) => a - b), i = (x.length - 1) * q, f = Math.floor(i); return x[f] + ((x[f + 1] ?? x[f]) - x[f]) * (i - f); };
 const words = () => $("filter").value.trim().toLowerCase();
@@ -471,8 +465,8 @@ const taskLink = id => [ref(id), " ", h("a", { class: "text", href: toTask(id), 
 // Unfinished tasks that hold this one back, without its own subtasks, which have their own display.
 const heldFor = t => t.waiting_for.filter(id => tasks.get(id).parent !== t.id);
 const neededBy = t => data.tasks.filter(k => k.needs.includes(t.id));
-// A task is free from when the last thing that held it back was done or taken off its list.
-function freeSince(t) {
+// A task is ready from when the last thing that held it back was done or taken off its list.
+function readySince(t) {
   let at = Math.max(t.since, ...(children.get(t.id) || []).map(k => k.since));
   for (let p = t; p; p = tasks.get(p.parent)) at = Math.max(at, ...p.needs.map(id => tasks.get(id).since), data.events.findLast(e => e.action === "after" && e.task === p.id)?.at || 0);
   return at;
@@ -482,25 +476,24 @@ const bayState = t => t.state === "expired" && t.waiting_for.length ? "held" : t
 const isActive = t => t.state === "claimed" || t.state === "landing";
 const lastClaim = name => data.claims.findLast(c => c.agent === name);
 // An expired task keeps its owner until someone takes it, so it only counts while it is the agent's latest claim.
-const isRole = name => Object.hasOwn(ROLE, name);
+const isRole = name => Object.hasOwn(CrewWords.role, name);
 const heldBy = name => data.tasks.find(t => t.owner === name && (isActive(t) || t.state === "expired" && lastClaim(name)?.task === t.id));
 const stopFor = name => data.stops.find(x => x.target === name) || data.stops.find(x => x.target === "*");
 function agentState(agent) {
-  if (!agent.active) return ["left", "Left"];
-  if (stopFor(agent.name)) return ["stopped", "Stopped"];
-  const task = heldBy(agent.name);
-  return !task ? ["idle", "Idle"] : { claimed: ["claimed", "Working"], landing: ["landing", "Landing"], expired: ["expired", "Expired"] }[task.state];
+  const look = !agent.active ? "left" : stopFor(agent.name) ? "stopped" : heldBy(agent.name)?.state || "idle";
+  return [look, CrewWords.agent[look === "claimed" ? "working" : look]];
 }
-const outcome = c => OUTCOME[c.outcome === "release" && cut.has(`${c.task}@${c.end}`) ? "cut" : c.outcome === "live" && tasks.get(c.task).state === "landing" ? "landing" : c.outcome];
-const finished = c => c.outcome === "land" || c.outcome === "done";
+function outcome(c) {
+  const how = c.outcome === "release" && cut.has(`${c.task}@${c.end}`) ? "stop" : c.outcome === "live" && tasks.get(c.task).state === "landing" ? "landing" : c.outcome;
+  return [ENDED[how], CrewWords.outcome[how]];
+}
+const isDone = c => c.outcome === "land" || c.outcome === "done";
 const length = c => (c.end || now) - c.start;
 
 // A stop row has the reason and time. Who did it is only in the event log.
 const stopKey = x => `${x.target}@${x.at}`;
-function stopText(x) {
-  const by = authors.get(stopKey(x));
-  return ["stopped ", by ? ["by ", agentLink(by), " "] : null, `${span(now - x.at)} ago, at ${when(x.at)}`];
-}
+const notice = parts => parts.map(([kind, value], i) => kind === "agent" ? agentLink(value) : kind === "id" ? ref(value) : kind === "quiet" ? [": ", h("b", {}, value.slice(2))] : i ? value : h("b", { class: "name" }, value));
+const stopText = x => notice(CrewWords.stopped(x, authors.get(stopKey(x)), when(x.at), now));
 function findAuthors(events) {
   for (const x of data.stops) {
     const event = events.find(e => e.action === "stop" && Math.abs(e.at - x.at) < 3 && e.detail.startsWith(`${x.target === "*" ? "team" : x.target}: `));
@@ -511,7 +504,7 @@ async function resolveStops() {
   const missing = data.stops.filter(x => !authors.has(stopKey(x)));
   if (!missing.length) return;
   missing.forEach(x => authors.set(stopKey(x), null));
-  for (const name of [...Object.keys(ROLE), ...data.agents.map(a => a.name)]) findAuthors((await getJson(`/api/history?agent=${encodeURIComponent(name)}`)).events);
+  for (const name of [...Object.keys(CrewWords.role), ...data.agents.map(a => a.name)]) findAuthors((await getJson(`/api/history?agent=${encodeURIComponent(name)}`)).events);
   draw();
 }
 
@@ -528,13 +521,13 @@ function draw() {
   for (const e of data.events) if (e.action === "land-failed") failing.set(e.task, e); else if (["land-start", "land", "done", "claim", "split", "release"].includes(e.action)) failing.delete(e.task);
   for (const id of [...failing.keys()]) if (!isActive(tasks.get(id))) failing.delete(id);
   const focus = document.activeElement?.closest("[data-key]")?.dataset.key;
-  const bayOf = new Map(data.tasks.map(t => [t.id, BAYS.findIndex(b => b[2].includes(bayState(t)))]));
+  const bayOf = new Map(data.tasks.map(t => [t.id, BAYS.findIndex(b => b[1].includes(bayState(t)))]));
   const moved = !first && !view.agent && [...bayOf].some(([id, bay]) => lastStates.has(id) && lastStates.get(id) !== bay);
   const before = moved && !matchMedia("(prefers-reduced-motion: reduce)").matches ? stripBoxes() : null;
 
-  document.title = `${view.agent ? `${view.agent}, ` : view.task ? `#${view.task}, ` : ""}${data.project} crew`;
+  document.title = CrewWords.title(data.project, view.agent || view.task && `#${view.task}`);
   $("project").textContent = data.project;
-  if ($("design").length !== data.designs.length) { $("design").replaceChildren(...data.designs.map(name => h("option", { value: name }, DESIGNS[name]))); $("design").value = DESIGN; }
+  if ($("design").length !== data.designs.length) { $("design").replaceChildren(...data.designs.map(d => h("option", { value: d.name }, d.label))); $("design").value = DESIGN; }
   drawTop();
   $("board").hidden = !!view.agent;
   $("agent").hidden = !view.agent;
@@ -556,16 +549,16 @@ function draw() {
 function drawTop() {
   const expired = data.tasks.filter(t => t.state === "expired"), alert = (look, key, ...rest) => h("div", { class: `stop ${look}`, "data-key": key }, tab(look), h("p", {}, rest));
   const alerts = [
-    data.stops.map(x => alert("stopped", `s-${x.target}`, x.target === "*" ? h("b", { class: "name" }, "Whole team") : agentLink(x.target), " stopped ", authors.get(stopKey(x)) ? ["by ", agentLink(authors.get(stopKey(x))), " "] : null, `${span(now - x.at)} ago: `, h("b", {}, x.reason))),
-    expired.length === 1 ? alert("expired", "s-expired", agentLink(expired[0].owner), " lost ", ref(expired[0].id), `, claim expired ${span(now - expired[0].lease_until)} ago`)
-      : expired.length ? alert("expired", "s-expired", h("b", {}, `${expired.length} claims expired: `), expired.slice(0, 4).map((t, i) => [i ? ", " : "", ref(t.id)]), expired.length > 4 ? ` and ${expired.length - 4} more` : null) : null,
-    [...failing.values()].map(e => alert("expired", `s-failed-${e.task}`, agentLink(e.agent), " failed to land ", ref(e.task), ` ${span(now - e.at)} ago: `, h("b", {}, e.detail))),
+    data.stops.map(x => alert("stopped", `s-${x.target}`, stopText(x))),
+    expired.length === 1 ? alert("expired", "s-expired", notice(CrewWords.expired(expired[0], now)))
+      : expired.length ? alert("expired", "s-expired", h("b", {}, `${expired.length} ${FIGURE.expired}: `), expired.slice(0, 4).map((t, i) => [i ? ", " : "", ref(t.id)]), expired.length > 4 ? ` and ${expired.length - 4} more` : null) : null,
+    [...failing.values()].map(e => alert("expired", `s-failed-${e.task}`, notice(CrewWords.failed(e, now)))),
   ].flat(Infinity).filter(Boolean);
   fill($("alerts"), alerts.length ? alerts : [document.createTextNode(data.agents.length ? "No stops, expired claims or failed landings" : "")]);
   const n = state => data.tasks.filter(t => t.state === state).length;
   fill($("progress"), ["waiting", "ready", "expired", "claimed", "landing", "done"].filter(n).map(look =>
-    h("span", { class: look, role: "img", style: { flex: n(look) }, "aria-label": `${n(look)} ${STATE[look].toLowerCase()}`, "data-tip": `${count(n(look), "task")}: ${STATE[look].toLowerCase()}` }, icon(look), String(n(look)))));
-  fill($("tally"), data.tasks.length ? [h("b", {}, `${n("done")} of ${data.tasks.length}`), document.createTextNode(" done"), h("span", { class: "hour" }, ", ", h("b", {}, String(data.landed.filter(l => l.at > now - 3600).length)), " landed in the last hour")] : []);
+    h("span", { class: look, role: "img", style: { flex: n(look) }, "aria-label": `${count(n(look), "task")}: ${STATE[look].toLowerCase()}`, "data-tip": `${count(n(look), "task")}: ${STATE[look].toLowerCase()}` }, icon(look), String(n(look)))));
+  fill($("tally"), data.tasks.length ? [h("b", {}, CrewWords.share(n("done"), data.tasks.length)), document.createTextNode(` ${STATE.done.toLowerCase()}`), h("span", { class: "hour" }, h("b", {}, String(data.landed.filter(l => l.at > now - 3600).length)), ` ${LABEL.lastHour}`)] : []);
 }
 
 // Time axis shared by the overview timeline and the agent page.
@@ -574,18 +567,18 @@ function axis(start, end, most) {
   const step = STEPS.find(x => (end - start) / x <= most) || STEPS.at(-1), offset = new Date(now * 1000).getTimezoneOffset() * 60, ticks = [];
   for (let t = Math.ceil((start - offset) / step) * step + offset; t < end; t += step) ticks.push(t);
   const label = t => step >= 86400 || (end - start > 86400 && clock(t) === "00:00") ? day(t) : clock(t);
-  return { at, ticks, label, grid: named => [ticks.map(t => h("span", { class: "tick", style: { left: `${at(t)}%` } }, named && at(t) < 93 && !(at(now) > at(t) && at(now) - at(t) < 6) ? label(t) : "")), h("span", { class: "now", style: { left: `${at(now)}%` } })] };
+  return { at, ticks, label, grid: named => [ticks.map(t => h("span", { class: "tick", style: { left: `${at(t)}%` } }, named && at(t) < (innerWidth > 1240 ? 93 : 85) && !(at(now) > at(t) && at(now) - at(t) < 6) ? label(t) : "")), h("span", { class: "now", style: { left: `${at(now)}%` } })] };
 }
 function claimBar(c, at, prefix, text, narrow) {
   const [look, word] = outcome(c), width = at(c.end || now) - at(c.start), t = tasks.get(c.task);
   return h("a", { class: `bar ${look}${width < narrow ? " narrow" : ""}`, href: toTask(c.task), style: { left: `${at(c.start)}%`, width: `${width}%` }, "data-key": `${prefix}-${c.task}-${c.start}`,
-    "aria-label": `${c.agent}, #${c.task} ${t.title}, ${word}`, "data-tip": `#${c.task} ${t.title}\n${word}, ${span(length(c))} from ${when(c.start)}` }, text(t));
+    "aria-label": `${c.agent}, #${c.task} ${t.title}, ${CrewWords.took(word, length(c), when(c.start))}`, "data-tip": `#${c.task} ${t.title}\n${CrewWords.took(word, length(c), when(c.start))}` }, text(t));
 }
-const fuel = (t, at) => t && isActive(t) ? h("span", { class: "fuel", style: { left: `${at(now)}%`, width: `${at(t.lease_until) - at(now)}%` }, "data-tip": `The claim on #${t.id} expires in ${span(t.lease_until - now)} unless ${t.owner} runs a crew command` }) : null;
+const fuel = (t, at) => t && isActive(t) ? h("span", { class: "fuel", style: { left: `${at(now)}%`, width: `${at(t.lease_until) - at(now)}%` }, "data-tip": CrewWords.expires(t.owner, t.lease_until - now) }) : null;
 
 function drawAgents() {
-  const range = Number(document.querySelector("#range :checked").value), start = now - range;
-  const { at, grid } = axis(start, now + Math.max(data.lease, range * .06), innerWidth > 1420 ? 10 : 6), rows = [];
+  const range = Number(document.querySelector("#range :checked").value), start = now - range, wide = innerWidth > 1420;
+  const { at, grid } = axis(start, now + Math.max(data.lease, range * .06), wide ? 10 : 6), rows = [];
   for (const a of data.agents) {
     const claims = data.claims.filter(c => c.agent === a.name && (c.end || now) > start);
     if (!a.active && !claims.length) continue;
@@ -593,12 +586,12 @@ function drawAgents() {
     if (!matches(a.name, word, t ? about(t.id) : "")) continue;
     const left = t && t.lease_until - now, last = !t && lastClaim(a.name);
     rows.push(h("div", { class: `row ${look}${a.active ? "" : " gone"}`, "data-key": `row-${a.name}` }, tab(look),
-      h("span", { class: "name-box", "data-tip": `Open ${a.name}'s history\nBranch ${a.branch}\nJoined ${span(now - a.joined_at)} ago` }, h("a", { class: "name cut", href: toAgent(a.name), "data-key": `a-${a.name}` }, a.name)),
+      h("span", { class: "name-box", "data-tip": `${a.name}\n${CrewWords.member(a, now)}` }, h("a", { class: "name cut", href: toAgent(a.name), "data-key": `a-${a.name}` }, a.name)),
       h("span", { class: "word" }, word),
-      h("span", { class: "opt" }, a.assigned ? h("a", { class: "ref", href: toTask(a.assigned), "data-tip": `Assigned to #${a.assigned} ${tasks.get(a.assigned).title}` }, `#${a.assigned}`) : null),
+      h("span", { class: "opt" }, a.assigned ? h("a", { class: "ref", href: toTask(a.assigned), "data-tip": `${LABEL.assigned} #${a.assigned} ${tasks.get(a.assigned).title}` }, `#${a.assigned}`) : null),
       h("span", { class: "job" }, t ? h("a", { class: "cut", href: toTask(t.id), "data-tip": `#${t.id} ${t.title}` }, h("span", { class: "ref" }, `#${t.id}`), ` ${t.title}`)
-        : h("span", { class: "last cut dim" }, last ? `${outcome(last)[1].replace(" by a stop", "").replace(" into subtasks", "")} #${last.task} ${span(now - last.end)} ago` : "Has not claimed a task yet")),
-      t ? h("span", { class: `remain${left < LOW ? " low" : ""}`, "data-tip": left > 0 ? `Claim expires in ${span(left)}` : `Claim expired ${span(-left)} ago` }, left > 0 ? `${brief(left)} left` : "expired", h("i", { style: { width: `${Math.min(100, Math.max(0, left / data.lease * 100))}%` } })) : h("span"),
+        : h("span", { class: "last cut dim" }, last ? CrewWords.last(last, tasks, now).map(([kind, value]) => kind === "task" ? `#${value}` : value).join("") : NONE.claims)),
+      t ? h("span", { class: `remain${left < LOW ? " low" : ""}`, "data-tip": left > 0 ? CrewWords.expires(a.name, left) : `${STATE.expired} ${span(-left)} ago` }, left > 0 ? `${brief(left)} ${LABEL.left}` : "expired", h("i", { style: { width: `${Math.min(100, Math.max(0, left / data.lease * 100))}%` } })) : h("span"),
       h("div", { class: "track" }, grid(false), claims.map(c => claimBar(c, at, "c", t => `#${t.id}`, 3.4)), fuel(t, at)),
       h("span", { class: "num opt" }, String(data.landed.filter(l => l.agent === a.name).length)),
       h("span", { class: "num opt dim" }, brief(now - a.seen_at))));
@@ -606,33 +599,33 @@ function drawAgents() {
   const landed = data.landed.filter(l => l.at > start);
   $("agents-title").textContent = `${count(data.agents.filter(a => a.active).length, "agent")}`;
   fill($("agents"), [
-    h("div", { class: "row head" }, h("span"), h("span", {}, "Agent"), h("span", {}, "State"), h("span", { class: "opt" }, "Area"), h("span", {}, "Working on"), h("span", {}, "Claim"),
-      h("div", { class: "track" }, grid(true)), h("span", { class: "num opt" }, "Landed"), h("span", { class: "num opt" }, "Seen")),
+    h("div", { class: "row head" }, h("span"), h("span", {}, LABEL.agent), h("span", {}, LABEL.state), h("span", { class: "opt" }, wide ? LABEL.assigned : "Assigned"), h("span", {}, LABEL.workingOn), h("span", {}, LABEL.claim),
+      h("div", { class: "track" }, grid(true)), h("span", { class: "num opt" }, LABEL.landed), h("span", { class: "num opt" }, wide ? LABEL.seen : "Seen")),
     ...rows,
-    rows.length ? null : h("p", { class: "empty" }, words() ? "No agents match the filter." : data.agents.length ? "No agent has been active in this time range." : "No agents yet. Each one gets a row here when it joins."),
-    data.landed.length ? h("div", { class: "row main", "data-key": "main" }, h("span", { class: "tab" }, icon("landing")), h("span", { class: "wide" }, h("b", { class: "name" }, data.main), h("span", { class: "cut word" }, `${landed.length} landed in this range`)),
-      h("div", { class: "track" }, grid(false), h("span", { class: "centre" }), landed.map(l => h("a", { class: "down", href: toTask(l.task), style: { left: `${at(l.at)}%` }, "data-key": `m-${l.id}`, "aria-label": `#${l.task} landed by ${l.agent}`, "data-tip": `#${l.task} ${tasks.get(l.task).title}\nLanded by ${l.agent} at ${when(l.at)}` }))),
+    rows.length ? null : h("p", { class: "empty" }, words() ? NONE.match : data.agents.length ? "No agent was active in the time shown." : NONE.agents),
+    data.landed.length ? h("div", { class: "row main", "data-key": "main" }, h("span", { class: "tab" }, icon("landing")), h("span", { class: "wide" }, h("b", { class: "name" }, data.main), h("span", { class: "cut word" }, `${landed.length} landed in the time shown`)),
+      h("div", { class: "track" }, grid(false), h("span", { class: "centre" }), landed.map(l => h("a", { class: "down", href: toTask(l.task), style: { left: `${at(l.at)}%` }, "data-key": `m-${l.id}`, "aria-label": `#${l.task} ${tasks.get(l.task).title}, ${LABEL.landed} by ${l.agent} at ${when(l.at)}`, "data-tip": `#${l.task} ${tasks.get(l.task).title}\n${LABEL.landed} by ${l.agent} at ${when(l.at)}` }))),
       h("span", { class: "num opt" }, String(data.landed.length)), h("span", { class: "num opt" }, brief(now - data.landed[0].at))) : null]);
 }
 
 function drawBays(open) {
   const shown = data.tasks.filter(t => matches(about(t.id), t.owner || "", STATE[t.state]));
-  return BAYS.map(([title, look, states]) => {
+  return BAYS.map(([look, states]) => {
     let list = shown.filter(t => states.includes(bayState(t)));
     const total = list.length;
     if (look === "done") list = list.sort((a, b) => b.since - a.since || b.id - a.id).slice(0, DONE_LIMIT);
     else list.sort((a, b) => states.indexOf(bayState(a)) - states.indexOf(bayState(b)) || (look === "waiting" ? !heldFor(a).length - !heldFor(b).length : look === "ready" ? 0 : a.lease_until - b.lease_until) || a.id - b.id);
-    const group = t => bayState(t) === "held" ? "Expired, not free yet" : look === "waiting" ? (heldFor(t).length ? "For other tasks" : "For subtasks only") : look === "done" ? (t.since > now - 3600 ? "Last hour" : "Earlier") : GROUP[t.state];
+    const group = t => bayState(t) === "held" ? `${STATE.expired}, still waiting` : t.state === "expired" ? `${STATE.expired}, ${CrewWords.free.toLowerCase()}` : look === "waiting" ? (heldFor(t).length ? "For other tasks" : "For subtasks only") : look === "done" ? (t.since > now - 3600 ? "Last hour" : "Earlier") : STATE[t.state];
     const sizes = new Map();
     for (const t of shown.filter(t => states.includes(bayState(t)))) sizes.set(group(t), (sizes.get(group(t)) || 0) + 1);
     let last = "";
     const level = roomFor(list, look, sizes.size);
-    return h("section", { id: `bay-${look}`, class: `bay${level ? " roomy" : ""}${level === 2 ? " roomiest" : ""}`, "aria-label": title, "data-key": `bay-${look}` },
-      h("h2", { class: look }, icon(look), title, h("span", { class: "count" }, String(total))),
+    return h("section", { id: `bay-${look}`, class: `bay${level ? " roomy" : ""}${level === 2 ? " roomiest" : ""}`, "aria-label": STATE[look], "data-key": `bay-${look}` },
+      h("h2", { class: look }, icon(look), STATE[look], h("span", { class: "count" }, String(total))),
       h("div", { class: "slots", "data-scroll": look },
         list.map(t => [group(t) !== last ? h("div", { class: "group", "data-key": `g-${last = group(t)}` }, h("span", {}, last), h("span", {}, String(sizes.get(last)))) : null, drawStrip(t, open, level === 2)]),
-        total > list.length ? h("p", { class: "empty" }, `${count(total - list.length, "older task")} hidden. Filter to find them.`) : null,
-        total ? null : h("p", { class: "empty" }, words() ? "No match." : !data.tasks.length ? { waiting: "A task waits here until its subtasks, and any tasks it comes after, are done.", ready: "New tasks arrive here, free for any agent to claim.", claimed: "A claimed task sits here with its agent and the time left on the claim.", done: `Finished tasks end up here, most of them landed on ${data.main}.` }[look] : { waiting: "No task is waiting.", ready: "Nothing is free to claim.", claimed: "Nobody is working on a task.", done: "Nothing finished yet." }[look])));
+        total > list.length ? h("p", { class: "empty" }, CrewWords.hidden(total - list.length)) : null,
+        total ? null : h("p", { class: "empty" }, words() ? NONE.match : !data.tasks.length ? { waiting: "A task waits here until its subtasks, and any tasks it comes after, are done.", ready: "New tasks arrive here, free for any agent to claim.", claimed: "A claimed task sits here with its agent and the time left on the claim.", done: `Done tasks end up here, most of them landed on ${data.main}.` }[look] : NONE[look])));
   });
 }
 
@@ -647,7 +640,7 @@ function roomFor(list, look, groups) {
 }
 // A long wait is cut short on a strip. The task panel has all of it.
 const heldShown = held => held.length > 7 ? held.slice(0, 6) : held;
-const holdText = t => `Waiting for ${heldShown(heldFor(t)).map(id => `#${id}`).join(", ")}${heldFor(t).length > 7 ? " and 10 more" : ""}`;
+const holdText = t => `${LABEL.waiting} ${heldShown(heldFor(t)).map(id => `#${id}`).join(", ")}${heldFor(t).length > 7 ? " and 10 more" : ""}`;
 // The text an open strip has room for: what was asked, then the latest note, or what landed.
 function detailsOf(t) {
   if (t.state === "done") { const l = data.landed.find(l => l.task === t.id); return l ? [[l.commit_sha.slice(0, 10), `  ${l.summary}`]] : []; }
@@ -659,11 +652,11 @@ const urgent = t => t.state === "expired" || isActive(t) && (t.lease_until - now
 function drawStrip(t, open, full) {
   const kids = children.get(t.id) || [], ready = kids.filter(k => k.state === "done").length, left = t.lease_until - now, low = left < LOW, parent = t.parent && tasks.get(t.parent), live = isActive(t);
   const number = h("span", { class: "no" }, `#${t.id}`, t.state !== "done" && parent ? h("small", {}, `in #${parent.id}`) : null);
-  const stats = [(live || t.state === "expired") && kids.length ? h("span", { class: "stat", "data-tip": `${ready} of ${count(kids.length, "subtask")} done` }, ready < kids.length ? `${ready}/${kids.length}` : String(kids.length), icon("sub")) : null,
+  const stats = [(live || t.state === "expired") && kids.length ? h("span", { class: "stat", "data-tip": `${CrewWords.share(ready, count(kids.length, "subtask"))} done` }, ready < kids.length ? CrewWords.share(ready, kids.length) : String(kids.length), icon("sub")) : null,
     t.notes && !(full && t.state !== "done") ? h("span", { class: "stat", "data-tip": count(t.notes, "note") }, String(t.notes), icon("note")) : null];
-  const what = h("span", { class: "what", "data-tip": `#${t.id} ${t.title}${parent ? `\nPart of #${parent.id} ${parent.title}` : ""}\n${STATE[t.state]}${kids.length ? `, ${ready} of ${count(kids.length, "subtask")} done` : ""}${neededBy(t).length ? `\nNeeded by ${neededBy(t).map(k => `#${k.id}`).join(", ")}` : ""}` },
+  const what = h("span", { class: "what", "data-tip": `#${t.id} ${t.title}${parent ? `\n${LABEL.partOf} #${parent.id} ${parent.title}` : ""}\n${STATE[t.state]}${kids.length ? `, ${CrewWords.share(ready, count(kids.length, "subtask"))} done` : ""}${neededBy(t).length ? `\n${LABEL.neededBy} ${neededBy(t).map(k => `#${k.id}`).join(", ")}` : ""}` },
     h("a", { class: "open", href: open === t.id ? "#" : toTask(t.id), "aria-current": open === t.id && "true", "data-key": `k-${t.id}` }, t.title));
-  const held = isActive(t) || t.state === "done" ? [] : heldFor(t), hold = held.length ? h("div", { class: "hold" }, icon("after"), h("span", {}, "Waiting for ", heldShown(held).map((id, i) => [i ? ", " : "", h("a", { class: "ref", href: toTask(id), "data-tip": `#${id} ${tasks.get(id).title}\n${STATE[tasks.get(id).state]}` }, `#${id}`)]), held.length > 7 ? h("span", { "data-tip": held.slice(6).map(id => `#${id} ${tasks.get(id).title}`).join("\n") }, ` and ${held.length - 6} more`) : null)) : null;
+  const held = isActive(t) || t.state === "done" ? [] : heldFor(t), hold = held.length ? h("div", { class: "hold" }, icon("after"), h("span", {}, `${LABEL.waiting} `, heldShown(held).map((id, i) => [i ? ", " : "", h("a", { class: "ref", href: toTask(id), "data-tip": `#${id} ${tasks.get(id).title}\n${STATE[tasks.get(id).state]}` }, `#${id}`)]), held.length > 7 ? h("span", { "data-tip": held.slice(6).map(id => `#${id} ${tasks.get(id).title}`).join("\n") }, ` and ${held.length - 6} more`) : null)) : null;
   const order = ["landing", "claimed", "expired", "ready", "waiting", "done"], details = full && t.state !== "waiting" ? detailsOf(t) : [];
   const more = !full ? null : t.state === "waiting" ? kids.length > 0 && h("div", { class: "more" }, [...kids].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)).slice(0, 8).map(k => h("div", { class: "kid" }, chip(k.state), h("span", { class: "cut" }, h("span", { class: "ref" }, `#${k.id}`), ` ${k.title}`), k.owner ? h("b", {}, k.owner) : h("span", { class: "dim" }, STATE[k.state]))), kids.length > 8 ? h("p", {}, `and ${kids.length - 8} more`) : null)
     : details.length ? h("div", { class: "more" }, details.map(([by, text]) => h("p", {}, h("b", {}, by), text))) : null;
@@ -671,20 +664,20 @@ function drawStrip(t, open, full) {
   if (t.state === "done") return strip(number, what, stats, h("span", { class: "who" }, t.owner ? agentLink(t.owner, `o-${t.id}`) : null), h("span", { class: "age" }, brief(now - t.since)));
   if (t.state === "waiting") {
     const busy = [...new Set(kids.filter(k => isActive(k)).map(k => k.owner))];
-    return strip(deck(number, kids.length > 0 && h("span", { class: "who wide", "data-tip": kids.map(k => `#${k.id} ${k.title}: ${STATE[k.state].toLowerCase()}`).join("\n") }, `${ready} of ${kids.length}`,
+    return strip(deck(number, kids.length > 0 && h("span", { class: "who wide", "data-tip": kids.map(k => `#${k.id} ${k.title}: ${STATE[k.state].toLowerCase()}`).join("\n") }, CrewWords.share(ready, kids.length),
       h("span", { class: `pips${kids.length > 12 ? " mass" : ""}` }, kids.length <= 12 ? kids.map(k => h("i", { class: k.state })) : [...order].reverse().map(state => [state, kids.filter(k => k.state === state).length]).filter(x => x[1]).map(([state, n]) => h("i", { class: state, style: { flex: n } }))),
       busy.length ? h("span", { class: "cut" }, busy.map((name, i) => [i ? ", " : "", agentLink(name)])) : null)), what);
   }
-  if (t.state === "ready") return strip(deck(number, stats, h("span", { class: "due" }, `free for ${span(now - freeSince(t))}`)), what);
-  if (t.state === "expired") return strip(deck(number, stats, h("span", { class: "who wide", "data-tip": `${t.owner}'s claim ran out ${span(-left)} ago. ${t.waiting_for.length ? "It can be claimed again when the tasks it waits for are done." : "Any agent can claim it."}` }, h("s", {}, agentLink(t.owner, `o-${t.id}`)), h("span", { class: "stamp" }, brief(-left), h("span", {}, " ago")))), what);
-  return strip(deck(h("span", { class: "who callsign-box" }, agentLink(t.owner, `o-${t.id}`), stopFor(t.owner) ? h("span", { class: "stamp" }, "stopped") : failing.has(t.id) ? h("span", { class: "stamp", "data-tip": failing.get(t.id).detail }, "landing failed") : null), number, stats,
-    h("span", { class: `due${low ? " low" : ""}` }, h("b", {}, brief(left)), h("span", {}, "left"))), what,
+  if (t.state === "ready") return strip(deck(number, stats, h("span", { class: "due" }, `${STATE.ready.toLowerCase()} for ${span(now - readySince(t))}`)), what);
+  if (t.state === "expired") return strip(deck(number, stats, h("span", { class: "who wide", "data-tip": CrewWords.expired(t, now).map(([kind, value]) => kind === "id" ? `#${value}` : value).join("") }, h("s", {}, agentLink(t.owner, `o-${t.id}`)), h("span", { class: "stamp" }, brief(-left), h("span", {}, " ago")))), what);
+  return strip(deck(h("span", { class: "who callsign-box" }, agentLink(t.owner, `o-${t.id}`), stopFor(t.owner) ? h("span", { class: "stamp" }, CrewWords.agent.stopped.toLowerCase()) : failing.has(t.id) ? h("span", { class: "stamp", "data-tip": failing.get(t.id).detail }, "failed", h("span", {}, " to land")) : null), number, stats,
+    h("span", { class: `due${low ? " low" : ""}` }, h("b", {}, brief(left)), h("span", {}, LABEL.left))), what,
     h("span", { class: `gauge${low ? " low" : ""}` }, h("i", { style: { width: `${Math.min(100, left / data.lease * 100)}%` } })));
 }
 
-const drawStart = () => h("div", { class: "start", "data-key": "start" }, h("h2", {}, "No tasks yet"), h("p", {}, "Tasks appear here as soon as they are added, and move right as agents work on them."),
+const drawStart = () => h("div", { class: "start", "data-key": "start" }, h("h2", {}, `${NONE.tasks.split(".")[0]}.`), h("p", {}, "Tasks appear here as soon as they are added, and move right as agents work on them."),
   h("ol", {}, h("li", {}, "In the main checkout, add a task: ", h("code", {}, '.crew/crew add "Parse invoices"')),
-    h("li", {}, "Start an agent and have it join: ", h("code", {}, ".crew/crew join ada")), h("li", {}, "The agent takes a task with ", h("code", {}, ".crew/crew claim"), " and finishes it with ", h("code", {}, ".crew/crew land"))));
+    h("li", {}, "Start an agent and have it join: ", h("code", {}, ".crew/crew join")), h("li", {}, "The agent claims a task with ", h("code", {}, ".crew/crew claim"), " and lands it with ", h("code", {}, ".crew/crew land"))));
 
 // Height is time left on the claim, across is time since it was claimed. Every crew command puts the claim
 // back to full, so the line behind an aircraft is its silence since the last one, and the dots are where that leads.
@@ -695,7 +688,7 @@ function drawScope() {
   return h("section", { id: "scope", "data-key": "scope", "aria-label": "Time left on claims", style: { height: `${Math.min(410, Math.max(290, 92 + 26 * data.agents.filter(a => a.active).length))}px` } },
     h("header", {}, h("h2", {}, "Time left on claims"), h("p", {}, `Any crew command lifts an agent back to ${span(data.lease)}. Silence brings it down, and at 0 its claim expires.`)),
     h("div", { id: "plot", "data-size": $("plot")?.dataset.size }, $("plot") ? [...$("plot").childNodes].map(n => n.cloneNode(true)) : null),
-    h("div", { id: "ground" }, !data.agents.length ? "No agents yet" : [down.length > 3 ? h("p", {}, "Claim expired: ", names(down)) : null, idle.length ? h("p", {}, "No task: ", names(idle)) : down.length > 3 ? null : "Every agent has a task"]));
+    h("div", { id: "ground" }, !data.agents.length ? `${NONE.agents.split(".")[0]}.` : [down.length > 3 ? h("p", {}, `${STATE.expired}: `, names(down)) : null, idle.length ? h("p", {}, `${NONE.held}: `, names(idle)) : down.length > 3 ? null : NONE.free]));
 }
 function drawPlot() {
   const plot = $("plot");
@@ -706,7 +699,7 @@ function drawPlot() {
     const left = Math.max(0, f.t.lease_until - now), age = claim ? length(claim) : now - f.t.since;
     return { ...f, age, left, quiet: Math.max(0, Math.min(age, data.lease - left)), bad: f.t.state === "expired" || left < LOW || failing.has(f.t.id) || !!stopFor(f.a.name) };
   });
-  const times = data.claims.filter(finished).map(length), usual = times.length >= 4 && [quantile(times, .25), quantile(times, .75)];
+  const times = data.claims.filter(isDone).map(length), usual = times.length >= 4 && [quantile(times, .25), quantile(times, .75)];
   const top = Math.max(data.lease, ...flying.map(f => f.left)), far = Math.max(1200, usual ? usual[1] * 1.15 : 0, ...flying.filter(f => f.t.state !== "landing").map(f => f.age * 1.08));
   const x = age => L + Math.min(1, age / far) * (R - L), y = left => B - left / top * (B - T);
   const stepY = [60, 120, 300, 600, 1200, 1800, 3600, 7200, 21600].find(v => top / v <= 4) || top, stepX = STEPS.find(v => far / v <= 5) || far;
@@ -749,59 +742,44 @@ function drawPlot() {
   fill(plot, [s("svg", { class: jump ? "jump" : null, role: "group", "aria-label": "Each agent by time left on its claim and time spent on the task" },
     s("defs", {}, s("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, s("rect", { width: 2, height: 6, fill: "#ff9474", opacity: .38 })), s("clipPath", { id: "sky" }, s("rect", { x: L, y: T - 4, width: W - L, height: B - T + 4 }))),
     s("rect", { class: "tarmac", x: W - lane - 4, y: 0, width: lane, height: B }), line("dash", W - lane / 2 - 4, T + 6, W - lane / 2 - 4, B), s("text", { x: W - lane / 2 - 4, y: 13, "text-anchor": "middle" }, "landing"),
-    usual ? [s("rect", { class: "usual", x: x(usual[0]), y: T, width: x(usual[1]) - x(usual[0]), height: B - T }), s("text", { x: (x(usual[0]) + x(usual[1])) / 2, y: 13, "text-anchor": "middle" }, "usual finish")] : null,
+    usual ? [s("rect", { class: "usual", x: x(usual[0]), y: T, width: x(usual[1]) - x(usual[0]), height: B - T }), s("text", { x: (x(usual[0]) + x(usual[1])) / 2, y: 13, "text-anchor": "middle" }, "usually done")] : null,
     s("rect", { class: "hot", x: L, y: y(Math.min(LOW, top)), width: R - L, height: B - y(Math.min(LOW, top)) }),
     ys.map(v => [line("grid", L, y(v), R, y(v)), s("text", { x: L - 5, y: y(v) + 4, "text-anchor": "end" }, v ? brief(v) : "0")]),
     xs.map(v => [line("grid", x(v), T, x(v), B), x(v) > L + 60 ? s("text", { x: x(v), y: B + 14, "text-anchor": "middle" }, span(v).replace(" 0m", "")) : null]), s("text", { x: L, y: B + 14 }, "claimed"),
     line("ground", L, B, W - 4, B),
     s("g", { "clip-path": "url(#sky)" }, flying.map(f => { const cls = `${f.bad ? "bad " : ""}`, over = f.to[0] > R && !f.lane ? (R - f.x) / (f.to[0] - f.x) : 1; return s("g", { "data-key": `y-${f.a.name}`, class: matches(f.a.name, about(f.t.id)) ? null : "faded" },
       line(`${cls}trail`, ...f.from, f.x, f.y), f.left && f.x < R || f.lane ? line(`${cls}ahead`, f.x, f.y, f.x + (f.to[0] - f.x) * over, f.y + (B - f.y) * over) : null); })),
-    flying.map(f => { const stop = stopFor(f.a.name), out = f.t.state === "expired", right = f.box?.[2] <= f.x; return s("a", { href: toAgent(f.a.name), class: matches(f.a.name, about(f.t.id)) ? null : "faded", "data-key": `p-${f.a.name}`, "aria-label": `${f.a.name}: #${f.t.id}, ${f.left ? `${span(f.left)} left` : "claim expired"}, held for ${span(f.age)}`,
-      "data-tip": `${f.a.name}${stop ? ", stopped" : ""}\n#${f.t.id} ${f.t.title}\n${f.left ? `${span(f.left)} left on the claim, last crew command ${span(f.quiet)} ago` : `Claim expired ${span(now - f.t.lease_until)} ago`}\nHeld for ${span(f.age)}` },
+    flying.map(f => { const stop = stopFor(f.a.name), out = f.t.state === "expired", right = f.box?.[2] <= f.x; return s("a", { href: toAgent(f.a.name), class: matches(f.a.name, about(f.t.id)) ? null : "faded", "data-key": `p-${f.a.name}`, "aria-label": `${f.a.name}, #${f.t.id}, ${f.left ? `${span(f.left)} ${LABEL.onClaim}` : STATE.expired}, held for ${span(f.age)}`,
+      "data-tip": `${f.a.name}${stop ? ", stopped" : ""}\n#${f.t.id} ${f.t.title}\n${f.left ? `${span(f.left)} ${LABEL.onClaim}, last crew command ${span(f.quiet)} ago` : `${STATE.expired} ${span(now - f.t.lease_until)} ago`}\nHeld for ${span(f.age)}` },
       put(f.x, f.y, f.box ? line("lead", 0, 0, f.tie[0] - f.x, f.tie[1] - f.y) : null, s("circle", { class: "halo", r: 12 }),
         out || stop ? s("path", { class: "plane bad", d: ICON[out ? "left" : "stopped"][0], "fill-rule": "evenodd", style: out ? { stroke: "var(--scope-red)", "stroke-width": "3" } : {}, transform: "translate(-7.5 -7.5) scale(.94)" })
           : s("path", { class: `plane${f.bad ? " bad" : ""}`, d: ICON.claimed[0], transform: `rotate(${f.turn.toFixed(1)}) translate(-10.5 -10.5) scale(1.31)` })),
       f.box && put(f.box[0], f.box[1], s("rect", { class: "back", width: f.w, height: 28, rx: 2 }), s("text", { class: "callsign", y: 12, x: right ? f.w - 4 : 4, "text-anchor": right ? "end" : null }, f.a.name), s("text", { class: `under${f.bad ? " out" : ""}`, y: 25, x: right ? f.w - 4 : 4, "text-anchor": right ? "end" : null }, f.under))); }))]);
 }
 
-const who = name => name === "team" ? "the whole team" : agentLink(name);
-const refs = text => text.split(/(#\d+)/).map(part => /^#\d+$/.test(part) && tasks.has(Number(part.slice(1))) ? ref(Number(part.slice(1))) : part);
-function describe(e, page) {
-  const by = e.agent === page?.agent ? null : agentLink(e.agent), here = page?.task === e.task, on = e.task && tasks.has(e.task) ? (here ? "this task" : taskLink(e.task)) : null;
-  const say = (...parts) => { const list = parts.flat(Infinity).filter(p => p !== null && p !== undefined); if (by) return [by, " ", list]; if (typeof list[0] === "string") list[0] = list[0][0].toUpperCase() + list[0].slice(1); return list; };
-  if (e.action === "assign") return say("assigned ", agentLink(e.detail), " to ", on);
-  if (e.action === "stop") { const [target, ...why] = e.detail.split(": "); return say("stopped ", who(target), `: ${why.join(": ")}`); }
-  if (e.action === "after") return say("changed what ", on, " comes after: ", refs(e.detail));
-  // Only the lead or a person releases a task for someone else. An agent's own words are its reason.
-  const freed = e.action === "release" && isRole(e.agent), [, name, rest] = freed && e.detail.match(STOPPED) || [], [, gone] = freed && e.detail.match(/^(\S+) left$/) || [];
-  if (gone) return say("released ", on, " because ", agentLink(gone), " left.");
-  if (name) return say("released ", on, " because ", agentLink(name), " was stopped", h("span", { class: "dim" }, `. ${rest[0].toUpperCase()}${rest.slice(1)}.`));
-  if (e.action === "split") return say("split ", on, ` ${e.detail} ${e.detail === "into 1" ? "subtask" : "subtasks"}`);
-  if (e.action === "resume") return say("resumed ", who(e.detail));
-  if (e.action === "leave") return e.detail === e.agent ? say("left the team") : say("marked ", agentLink(e.detail), " as left");
-  const extra = e.action === "add" ? "" : e.body || e.detail;
-  return say(VERB[e.action] || e.action, on && [e.action === "note" ? " on " : " ", on], extra ? h("span", { class: "dim" }, `${on || ["announce", "note"].includes(e.action) ? ": " : " "}${extra}`) : null);
-}
+// The words come from words.js, the same for every design. Here they get their looks.
+const describe = (e, page) => CrewWords.event(e, tasks, page).map(([kind, value]) => kind === "agent" ? agentLink(value) : kind === "task" ? taskLink(value)
+  : kind === "id" ? tasks.has(value) ? ref(value) : `#${value}` : kind === "quiet" ? h("span", { class: "dim" }, value) : value);
 const entry = (key, at, look, body, kind = "") => h("div", { class: `entry ${kind} ${look}`, "data-key": key }, h("time", { "data-tip": `${span(now - at)} ago` }, when(at)), icon(ICON[look] ? look : "dot"), h("p", {}, body));
 
 function drawLog(missing) {
-  // Finishing or releasing a task writes the same words as an event and as a note, so the log shows them once.
+  // Completing or releasing a task writes the same words as an event and as a note, so the log shows them once.
   const said = new Set(data.events.filter(e => ["done", "release"].includes(e.action)).flatMap(e => [`${e.task} ${e.detail}`, `${e.task} Released: ${e.detail}`]));
   // Notes carry their text in their own table, so they replace the bare "note" events here.
   const feed = [
     ...data.events.filter(e => e.action !== "note" && e.action !== "announce").map(e => ({ at: e.at, order: e.id, text: `${e.agent} ${e.detail} ${about(e.task)}`, node: () => entry(`e-${e.id}`, e.at, LOOK[e.action] || "dot", describe(e)) })),
     ...data.notes.slice(0, 300).filter(n => !said.has(`${n.task} ${n.body}`)).map(n => ({ at: n.at, order: 1e9 + n.id, text: `${n.agent} ${n.body} ${about(n.task)}`, node: () => entry(`n-${n.id}`, n.at, "note", [agentLink(n.agent), n.task ? [" on ", ref(n.task)] : null, `: ${n.body}`]) })),
   ].filter(f => matches(f.text)).sort((a, b) => b.at - a.at || b.order - a.order).slice(0, 300);
-  return h("aside", { id: "log", class: "sheet", "aria-label": "Activity", "data-key": "log" }, h("h2", {}, "Activity"),
+  return h("aside", { id: "log", class: "sheet", "aria-label": LABEL.activity, "data-key": "log" }, h("h2", {}, LABEL.activity),
     h("div", { class: "scroll", "data-scroll": "log" },
-      missing ? h("p", { class: "empty" }, `There is no task #${missing}.`) : null,
-      data.announcements.slice(0, 3).map(a => entry(`o-${a.id}`, a.at, "order", [h("b", {}, "To everyone: "), a.body], "order")),
-      feed.map(f => f.node()), feed.length ? null : h("p", { class: "empty" }, words() ? "No activity matches the filter." : "Nothing has happened yet.")));
+      missing ? h("p", { class: "empty" }, NONE.task(missing)) : null,
+      data.announcements.slice(0, 3).map(a => entry(`o-${a.id}`, a.at, "order", [h("b", {}, `${LABEL.everyone}: `), a.body], "order")),
+      feed.map(f => f.node()), feed.length ? null : h("p", { class: "empty" }, words() ? NONE.match : NONE.activity)));
 }
 
 const boxes = list => h("dl", { class: "boxes" }, list.filter(b => b && b[1] !== null && b[1] !== undefined && b[1] !== "").map(([label, value, full]) => h("div", { class: full ? "full" : null }, h("dt", {}, label), h("dd", {}, value))));
 const past = key => records.get(key) || {};
-const pending = p => p.error ? h("p", { class: "empty low" }, `Could not load the full history: ${p.error}. It is tried again with the next update.`) : p.events ? null : h("p", { class: "empty dim" }, "Loading history");
+const pending = p => p.error ? h("p", { class: "empty low" }, CrewWords.noHistory(p.error)) : p.events ? null : h("p", { class: "empty dim" }, CrewWords.loading);
 const withNotes = p => { const pool = [...(p.notes || [])]; return (p.events || []).map(e => { if (e.action !== "note") return e; const i = pool.findIndex(n => n.at === e.at && n.task === e.task && n.agent === e.agent); return i < 0 ? e : { ...e, body: pool.splice(i, 1)[0].body }; }); };
 
 const taskLine = (k, end, part = "l") => h("div", { class: "line", "data-key": `${part}-${k.id}` }, chip(k.state), h("a", { class: "text cut", href: toTask(k.id), "data-tip": `${k.title}\n${STATE[k.state]}` }, h("span", { class: "ref" }, `#${k.id}`), ` ${k.title}`), end);
@@ -816,86 +794,86 @@ function drawTask(t) {
   const p = past(`task=${t.id}`), notes = data.notes.filter(n => n.task === t.id), left = t.lease_until - now, stop = isActive(t) && stopFor(t.owner);
   const section = (title, more, ...rest) => [h("h3", { class: "sub" }, title, more ? h("span", { class: "dim" }, more) : null), rest];
   return h("aside", { id: "task", class: "sheet", "aria-label": `Task ${t.id}`, "data-key": `task-${t.id}` },
-    h("div", { class: `face ${t.state}` }, tab(t.state), h("div", { class: "body" }, h("div", { class: "top-line" }, h("span", { class: "big-no" }, `#${t.id}`), h("span", {}, STATE[t.state]), h("a", { class: "back-link", href: "#", "data-key": "close" }, "Close task")), h("h2", { tabindex: "-1", "data-heading": "" }, t.title))),
+    h("div", { class: `face ${t.state}` }, tab(t.state), h("div", { class: "body" }, h("div", { class: "top-line" }, h("span", { class: "big-no" }, `#${t.id}`), h("span", {}, STATE[t.state]), h("a", { class: "back-link", href: "#", "data-key": "close" }, LABEL.back)), h("h2", { tabindex: "-1", "data-heading": "" }, t.title))),
     h("div", { class: "scroll", "data-scroll": `task-${t.id}` },
-      boxes([t.owner && [{ done: "Finished by", expired: "Last held by" }[t.state] || "Held by", agentLink(t.owner)],
-        t.lease_until && ["Claim", left > 0 ? `${span(left)} left` : `Expired ${span(-left)} ago`], t.state === "done" && ["Finished", `${span(now - t.since)} ago`],
-        ["Added by", [agentLink(t.created_by), ` ${span(now - t.created_at)} ago`]], stop && ["Owner is stopped", [stopText(stop), `: ${stop.reason}`], true],
-        landed && ["Commit", h("span", { class: "mono" }, landed.commit_sha.slice(0, 10))], landed && ["From branch", h("span", { class: "mono" }, landed.branch)], landed && ["Summary", landed.summary, true]]),
+      boxes([t.owner && [{ done: LABEL.doneBy, expired: LABEL.wasWith }[t.state] || LABEL.agent, agentLink(t.owner)],
+        t.lease_until && [LABEL.claim, left > 0 ? `${span(left)} ${LABEL.left}` : capital(CrewWords.expiredAgo(-left))], landed ? [LABEL.landed, `${when(landed.at)} from ${landed.branch}`] : t.state === "done" && [STATE.done, when(t.since)],
+        [LABEL.addedBy, [agentLink(t.created_by), ` at ${when(t.created_at)}`]], stop && [CrewWords.agent.stopped, stopText(stop), true],
+        landed && [LABEL.commit, h("span", { class: "mono" }, landed.commit_sha.slice(0, 10))], landed && landed.summary !== t.title && [LABEL.summary, landed.summary, true]]),
       t.body ? h("div", { class: "words" }, t.body) : null,
-      needs.length ? section("Comes after", `${needs.filter(k => k.state === "done").length} of ${needs.length} done`, needs.map(other("need"))) : null,
-      inherited.map(([a, list]) => section("Waiting for", ["inherited from ", ref(a.id), isActive(t) ? " after work had started" : ", which this is part of"], list.map(other(`above-${a.id}`)))),
-      next.length ? section("Needed by", "", next.map(other("next"))) : null,
-      above.length ? section("Part of", "", above.map(line)) : null,
-      kids.length ? section("Subtasks", `${kids.filter(k => k.state === "done").length} of ${kids.length} done`, kids.map(line)) : null,
-      claims.length ? section("Claims", count(claims.length, "claim"), claims.map(c => h("div", { class: "line" }, chip(outcome(c)[0]), agentLink(c.agent), outcome(c)[1], h("span", { class: "right dim" }, `${when(c.start)}, for ${span(length(c))}`)))) : null,
-      notes.length ? section("Notes", String(notes.length), notes.map(n => entry(`tn-${n.id}`, n.at, "note", [agentLink(n.agent), `: ${n.body}`]))) : null,
-      section("History", "newest first", pending(p), withNotes(p).filter(e => e.action !== "note").map(e => entry(`th-${e.id}`, e.at, LOOK[e.action] || "dot", describe(e, { task: t.id }))))));
+      needs.length ? section(LABEL.after, `${CrewWords.share(needs.filter(k => k.state === "done").length, needs.length)} done`, needs.map(other("need"))) : null,
+      inherited.map(([a, list]) => section(LABEL.waiting, CrewWords.inherited(a, isActive(t) && t.owner).map(([kind, value]) => kind === "task" ? ref(value) : value), list.map(other(`above-${a.id}`)))),
+      next.length ? section(LABEL.neededBy, "", next.map(other("next"))) : null,
+      above.length ? section(LABEL.partOf, "", above.map(line)) : null,
+      kids.length ? section(LABEL.subtasks, `${CrewWords.share(kids.filter(k => k.state === "done").length, kids.length)} done`, kids.map(line)) : null,
+      claims.length ? section(LABEL.claims, String(claims.length), claims.map(c => h("div", { class: "line" }, chip(outcome(c)[0]), agentLink(c.agent), outcome(c)[1], h("span", { class: "right dim" }, `${when(c.start)}, for ${span(length(c))}`)))) : null,
+      notes.length ? section(LABEL.notes, String(notes.length), notes.map(n => entry(`tn-${n.id}`, n.at, "note", [agentLink(n.agent), `: ${n.body}`]))) : null,
+      section(LABEL.history, LABEL.newest, pending(p), withNotes(p).filter(e => e.action !== "note").map(e => entry(`th-${e.id}`, e.at, LOOK[e.action] || "dot", describe(e, { task: t.id }))))));
 }
 
 function drawAgentPage(name) {
-  const a = data.agents.find(x => x.name === name), p = past(`agent=${name}`), roster = h("nav", { id: "roster", "aria-label": "Agents", "data-key": "roster" },
-    h("a", { class: "back-link", href: "#", "data-key": "back" }, "Back to the board"),
+  const a = data.agents.find(x => x.name === name), p = past(`agent=${name}`), roster = h("nav", { id: "roster", "aria-label": LABEL.agents, "data-key": "roster" },
+    h("a", { class: "back-link", href: "#", "data-key": "back" }, LABEL.back),
     h("div", { class: "slots", "data-scroll": "roster" }, data.agents.map(x => { const [look, word] = agentState(x), t = heldBy(x.name);
-      return h("a", { class: `mini ${look}`, href: toAgent(x.name), "aria-current": x.name === name && "page", "data-key": `r-${x.name}` }, tab(look), h("div", {}, h("span", { class: "name" }, h("b", { class: "cut" }, x.name), h("span", {}, word)), h("small", { class: "cut" }, t ? `#${t.id} ${t.title}` : `Seen ${span(now - x.seen_at)} ago`))); }),
-      Object.entries(ROLE).filter(([role]) => role === "lead" || role === name || [...data.tasks.map(k => k.created_by), ...data.notes.map(n => n.agent), ...data.events.map(e => e.agent)].includes(role)).map(([role, [word, , does]]) =>
-        h("a", { class: "mini idle", href: toAgent(role), "aria-current": name === role && "page", "data-key": `r-${role}` }, tab(role), h("div", {}, h("span", { class: "name" }, role, h("span", {}, word)), h("small", { class: "cut" }, does))))));
-  if (!a && !isRole(name)) return [roster, h("div", { class: "start", "data-key": "unknown" }, h("h2", {}, `No agent is called ${name}`), h("p", {}, "Pick one from the list, or go back to the board."))];
+      return h("a", { class: `mini ${look}`, href: toAgent(x.name), "aria-current": x.name === name && "page", "data-key": `r-${x.name}` }, tab(look), h("div", {}, h("span", { class: "name" }, h("b", { class: "cut" }, x.name), h("span", {}, word)), h("small", { class: "cut" }, t ? `#${t.id} ${t.title}` : `${LABEL.seen} ${span(now - x.seen_at)} ago`))); }),
+      Object.entries(CrewWords.role).filter(([role]) => role === "lead" || role === name || [...data.tasks.map(k => k.created_by), ...data.notes.map(n => n.agent), ...data.events.map(e => e.agent)].includes(role)).map(([role, does]) =>
+        h("a", { class: "mini idle", href: toAgent(role), "aria-current": name === role && "page", "data-key": `r-${role}` }, tab(role), h("div", {}, h("span", { class: "name" }, role), h("small", { class: "cut" }, does))))));
+  if (!a && !isRole(name)) return [roster, h("div", { class: "start", "data-key": "unknown" }, h("h2", {}, NONE.agent(name)), h("p", {}, "Pick one from the list."))];
 
-  const [look, word] = a ? agentState(a) : [name, ROLE[name][1]], t = a && heldBy(name), stop = a && a.active && stopFor(name), left = t && t.lease_until - now;
+  const [look, word] = a ? agentState(a) : [name, CrewWords.role[name]], t = a && heldBy(name), stop = a && a.active && stopFor(name), left = t && t.lease_until - now;
   const landed = data.landed.filter(l => l.agent === name), used = new Set(), all = data.claims.filter(c => c.agent === name).map(c => {
     const l = c.outcome === "land" && landed.find(l => l.task === c.task && !used.has(l.id) && Math.abs(l.at - c.end) < 5);
     if (l) used.add(l.id);
     return { ...c, landed: l };
   });
-  landed.filter(l => !used.has(l.id)).forEach(l => all.push({ agent: name, task: l.task, start: l.at, end: l.at, outcome: "unclaimed", landed: l }));
+  landed.filter(l => !used.has(l.id)).forEach(l => all.push({ agent: name, task: l.task, start: l.at, end: l.at, outcome: "land", unclaimed: true, landed: l }));
   all.sort((x, y) => y.start - x.start);
-  const own = all.filter(finished).map(length), team = data.claims.filter(finished).map(length), mid = team.length ? quantile(team, .5) : 0, lost = all.filter(c => c.outcome === "expire").length, back = all.filter(c => c.outcome === "split" || c.outcome === "release").length;
+  const own = all.filter(isDone).map(length), team = data.claims.filter(isDone).map(length), mid = team.length ? quantile(team, .5) : 0, expired = all.filter(c => c.outcome === "expire").length, back = all.filter(c => c.outcome === "split" || c.outcome === "release").length;
   const busy = all.reduce((sum, c) => sum + length(c), 0), most = Math.max(1, mid, ...all.map(length));
   const shown = all.filter(c => matches(about(c.task), outcome(c)[1], c.landed ? `${c.landed.commit_sha} ${c.landed.summary}` : ""));
   const notes = (p.notes || data.notes.filter(n => n.agent === name)).filter(n => matches(n.body, about(n.task)));
   const told = a ? [] : (p.events || []).filter(e => e.action === "announce" && matches(e.detail));
   // Orders about this agent are logged under whoever gave them, so they come from the history of the lead and the person.
-  const orders = !a ? [] : [...new Map([...Object.keys(ROLE).flatMap(role => past(`agent=${role}`).events || []), ...data.events].map(e => [e.id, e])).values()].filter(e => e.agent !== name && (["assign", "resume", "leave"].includes(e.action) && e.detail === name || e.action === "stop" && e.detail.startsWith(`${name}: `) || e.action === "release" && isRole(e.agent) && (e.detail.match(STOPPED)?.[1] === name || e.detail === `${name} left`) || ["stop", "resume"].includes(e.action) && /^team(:|$)/.test(e.detail) && e.at >= a.joined_at));
+  const orders = !a ? [] : [...new Map([...Object.keys(CrewWords.role).flatMap(role => past(`agent=${role}`).events || []), ...data.events].map(e => [e.id, e])).values()].filter(e => e.agent !== name && (["assign", "resume", "leave"].includes(e.action) && e.detail === name || e.action === "stop" && e.detail.startsWith(`${name}: `) || e.action === "release" && isRole(e.agent) && (e.detail.match(STOPPED)?.[1] === name || e.detail === `${name} left`) || ["stop", "resume"].includes(e.action) && /^team(:|$)/.test(e.detail) && e.at >= a.joined_at));
   const added = data.tasks.filter(k => k.created_by === name && matches(about(k.id), STATE[k.state])).reverse();
-  const events = [...withNotes(p), ...orders].sort((x, y) => y.id - x.id).filter(e => matches(e.action, VERB[e.action] || "", e.detail, e.body || "", about(e.task)));
+  const events = [...withNotes(p), ...orders].sort((x, y) => y.id - x.id).filter(e => matches(CrewWords.eventText(e, tasks)));
 
   const first = a ? Math.min(a.joined_at, ...all.map(c => c.start)) : 0, scale = axis(first, now + (t && left > 0 ? left : 0) + Math.max(120, (now - first) * (t && left > 0 ? .075 : .02)), 12);
   const field = (cls, label, ...rest) => h("div", { class: cls }, h("span", { class: "label" }, label), rest);
   const head = h("div", { class: `big ${look}` }, h("span", { class: "tab" }, icon(look)),
-    h("div", { class: "ident" }, h("h2", { tabindex: "-1", "data-heading": "" }, name), h("span", { class: "strong" }, word), stop && t ? h("span", { class: "dim" }, `, holds #${t.id}`) : null),
-    a ? field("task", t ? (t.state === "expired" ? "Last claim, now expired" : t.state === "landing" ? "Landing" : "Working on") : "Working on",
-      t ? [h("a", { class: "strong text", href: toTask(t.id), "data-key": "current" }, h("span", { class: "ref" }, `#${t.id}`), ` ${t.title}`), t.parent ? h("p", { class: "dim cut" }, `Part of #${t.parent} ${tasks.get(t.parent).title}`) : null] : [h("span", { class: "strong" }, "No task"), all[0] ? h("p", { class: "dim" }, `Last claim ended ${span(now - all[0].end)} ago`) : null]) : field("task", "Role", h("span", { class: "strong" }, ROLE[name][3]), h("p", { class: "dim" }, ROLE[name][4])),
-    t ? field(`time${left < LOW ? " low" : ""}`, "Claim time left", h("span", { class: "strong" }, left > 0 ? brief(left) : "None"), h("p", { class: "dim" }, `claimed ${brief(now - (all.find(c => c.task === t.id) || { start: t.since }).start)} ago`)) : null,
-    a ? field("facts opt-narrow", "Branch", h("span", { class: "mono" }, a.branch), h("p", { class: "dim" }, `Joined ${span(now - a.joined_at)} ago`), h("p", { class: "dim" }, `Seen ${span(now - a.seen_at)} ago`, a.assigned ? [", assigned ", ref(a.assigned)] : null)) : null,
-    a && a.active ? field(`clearance${stop ? " stopped" : ""}`, stop ? (stop.target === "*" ? "Stopped with the whole team" : "Stopped") : "Allowed to claim and land", // Stop and Resume go here.
-      stop ? [h("b", {}, stop.reason), h("p", { class: "dim" }, "S", stopText(stop).flat(Infinity).map((x, i) => i ? x : "topped ")), h("p", {}, "To resume: ", h("code", {}, `.crew/crew resume${stop.target === "*" ? "" : ` ${name}`}`))]
+    h("div", { class: "ident" }, h("h2", { tabindex: "-1", "data-heading": "" }, name), h("span", { class: "strong" }, word), stop && t ? h("span", { class: "dim" }, `, holding #${t.id}`) : null),
+    a ? field("task", t && t.state !== "claimed" ? STATE[t.state] : LABEL.workingOn,
+      t ? [h("a", { class: "strong text", href: toTask(t.id), "data-key": "current" }, h("span", { class: "ref" }, `#${t.id}`), ` ${t.title}`), t.parent ? h("p", { class: "dim cut" }, `${LABEL.partOf} #${t.parent} ${tasks.get(t.parent).title}`) : null] : [h("span", { class: "strong" }, NONE.held), all[0] ? h("p", { class: "dim" }, CrewWords.last(all[0], tasks, now).map(([kind, value]) => kind === "task" ? ref(value) : value)) : null]) : field("task", "Role", h("span", { class: "strong" }, CrewWords.boss[name])),
+    t ? field(`time${left < LOW ? " low" : ""}`, `Time ${LABEL.left}`, h("span", { class: "strong" }, left > 0 ? brief(left) : "None"), h("p", { class: "dim" }, `claimed ${brief(now - (all.find(c => c.task === t.id) || { start: t.since }).start)} ago`)) : null,
+    a ? field("facts opt-narrow", LABEL.branch, h("span", { class: "mono" }, a.branch), h("p", { class: "dim" }, `${LABEL.joined} ${span(now - a.joined_at)} ago`), h("p", { class: "dim" }, `${LABEL.seen} ${span(now - a.seen_at)} ago`, a.assigned ? [`, ${LABEL.assigned.toLowerCase()} `, ref(a.assigned)] : null)) : null,
+    a && a.active ? field(`clearance${stop ? " stopped" : ""}`, stop ? CrewWords.agent.stopped : "Allowed to claim and land", // Stop and Resume go here.
+      stop ? [h("p", {}, stopText(stop)), h("p", {}, "To resume: ", h("code", {}, `.crew/crew resume${stop.target === "*" ? "" : ` ${name}`}`))]
         : h("p", {}, "To stop: ", h("code", {}, `.crew/crew stop --agent ${name} "REASON"`))) : null,
     t && left > 0 ? h("span", { class: `gauge${left < LOW ? " low" : ""}` }, h("i", { style: { width: `${Math.min(100, left / data.lease * 100)}%` } })) : null);
 
-  const path = a ? h("section", { class: "path", "aria-label": "Figures and timeline" }, boxes([
-    ["Tasks finished", [String(own.length), h("small", {}, `${landed.length} landed on ${data.main}`)]],
-    ["Median time per task", own.length ? [span(quantile(own, .5)), h("small", {}, `team ${span(mid)}`)] : "None yet"],
-    ["Claims lost", [String(lost), h("small", {}, `expired, of ${all.length}`)]], ["Given back or split", String(back)],
-    ["Time on tasks", [span(busy), h("small", {}, `${Math.min(100, Math.round(busy / Math.max(1, (a.active ? now : a.seen_at) - first) * 100))}% of its time`)]],
-    ["Failed landings", p.events ? String(p.events.filter(e => e.action === "land-failed").length) : "Loading"]]),
-    h("div", { id: "flight", "data-key": "flight", role: "group", "aria-label": `Every claim by ${name} over time` }, $("flight") ? [...$("flight").childNodes].map(n => n.cloneNode(true)) : null)) : null;
-  flight = a && { all: all.filter(c => c.outcome !== "unclaimed").reverse(), t, mid, most, scale, notes: p.notes || data.notes.filter(n => n.agent === name), failed: (p.events || []).filter(e => e.action === "land-failed"), halts: [...orders].filter(e => e.action === "stop") };
+  const path = a ? h("section", { class: "path", "aria-label": `Figures and ${LABEL.timeline.toLowerCase()}` }, boxes([
+    [capital(FIGURE.done), [String(own.length), h("small", {}, `${landed.length} landed on ${data.main}`)]],
+    [capital(FIGURE.median), own.length ? [span(quantile(own, .5)), h("small", {}, `team ${span(mid)}`)] : NONE.median],
+    [capital(FIGURE.expired), [String(expired), h("small", {}, `of ${all.length}`)]], [capital(FIGURE.released), String(back)],
+    [LABEL.onTasks, [span(busy), h("small", {}, `${Math.min(100, Math.round(busy / Math.max(1, (a.active ? now : a.seen_at) - first) * 100))}% of its time`)]],
+    [capital(FIGURE.failed), p.events ? String(p.events.filter(e => e.action === "land-failed").length) : CrewWords.loading]]),
+    h("div", { id: "flight", "data-key": "flight", role: "group", "aria-label": `${LABEL.timeline} of ${name}'s claims` }, $("flight") ? [...$("flight").childNodes].map(n => n.cloneNode(true)) : null)) : null;
+  flight = a && { all: all.filter(c => !c.unclaimed).reverse(), t, mid, most, scale, notes: p.notes || data.notes.filter(n => n.agent === name), failed: (p.events || []).filter(e => e.action === "land-failed"), halts: [...orders].filter(e => e.action === "stop") };
 
   const table = h("table", {}, h("colgroup", {}, ["12%", "36%", "23%", "13%", "16%"].map(width => h("col", { style: { width } }))),
-    h("thead", {}, h("tr", {}, ["Claimed", "Task", "Outcome", "Time held", "Commit"].map(x => h("th", { scope: "col" }, x)))),
+    h("thead", {}, h("tr", {}, [LABEL.started, LABEL.task, LABEL.outcome, LABEL.took, LABEL.commit].map(x => h("th", { scope: "col" }, x)))),
     h("tbody", {}, shown.map(c => { const k = tasks.get(c.task), [look, word] = outcome(c); return h("tr", { "data-key": `row-${c.task}-${c.start}` },
       h("td", { class: "mono" }, when(c.start)), h("td", {}, h("a", { class: "text cut", href: toTask(k.id), "data-key": `h-${k.id}-${c.start}`, "data-tip": k.title }, h("span", { class: "ref" }, `#${k.id}`), ` ${k.title}`), k.parent ? h("small", { class: "cut" }, `in #${k.parent} ${tasks.get(k.parent).title}`) : null),
       h("td", {}, h("span", { class: "outcome" }, chip(look), h("span", { class: "cut" }, word))),
-      h("td", { class: look, "data-tip": `Held for ${span(length(c))}. The mark is the team's median, ${span(mid)}.` }, c.outcome === "unclaimed" ? "" : [h("span", { class: "took-text" }, span(length(c))), h("div", { class: "took" }, h("i", { style: { width: `${length(c) / most * 100}%` } }), mid ? h("b", { style: { left: `${mid / most * 100}%` } }) : null)]),
+      h("td", { class: look, "data-tip": `Held for ${span(length(c))}. The mark is the team's median, ${span(mid)}.` }, c.unclaimed ? "" : [h("span", { class: "took-text" }, span(length(c))), h("div", { class: "took" }, h("i", { style: { width: `${length(c) / most * 100}%` } }), mid ? h("b", { style: { left: `${mid / most * 100}%` } }) : null)]),
       h("td", {}, c.landed ? [h("span", { class: "mono", "data-tip": c.landed.commit_sha }, c.landed.commit_sha.slice(0, 10)), h("small", { class: "cut", "data-tip": c.landed.summary }, c.landed.summary)] : null)); })),
-    h("tfoot", {}, h("tr", {}, h("td", {}, "Total"), h("td", {}, count(all.length, "claim")), h("td", {}, `${own.length} finished`), h("td", { class: "took-text" }, span(busy)), h("td", {}, count(landed.length, "commit")))));
+    h("tfoot", {}, h("tr", {}, h("td", {}, "Total"), h("td", {}, count(all.length, "claim")), h("td", {}, `${own.length} ${STATE.done.toLowerCase()}`), h("td", { class: "took-text" }, span(busy)), h("td", {}, count(landed.length, "commit")))));
 
   return [roster, h("div", { id: "logbook", class: a ? null : "lead", "data-key": `agent-${name}` }, head, path, h("div", { class: "pages" },
-    h("div", {}, a ? h("section", { class: "sheet claims" }, h("h3", {}, "Every claim", h("span", { class: "dim" }, "newest first")), h("div", { class: "scroll", "data-scroll": `claims-${name}` }, all.length ? table : h("p", { class: "empty" }, `${name} has not claimed a task yet.`))) : null,
-      h("div", { class: "pair" }, h("section", { class: "sheet notes" }, h("h3", {}, a ? "Notes" : "Announcements and notes", h("span", { class: "dim" }, String(notes.length + told.length))), h("div", { class: "scroll", "data-scroll": `notes-${name}` }, told.map(x => entry(`at-${x.id}`, x.at, "order", [h("b", {}, "To everyone: "), x.detail])), told.length && !notes.length ? null : notes.length ? notes.map(n => entry(`an-${n.id}`, n.at, "note", n.task ? [taskLink(n.task), h("br"), n.body] : n.body)) : h("p", { class: "empty" }, words() ? "No notes match the filter." : `${name} has not posted a note.`))),
-        h("section", { class: "sheet notes" }, h("h3", {}, a ? "Tasks it added" : "Tasks added", h("span", { class: "dim" }, String(added.length))), h("div", { class: "scroll", "data-scroll": `added-${name}` }, added.length ? added.map(k => taskLine(k, k.owner ? agentLink(k.owner) : h("span", { class: "dim" }, STATE[k.state]))) : h("p", { class: "empty" }, words() ? "No added tasks match the filter." : `${name} has not added a task.`))))),
-    h("div", {}, h("section", { class: "sheet events" }, h("h3", {}, "Full history", h("span", { class: "dim" }, p.events ? count(events.length, "event") : "")), h("div", { class: "scroll", "data-scroll": `events-${name}` }, pending(p), events.map(e => entry(`ae-${e.id}`, e.at, LOOK[e.action] || "dot", describe(e, { agent: name }))))))))];
+    h("div", {}, a ? h("section", { class: "sheet claims" }, h("h3", {}, LABEL.claims, h("span", { class: "dim" }, LABEL.newest)), h("div", { class: "scroll", "data-scroll": `claims-${name}` }, all.length ? table : h("p", { class: "empty" }, NONE.claims))) : null,
+      h("div", { class: "pair" }, h("section", { class: "sheet notes" }, h("h3", {}, LABEL.notes, h("span", { class: "dim" }, String(notes.length + told.length))), h("div", { class: "scroll", "data-scroll": `notes-${name}` }, told.map(x => entry(`at-${x.id}`, x.at, "order", [h("b", {}, `${LABEL.everyone}: `), x.detail])), told.length && !notes.length ? null : notes.length ? notes.map(n => entry(`an-${n.id}`, n.at, "note", n.task ? [taskLink(n.task), h("br"), n.body] : n.body)) : h("p", { class: "empty" }, words() ? NONE.match : NONE.notes))),
+        h("section", { class: "sheet notes" }, h("h3", {}, capital(FIGURE.add), h("span", { class: "dim" }, String(added.length))), h("div", { class: "scroll", "data-scroll": `added-${name}` }, added.length ? added.map(k => taskLine(k, k.owner ? agentLink(k.owner) : h("span", { class: "dim" }, STATE[k.state]))) : h("p", { class: "empty" }, words() ? NONE.match : `${name} has not added a task.`))))),
+    h("div", {}, h("section", { class: "sheet events" }, h("h3", {}, LABEL.history, h("span", { class: "dim" }, p.events ? count(events.length, "event") : "")), h("div", { class: "scroll", "data-scroll": `events-${name}` }, pending(p), events.map(e => entry(`ae-${e.id}`, e.at, LOOK[e.action] || "dot", describe(e, { agent: name }))))))))];
 }
 
 // One arc per claim. It rises for as long as the task was held: landed ones come down, expired ones drop.
@@ -916,14 +894,14 @@ function drawFlight() {
   fill(box, [s("svg", {}, scale.ticks.map(v => line("grid", px(v), 0, px(v), B)), mid ? line("median", 0, high(mid), W, high(mid)) : null,
     s("rect", { class: "tarmac", x: 0, y: B, width: W, height: H - B }), scale.ticks.filter(v => Math.abs(px(v) - px(now)) > 19 && px(v) < W - 20).map(v => text("clock", px(v), H - 5, scale.label(v), "middle")),
     all.map(c => { const [look, word] = outcome(c), k = tasks.get(c.task), { x0, x1, w, top, up, points } = shape(c), curve = `M${points[0]}C${points.slice(1)}`, r = Math.max(3, Math.min(8, w / 2.4)), mid = x0 + w * (up ? .62 : .5), room = w * (up ? .62 : .84), tall = B - top;
-      return s("a", { class: `arc ${look}${matches(about(k.id), word) ? "" : " faded"}`, href: toTask(k.id), "data-key": `f-${c.task}-${c.start}`, "aria-label": `#${k.id} ${k.title}, ${word}, held for ${span(length(c))}`, "data-tip": `#${k.id} ${k.title}\n${word}, held for ${span(length(c))} from ${when(c.start)}` },
+      return s("a", { class: `arc ${look}${matches(about(k.id), word) ? "" : " faded"}`, href: toTask(k.id), "data-key": `f-${c.task}-${c.start}`, "aria-label": `#${k.id} ${k.title}, ${CrewWords.took(word, length(c), when(c.start))}`, "data-tip": `#${k.id} ${k.title}\n${CrewWords.took(word, length(c), when(c.start))}` },
         s("path", { class: "area", d: `${curve}L${x1} ${B}Z` }), s("path", { class: "curve", d: curve }), c.outcome === "expire" ? line("drop", x1, top, x1, B) : null,
         c.outcome === "live" ? [line("drop", x1, top, px(k.lease_until), B), s("path", { class: "spot", d: PLANE, transform: `translate(${x1} ${top}) translate(-11 -11) scale(1.38)` })] : spot(look, x1, B, r),
         w > 34 && tall > 16 ? text("strong", mid, w > 96 && tall > 44 ? B - 25 : B - 9, `#${k.id}`, "middle") : null, w > 96 && tall > 44 ? text(null, mid, B - 10, fit(k.title, room), "middle") : null,
         w > 40 && tall > 34 ? text("small edged", c.outcome === "live" ? x1 - 14 : up ? x1 - 5 : mid, top - 7, span(length(c)), up ? "end" : "middle") : null,
         notes.filter(n => inside(n, c)).map(n => { const x = px(n.at), y = on(points, x); return s("path", { class: "memo", d: `M${x} ${y - 6}l6 6-6 6-6-6z`, "data-tip": `Note at ${when(n.at)}\n${n.body}` }); }),
-        failed.filter(e => inside(e, c)).map(e => { const x = px(e.at), y = Math.max(9, on(points, x) - 19); return s("g", { class: "arc expired", "data-tip": `Failed to land at ${when(e.at)}\n${e.detail}` }, spot("expired", x, y, 8)); })); }),
-    halts.map(e => { const x = px(e.at); return s("g", { "data-key": `x-${e.id}`, "data-tip": `Stopped by ${e.agent} at ${when(e.at)}\n${e.detail.split(": ").slice(1).join(": ")}` }, line("halt", x, 14, x, B), s("path", { class: "halt-mark", d: ICON.stopped[0], "fill-rule": "evenodd", transform: `translate(${x - 7} 1) scale(.88)` }), text("small", x - 11, 12, "stopped", "end")); }),
+        failed.filter(e => inside(e, c)).map(e => { const x = px(e.at), y = Math.max(9, on(points, x) - 19); return s("g", { class: "arc expired", "data-tip": `${CrewWords.eventText(e, tasks)}\n${when(e.at)}` }, spot("expired", x, y, 8)); })); }),
+    halts.map(e => { const x = px(e.at); return s("g", { "data-key": `x-${e.id}`, "data-tip": `${CrewWords.eventText(e, tasks)}\n${when(e.at)}` }, line("halt", x, 14, x, B), s("path", { class: "halt-mark", d: ICON.stopped[0], "fill-rule": "evenodd", transform: `translate(${x - 7} 1) scale(.88)` }), text("small", x - 11, 12, CrewWords.agent.stopped.toLowerCase(), "end")); }),
     line("now-line", px(now), 0, px(now), H), mid ? text("small edged", W - 8, high(mid) - 5, `team median ${span(mid)}`, "end") : null, t && isActive(t) && px(t.lease_until) - px(now) > 30 ? px(t.lease_until) + 82 < W ? text("small", px(t.lease_until) + 5, B - 6, `expires ${clock(t.lease_until)}`) : text("small edged", W - 6, B - 22, `expires ${clock(t.lease_until)}`, "end") : null)]);
 }
 
@@ -959,7 +937,7 @@ async function getJson(url) {
 // The state only has the latest events, so open views fetch their full history when something changes.
 async function loadHistory() {
   const view = route(), mark = `${data.events.at(-1)?.id}/${data.notes[0]?.id}`;
-  const keys = view.agent ? [`agent=${view.agent}`, ...Object.keys(ROLE).map(role => `agent=${role}`)] : tasks.has(view.task) ? [`task=${view.task}`] : [];
+  const keys = view.agent ? [`agent=${view.agent}`, ...Object.keys(CrewWords.role).map(role => `agent=${role}`)] : tasks.has(view.task) ? [`task=${view.task}`] : [];
   const stale = [...new Set(keys)].filter(key => past(key).mark !== mark);
   if (!stale.length) return;
   await Promise.all(stale.map(async key => {
@@ -973,21 +951,22 @@ async function loadHistory() {
 async function poll() {
   try {
     data = await getJson("/api/state");
-    lastGood = Date.now();
+    dispatchEvent(new CustomEvent("crewstate", { detail: data }));
+    lastGood = data.now;
     document.body.classList.remove("lost");
     $("lost").hidden = true;
   } catch (error) {
     console.error(error);
     document.body.classList.add("lost");
     $("lost").hidden = false;
-    $("lost").textContent = `Not updating${lastGood ? ` since ${new Date(lastGood).toLocaleTimeString([], { hour12: false })}` : ""} (${error.message}). Is .crew/crew board still running? This page reconnects by itself.`;
-    fill($("fresh"), [h("small", {}, "Out of date")]);
+    $("lost").textContent = CrewWords.offline(error.message, lastGood);
+    fill($("fresh"), [h("small", {}, LABEL.notLive)]);
     setTimeout(poll, 2000);
     return;
   }
   setTimeout(poll, 2000);
   draw();
-  fill($("fresh"), [h("small", {}, "Live"), document.createTextNode(new Date().toLocaleTimeString([], { hour12: false }))]);
+  fill($("fresh"), [h("small", {}, LABEL.live), document.createTextNode(clock(Date.now() / 1000))]);
   await Promise.all([loadHistory(), resolveStops()]);
 }
 
@@ -1024,8 +1003,21 @@ document.addEventListener("pointermove", tip);
 document.addEventListener("focusin", tip);
 document.addEventListener("focusout", () => { $("tip").textContent = ""; });
 
-fill($("key"), [["done", "finished"], ["back", "given back or split"], ["expired", "expired"], ["claimed", "in progress"], ["landing", "landing"]].map(([look, text]) => h("span", {}, h("i", { class: `bar ${look}` }), text)).concat(h("span", {}, h("i", { class: "fuel" }), "claim time left")));
+fill($("key"), [["done", STATE.done], ["back", FIGURE.released], ["expired", STATE.expired], ["claimed", STATE.claimed], ["landing", STATE.landing]].map(([look, text]) => h("span", {}, h("i", { class: `bar ${look}` }), text.toLowerCase())).concat(h("span", {}, h("i", { class: "fuel" }), LABEL.timeLeft)));
+$("filter").placeholder = $("filter").ariaLabel = LABEL.filter;
+$("design").ariaLabel = LABEL.design;
+$("range").ariaLabel = LABEL.range;
+$("team").ariaLabel = $("agents-title").textContent = LABEL.agents;
+$("fresh").firstChild.textContent = CrewWords.loading;
+$("range").append(...CrewWords.ranges.map(([seconds, words]) => h("label", {}, h("input", { type: "radio", name: "range", value: seconds, checked: seconds === 14400 }), words)));
 poll();
+</script>
+<!-- Sound only listens to the board. It loads last and on its own, so nothing that goes wrong with it can reach the board. -->
+<script>CrewTheme.mount(document.getElementById("theme"));</script>
+<script src="/sound.js" onerror="document.getElementById('sound').textContent = 'Sound unavailable'"></script>
+<script>
+CrewSound.mount("tower", document.getElementById("sound"));
+addEventListener("crewstate", event => CrewSound.update(event.detail));
 </script>
 </body>
 </html>

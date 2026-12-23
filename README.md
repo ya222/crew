@@ -1,26 +1,71 @@
 # crew
 
-Coordination for a small team of coding agents working in one Git repo. It is one Python file, a
-live board, a SQLite database and a page of agent instructions, all copied into your project.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/transit-dark.webp">
+  <img src="docs/images/transit-light.webp" alt="The crew board as a transit map. Each of 12 agents is a colored line that joins the main line when its work lands. Tasks that are waiting, ready, in progress, and done are listed underneath.">
+</picture>
 
-It follows the setup in
-[Safely scaling multi-agent teams with Claude Fable 5.2](https://claude.dev/blog/safely-scaling-multi-agent-teams-with-fable-5-2/):
-a lead, helpers, Git, and a shared database with tables for announcements, assignments, notes,
-subtasks and landed work.
+crew keeps a team of coding agents on track in one Git repo. Agents claim tasks from a shared list, work
+in their own worktrees, and merge into main only when your check passes. You watch it happen on a live
+board, and you can stop any agent.
 
-## Install
+**[Try the live demo](https://ya222.github.io/crew/)**
 
-You need Python 3.9 or later and Git, on Linux or macOS. There are no packages to install.
+- **No duplicate work.** Only one agent can hold a task. If the agent goes quiet, its claim expires and
+  another agent can claim the task.
+- **No broken main.** Work lands one branch at a time, after it's merged with main and passes your tests.
+- **Nothing to host.** crew is a Python program, a SQLite database, and a page of instructions for agents,
+  all copied into your project. It has no packages to install.
+- **Any agent.** An agent only needs a shell and the ability to read a Markdown file. crew has been tested
+  with Claude Code.
 
-```bash
-./crew install ~/workspace/my-project --check "npm test"
-```
+## Quickstart
 
-`--check` is the command that must pass before anything lands on main. The installer uses the
-project's current branch as main. Review the new files and commit them, because agents' worktrees
-need them.
+You need Python 3.9 or later and Git, on Linux or macOS.
 
-It adds:
+1. Get crew, and install it in your project:
+
+   ```bash
+   git clone https://github.com/ya222/crew
+   ./crew/crew install PROJECT_PATH --check "CHECK_COMMAND"
+   ```
+
+   Replace the following:
+
+   - `PROJECT_PATH`: the path to your project's Git repo.
+   - `CHECK_COMMAND`: the command that must pass before work lands on main, such as `npm test`.
+
+2. In your project, review the added files and commit them.
+3. Open the board, and leave it running:
+
+   ```bash
+   .crew/crew board
+   ```
+
+4. Start a coding agent in your project and give it a goal:
+
+   > Read `.crew/AGENTS.md`. You are the lead. The goal is to add CSV import, with tests.
+
+   The lead splits the goal into tasks and starts helpers. If your agent can't start others, start each
+   helper yourself in its own session.
+
+## Six board designs
+
+Every design shows the same information, in a light and a dark version. Switch between them at any time.
+
+| Lineage | Layers |
+| --- | --- |
+| ![Lineage: a line runs from each goal, through its subtasks, to the agent working on it and the time left on its claim](docs/images/lineage-light.webp) | ![Layers, dark: tasks as boxes, bigger when more work depends on them, with blocked tasks beneath what they wait for](docs/images/layers-dark.webp) |
+| **Headquarters** | **Control tower** |
+| ![Headquarters: each agent is a pixel-art character, beside a tree of the project's tasks](docs/images/headquarters-light.webp) | ![Control tower, dark: tasks as flight strips in bays, with a chart of the time left on each claim](docs/images/tower-dark.webp) |
+
+The other two are Transit, which is the default, and
+[Classic](docs/images/classic-light.webp), a plain board.
+
+## What the installer adds
+
+The installer uses your project's current branch as main. Commit what it adds before any agent joins,
+because agents' worktrees need these files:
 
 | Path | Purpose |
 | --- | --- |
@@ -30,56 +75,58 @@ It adds:
 | `.crew/crew.db` | Committed copy of the database |
 | `.crew/live.db` | The database in use, ignored by Git |
 | `.githooks/` | The guard on main (or your existing `core.hooksPath` folder) |
+| `.claude/settings.json` | Hooks that keep claims alive while Claude Code agents work, added to your own settings |
 | `AGENTS.md`, `CLAUDE.md` | A pointer to the instructions |
 
-To update a project to the current version, run `./crew upgrade ~/workspace/my-project` when no agents
-are active, then commit the changes. Existing tasks and history are kept.
+To update crew in a project, wait until no agents are active, run `./crew upgrade PROJECT_PATH` from your
+copy of this repo, and commit the changes. Your tasks and history are kept.
 
 In a fresh clone, run `.crew/crew init` once to turn on the hooks and restore the database.
 
-## Use
+## Watch and step in
 
-Start an agent in the project and tell it: "Read `.crew/AGENTS.md`. You are the lead. The goal is
-...". It adds tasks and starts helpers, or you start helpers yourself in other sessions.
-
-To watch, run:
-
-```bash
-.crew/crew board
-```
-
-Open the address it prints. The board shows who is working on what, a timeline of every claim, each
-task by state, and a feed of notes and events. Select a task or an agent to see its full history. The
+The board shows who is working on what, a timeline of every claim, each
+task by state, and the notes and the latest activity. Select a task or an agent to see its full history. The
 board is read-only and only reachable from your own machine.
 
-It comes in four designs with the same features:
+To open one design directly, add its name to the address, such as `/tower`. The names are as follows:
 
 | Name | Look |
 | --- | --- |
 | `transit` | A transit map, with main as the trunk and each agent as a line. The default. |
+| `lineage` | One line from each goal through its subtasks to the agent on it |
+| `layers` | A stack: work that can start now on top, blocked work beneath what it waits for |
 | `headquarters` | Pixel-art characters and a task tree |
 | `tower` | Flight strips moving between bays |
 | `classic` | A plain board |
 
-Switch with the picker on the page, or open one directly, such as `/tower`. To change the project's
-default, set `board` in `.crew/config.json` or pass `--board` to `install`. To change it for one run,
-use `.crew/crew board --design tower`.
+To change the project's default, set `board` in `.crew/config.json` or pass `--board` to `install`. To
+change it for one run, use `.crew/crew board --design tower`.
 
-To step in:
+The board follows your system's light or dark setting until you use the switch in its header. Sounds are
+off until you turn them on there. Each design has its own set, made from real recordings.
+
+Agents that join without a name get one from a built-in set. By default these are computing pioneers, such
+as `ada` and `grace`. For cheerful names, such as `happy` and `snappy`, set `names` to `cheerful` in
+`.crew/config.json` or pass `--names cheerful` to `install`.
+
+To stop agents, or start them again, use the following commands:
 
 ```bash
 .crew/crew stop "Wrong approach"                 # whole team
 .crew/crew stop "Off task" --agent ada           # one agent
 .crew/crew resume                                # needs a terminal, so agents cannot run it
-.crew/crew leave ada                             # free a dead agent's task
+.crew/crew leave ada                             # release a dead agent's task
 ```
 
 ## How it works
 
-- **Claims** are atomic and expire unless renewed. Every crew command an agent runs renews its claim.
-- **Splitting** a task creates children and releases it. The parent is ready again when they are done.
-- **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's children wait for them too, and
-  crew refuses any that would deadlock.
+- **Claims** are atomic and expire unless renewed. Every crew command an agent runs renews its claim. In
+  Claude Code, so does every tool it uses, so a claim only expires if its agent has gone quiet. An
+  agent that tries to finish while it holds a task is asked to land it, mark it done, or release it.
+- **Splitting** a task creates subtasks and releases it. The parent is ready again when they are done.
+- **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's
+  subtasks wait for them too, and crew refuses any that would deadlock.
 - **Landing** takes a lock, merges main into the agent's branch, runs the check there, then makes a
   merge commit on main. A conflict or failed check leaves main untouched.
 - **The database is committed by landing**, in the same merge commit as the code. Agents use the
@@ -90,7 +137,7 @@ To step in:
 ## Limits
 
 - **Stopping is cooperative.** It blocks claims and landings, and tells agents to stop the next time
-  they run crew. It does not kill processes. Stopping one agent also releases its task, with a note
+  they run crew or, in Claude Code, use any tool. It does not kill processes. Stopping one agent also releases its task, with a note
   naming the branch and worktree that may hold unfinished work.
 - **The guard and audit log are not a security boundary.** An agent with a shell can bypass Git hooks
   or give a false name. There is no sandbox.
@@ -99,12 +146,28 @@ To step in:
 
 ## Adding actions to the board
 
-The pages read `/api/state` and `/api/history`, and take every task's state from there. A button should send a POST
-that calls the same `cmd_` function as the CLI, so both follow the same rules. That endpoint must
-check the `Origin` header and a per-run token, because any website can send a POST to localhost.
+The pages read `/api/state` and `/api/history`, and take every task's state from there. A button should
+send a `POST` request that calls the same `cmd_` function as the CLI, so both follow the same rules. That
+endpoint must check the `Origin` header and a per-run token, because any website can send a request to
+localhost.
 
 ## Test
 
 ```bash
-grep -oP 'def \Ktest_\w+' test_crew.py | xargs -P 6 -I{} python3 test_crew.py CrewTest.{}
+grep -o 'def test_[a-z_]*' test_crew.py | cut -c5- | xargs -P 4 -I{} python3 test_crew.py CrewTest.{}
 ```
+
+## Background
+
+crew is inspired by an experiment that Anthropic described in
+[Safely scaling multi-agent teams with Claude Fable 5.2](https://claude.dev/blog/safely-scaling-multi-agent-teams-with-fable-5-2/).
+In it, a lead and 999 helpers coordinated through Git and a shared database, and the lead created tables
+for announcements, assignments, notes, subtasks, and landed work. crew uses the same five tables, for teams
+small enough to run on one computer.
+
+crew is an independent project. It isn't affiliated with or endorsed by Anthropic.
+
+## License
+
+The code is available under the [MIT License](LICENSE). The sounds are public domain (CC0). For where each
+one comes from, see [Sound sources](docs/sounds.md).

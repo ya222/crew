@@ -31,6 +31,64 @@ def run(cwd, *command, ok=True, env=None, **kwargs):
     return result.stdout
 
 
+SCRIPT_TOKEN = re.compile(r"""//[^\n]*|/\*.*?\*/  # Comments, then regular expressions, which can only follow these characters.
+    |(?<=[(,=:\[!&|?{};\n])\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/[a-z]*
+    |(?P<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(?P<mark>[`{}])""", re.S | re.X)
+TEMPLATE_PART = re.compile(r"(?:\\.|\$(?!\{)|[^\\`$])*(`|\$\{)", re.S)
+# Words that the boards no longer use, each for something that words.js has another word for.
+RETIRED = re.compile(r"\b(finished|lost|(?:ran|runs|run) out|timed out|(?:gave|gives|given) back|gave up|(?:free|ready) to claim"
+                     r"|last action|latest events|join NAME)\b", re.I)
+
+
+def script_strings(script):
+    """The text of every string in a script. The parts of a template become one text, with {} for each value in it."""
+    texts, open_marks, at = [], [], 0
+    while token := SCRIPT_TOKEN.search(script, at):
+        at, mark, before = token.end(), token["mark"], None
+        if token["text"]:
+            texts.append(token["text"][1:-1])
+        elif mark == "{":
+            open_marks.append(None)
+        elif mark == "`":
+            before = ""
+        elif mark == "}":
+            before = open_marks.pop()
+        if before is not None:
+            part = TEMPLATE_PART.match(script, at)
+            at, before = part.end(), before + part[0][:-len(part[1])]
+            if part[1] == "`":
+                texts.append(before)
+            else:
+                open_marks.append(before + "{}")
+    assert not open_marks, "a string or a bracket has no end"
+    return texts
+
+
+def page_texts(page):
+    """What a page can say: the strings in its scripts, its own text, and the labels in its HTML."""
+    html = re.sub(r"<(script|style)\b.*?</\1>|<!--.*?-->", "", page, flags=re.S)
+    return [text for script in re.findall(r"<script>(.*?)</script>", page, re.S) for text in script_strings(script)] \
+        + re.findall(r'\s(?:title|placeholder|alt|aria-label)="([^"]*)"', html) + re.findall(r">([^<]+)<", html)
+
+
+def wrong_words(page, shared):
+    """The texts in a page that use a retired word, or that repeat one of the shared words instead of taking it."""
+    classes = set(re.findall(r"\.([a-z][\w-]*)", " ".join(re.findall(r"<style>(.*?)</style>", page, re.S))))
+    # Alone, or with only a value or a mark on each side. Inside a longer sentence, the same words are part of the sentence.
+    phrases = re.compile(r"(^|[\n{}().,:;#])\s*(%s)\s*($|[\n{}().,:;#])" % "|".join(
+        re.escape(word.rstrip(".")) for word in shared if " " in word), re.I)
+    single = {word for word in shared if " " not in word and word[0].isupper()}
+    wrong = []
+    for text in page_texts(page):
+        word = text.strip(" .,:")
+        # One small word is the name of a state, or a class if the page has it. Anything else is for people to read.
+        if re.fullmatch(r"[a-z-]*", word) and (word == text or word in classes):
+            continue
+        if RETIRED.search(text) or phrases.search(text) or word in single:
+            wrong.append(text)
+    return wrong
+
+
 class CrewTest(unittest.TestCase):
     check = "test ! -e broken"
 
@@ -116,9 +174,9 @@ class CrewTest(unittest.TestCase):
         with ThreadPoolExecutor() as pool:
             landing = pool.submit(self.crew, "land", "x", cwd=ada)
             time.sleep(1.5)
-            self.assertIn("landing now", self.crew("status"))
+            self.assertIn(", landing", self.crew("status"))
             landing.result()
-        self.assertNotIn("landing now", self.crew("status"))
+        self.assertNotIn(", landing", self.crew("status"))
 
     def test_failed_check_and_conflict_leave_main_alone(self):
         before = self.git("rev-parse", "main")
@@ -169,6 +227,30 @@ class CrewTest(unittest.TestCase):
         self.assertEqual(codes.count(0), 5)
         self.assertEqual(self.sql("SELECT COUNT(DISTINCT owner) FROM subtasks"), ["5"])
 
+    def test_agents_that_join_together_get_different_names(self):
+        with ThreadPoolExecutor(8) as pool:
+            joined = list(pool.map(lambda _: self.crew("join"), range(8)))
+        names = [re.search(r"Joined as (\S+)", output)[1] for output in joined]
+        self.assertEqual(sorted(names), sorted("ada grace alan hedy katherine edsger radia dennis".split()))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM agents"), ["8"])
+        for name in names:
+            self.assertTrue((self.root / ".crew/worktrees" / name / "app.txt").exists())
+
+    def test_names_come_from_the_chosen_set_and_are_never_reused(self):
+        config = self.root / ".crew/config.json"
+        config.write_text(config.read_text().replace('"pioneers"', '"cheerful"'))
+        self.assertIn("Joined as happy ", self.crew("join"))
+        happy = self.root / ".crew/worktrees/happy"
+        self.crew("leave", cwd=happy)
+        self.git("branch", "crew/snappy")
+        self.assertIn("Joined as zappy ", self.crew("join"))
+        self.assertIn("happy is taken", self.crew("join", "happy", ok=False))
+        self.assertIn("belongs to happy", self.crew("join", "other", cwd=happy, ok=False))
+        self.assertIn("Joined as happy ", self.crew("join", cwd=happy))
+        config.write_text(config.read_text().replace('"cheerful"', '"rude"'))
+        self.assertIn("unknown names 'rude'", self.crew("join", ok=False))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM agents"), ["2"])
+
     def test_split_parent_waits_for_children_and_assignment_scopes_claims(self):
         self.crew("add", "elsewhere")
         self.crew("add", "big")
@@ -181,8 +263,34 @@ class CrewTest(unittest.TestCase):
             self.assertIn(child, self.crew("claim", cwd=ada))
             self.crew("done", "ok", cwd=ada)
         self.assertIn("in your assignment", self.crew("claim", cwd=ada, ok=False))
-        self.assertIn("child #3 left [done]", self.crew("show", "2"))
+        self.assertIn("subtask #3 left [done]", self.crew("show", "2"))
         self.assertIn("#1", self.crew("claim", "--any", cwd=ada))
+
+    def test_split_describes_its_children(self):
+        self.crew("add", "big")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.assertIn("titles: 2, descriptions: 1",
+                      self.crew("split", "one", "two", "--body", "first", cwd=ada, ok=False))
+        self.crew("split", "one", "two", "--body", "first", "--body", "second", cwd=ada)
+        self.assertEqual(self.sql("SELECT title, body FROM subtasks WHERE parent = 1"),
+                         ["one\tfirst", "two\tsecond"])
+        self.assertIn("first", self.crew("claim", cwd=ada))
+
+    def test_only_the_lead_edits_and_the_old_text_is_kept(self):
+        self.crew("add", "Exprot", "--body", "As CSV")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.assertIn("only the lead", self.crew("edit", "1", "--title", "x", cwd=ada, ok=False))
+        self.assertIn("ada is working on this", self.crew("edit", "1", "--title", "Export", "--body", ""))
+        self.assertIn("#1 Export", self.crew("show", "1"))
+        self.assertIn("changed while ada", self.crew("read", cwd=ada))
+        self.assertEqual(self.sql("SELECT detail FROM events WHERE action = 'edit'"),
+                         ['the title was "Exprot"; the description was "As CSV"'])
+        self.assertIn("already says", self.crew("edit", "1", "--title", "Export", ok=False))
+        self.assertIn("say what to change", self.crew("edit", "1", ok=False))
+        self.crew("done", "ok", cwd=ada)
+        self.assertIn("already done", self.crew("edit", "1", "--title", "x", ok=False))
 
     def test_dependencies_hold_back_a_task_and_its_children(self):
         self.crew("add", "store")
@@ -260,6 +368,92 @@ class CrewTest(unittest.TestCase):
         self.crew("claim", cwd=grace)
         self.assertEqual(self.sql("SELECT agent FROM events WHERE action = 'expire'"), ["ada"])
 
+    def pulse(self, event, run="r1", ok=True, **call):
+        """Sends what Claude Code sends its hooks. An agent sees the output when the hook does not exit with 0."""
+        call = {"hook_event_name": event, "session_id": "s", "agent_id": run, "cwd": str(self.root), **call}
+        return self.crew("pulse", input=json.dumps(call), ok=ok, env={"CLAUDE_PROJECT_DIR": str(self.root)})
+
+    def bash(self, command, output=""):
+        return {"tool_name": "Bash", "tool_input": {"command": command}, "tool_response": {"stdout": output}}
+
+    def left(self, task):
+        return int(self.sql(f"SELECT lease_until - strftime('%s', 'now') FROM subtasks WHERE id = {task}")[0])
+
+    def age(self, task, seconds):
+        import sqlite3
+        db = sqlite3.connect(self.root / ".crew/live.db")
+        db.execute("UPDATE subtasks SET lease_until = strftime('%s', 'now') + ? WHERE id = ?", (seconds, task))
+        db.commit()
+        db.close()
+
+    def test_using_any_tool_renews_the_claim_of_that_agent_only(self):
+        self.crew("add", "one")
+        self.crew("add", "two")
+        joined = self.crew("join", "ada")
+        ada, grace = self.root / ".crew/worktrees/ada", self.join("grace")
+        self.crew("claim", cwd=ada)
+        self.crew("claim", cwd=grace)
+        self.pulse("PostToolUse", "r-ada", **self.bash(".crew/crew join", joined))
+        self.pulse("PostToolUse", "r-grace", **self.bash(f"cd {grace} && .crew/crew note hi"))
+        self.age(1, 60)
+        self.age(2, 60)
+        self.pulse("PreToolUse", "r-ada", tool_name="WebSearch", tool_input={"query": "x"})
+        self.assertGreater(self.left(1), 1700)
+        self.assertLess(self.left(2), 61)
+        # The lead reading a helper's files, or a subagent that is not on the team, renews nothing.
+        self.pulse("PreToolUse", None, tool_name="Read", tool_input={"file_path": f"{grace}/app.txt"})
+        self.pulse("PreToolUse", "r-other", tool_name="Bash", tool_input={"command": f"ls {grace}"})
+        self.assertLess(self.left(2), 61)
+        self.pulse("PreToolUse", "r-own", cwd=str(grace), tool_name="Edit", tool_input={})
+        self.assertGreater(self.left(2), 1700)
+
+    def test_an_agent_is_told_once_that_it_was_stopped_or_lost_its_claim(self):
+        self.crew("add", "one")
+        ada, grace = self.join("ada"), self.join("grace")
+        self.crew("claim", cwd=ada)
+        self.pulse("PostToolUse", cwd=str(ada))
+        self.age(1, -5)
+        self.assertIn("your claim on #1 one expired", self.pulse("PostToolUse", ok=False))
+        self.assertEqual(self.pulse("PostToolUse"), "")
+        self.assertLess(self.left(1), 0)
+        self.crew("claim", cwd=grace)
+        self.assertIn("grace has the task now", self.pulse("PostToolUse", ok=False))
+        self.crew("stop", "off task", "--agent", "ada")
+        self.assertEqual(self.pulse("PreToolUse"), "")
+        self.assertIn("STOPPED: you are stopped: off task", self.pulse("PostToolUse", ok=False))
+        self.assertEqual(self.pulse("PostToolUse"), "")
+
+    def test_an_agent_that_finishes_while_holding_a_task_is_asked_to_settle_it(self):
+        self.crew("add", "one")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.pulse("PostToolUse", cwd=str(ada))
+        self.assertIn("you still hold #1 one", self.pulse("SubagentStop", ok=False))
+        self.assertEqual(self.pulse("SubagentStop"), "")
+        self.crew("done", "ok", cwd=ada)
+        self.crew("add", "two")
+        self.crew("claim", cwd=ada)
+        self.assertIn("you still hold #2 two", self.pulse("SubagentStop", ok=False))
+        self.assertTrue((self.root / ".crew/runs").is_dir())
+        self.crew("done", "ok", cwd=ada)
+        self.crew("leave", cwd=ada)
+        self.assertFalse((self.root / ".crew/runs").exists())
+
+    def test_agent_hooks_join_existing_settings(self):
+        settings = self.root / ".claude/settings.json"
+        ours = json.loads(settings.read_text())
+        self.assertEqual(set(ours["hooks"]), {"PreToolUse", "PostToolUse", "Stop", "SubagentStop"})
+        theirs = {"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say hi"}]}]}}
+        settings.write_text(json.dumps(theirs))
+        for _ in range(2):
+            run(SOURCE, "./crew", "upgrade", str(self.root))
+        merged = json.loads(settings.read_text())
+        self.assertEqual(merged["model"], "opus")
+        self.assertEqual([h["command"] for g in merged["hooks"]["Stop"] for h in g["hooks"]][0], "say hi")
+        self.assertEqual([len(groups) for groups in merged["hooks"].values()], [2, 1, 1, 1])
+        settings.write_text("{ // a comment")
+        self.assertIn("not valid JSON", run(SOURCE, "./crew", "upgrade", str(self.root), ok=False))
+
     def test_done_refuses_to_strand_code(self):
         self.crew("add", "one")
         ada = self.join("ada")
@@ -298,7 +492,7 @@ class CrewTest(unittest.TestCase):
             self.crew("stop", "off task", "--agent", "ada", env={"CLAUDECODE": "1"})
             self.assertIn("branch crew/ada or uncommitted in .crew/worktrees/ada", waiting.result())
         self.assertIn("ada: stopped", self.crew("status", cwd=grace))
-        self.assertIn("Only ada is stopped", self.crew("status", cwd=grace))
+        self.assertIn("ada stopped by lead at ", self.crew("status", cwd=grace))
         self.crew("done", "ok", cwd=grace)
         self.assertIn("every task is done", self.crew("claim", "--wait", "1", cwd=grace, ok=False))
         self.crew("stop", "enough")
@@ -376,6 +570,24 @@ class CrewTest(unittest.TestCase):
         config.write_text(config.read_text().replace('"tower"', '"fancy"'))
         self.assertIn("unknown board 'fancy'", self.crew("board", ok=False))
 
+    def test_boards_take_their_words_from_words_js(self):
+        words = (SOURCE / "boards/words.js").read_text()
+        shared = {text for text in script_strings(words.split("\nreturn ")[1].split("\n})();")[0]) if re.fullmatch(r"[\w ,.]+", text)}
+        self.assertLessEqual({"Claim expired", "tasks done", "Last seen", "No claims yet.", "State"}, shared)
+        self.assertEqual([text for text in script_strings(words) if RETIRED.search(text)], [])
+        boards = [path for path in (SOURCE / "boards").glob("*.html")]
+        self.assertEqual(len(boards), 6)
+        for board in boards:
+            page = board.read_text()
+            self.assertEqual(wrong_words(page, shared), [], board.name)
+            for mistake in ('h("b", {}, "Last seen")', 'h("p", {}, `${name} lost #${id}`)', '[n, " finished"]', '"State"',
+                            '`${a ? `claim expired ${b}` : ""}`'):
+                self.assertEqual(len(wrong_words(page.replace("<script>\n", f"<script>\n{mistake};\n", 1), shared)), 1, mistake)
+            for fine in ('// It ran out, "State"', 'x.className = "lost"', "const finished = tasks.lost;", '/"State"/.test(x)'):
+                self.assertEqual(wrong_words(page.replace("<script>\n", f"<script>\n{fine}\n", 1), shared), [], fine)
+            self.assertEqual(wrong_words(page.replace("<body>", '<body><p title="Last seen">Full history</p><i>Notes</i>'), shared),
+                             ["Last seen", "Notes"])
+
     def test_board_serves_live_state(self):
         for title in ("big", "stuck"):
             self.crew("add", title)
@@ -397,10 +609,18 @@ class CrewTest(unittest.TestCase):
         def page(path):
             return urllib.request.urlopen(url + path).read()
 
-        designs = state()["designs"]
-        self.assertEqual(designs, ["transit", "headquarters", "tower", "classic"])
-        self.assertEqual(len({page(f"/{name}") for name in designs}), 4)
+        designs = [design["name"] for design in state()["designs"]]
+        self.assertEqual(designs[0], "transit")
+        self.assertEqual(len({page(f"/{name}") for name in designs}), 6)
         self.assertEqual(page("/"), page("/transit"))
+        events = re.findall(r'^  (\w+): \["(?:problems|progress|activity)"', page("/sound.js").decode(), re.M)
+        self.assertEqual(len(events), 14)
+        for name in designs:
+            for event in events:
+                self.assertGreater(len(page(f"/sounds/{name}/{event}.mp3")), 1000)
+        for script in ("/sound.js", "/theme.js", "/words.js"):
+            self.assertIn(b"const Crew", page(script))
+            self.assertTrue(all(f'src="{script}"'.encode() in page(f"/{name}") for name in designs))
         self.assertEqual([t["state"] for t in state()["tasks"]],
                          ["waiting", "claimed", "waiting", "ready"])
         self.assertEqual(state()["tasks"][2]["needs"], [2])

@@ -1,0 +1,38 @@
+name: demo
+
+# Builds the live demo and publishes it to GitHub Pages. Started by hand from the Actions tab.
+# Before the first run, set Settings > Pages > Source to "GitHub Actions".
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest  # Has the Chrome that takes the pictures, and the Node.js that a test needs.
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check that the replay is what crew says
+        run: python3 test_demo.py
+      - name: Build the site
+        run: python3 tools/build_demo.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

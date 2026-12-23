@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import fcntl
 import graphlib
+import itertools
 import json
 import os
 import re
@@ -56,7 +57,7 @@ PRAGMA user_version = 2;
 SCHEMA_VERSION = 2
 MIGRATIONS = {1: DEPENDS}  # Statement that takes a database from this version to the next.
 
-# Unfinished tasks that {task} waits for: its children, and what it or any task above it needs.
+# The tasks that {task} waits for: its subtasks, and what it or any task above it needs.
 BLOCKERS = """WITH RECURSIVE up(id) AS (
         SELECT {task} UNION SELECT s.parent FROM subtasks s JOIN up ON s.id = up.id
         WHERE s.parent IS NOT NULL)
@@ -71,7 +72,25 @@ LEAD = "lead"
 PERSON = "person"
 TEAM = "*"
 SNAPSHOT = ".crew/crew.db"
-DESIGNS = ("transit", "headquarters", "tower", "classic")  # The first is the default.
+DESIGNS = {  # The first is the default.
+    "transit": "Transit", "lineage": "Lineage", "layers": "Layers",
+    "headquarters": "Headquarters", "tower": "Control tower", "classic": "Classic"}
+DEFAULT_DESIGN = next(iter(DESIGNS))
+# Names for agents that join without one, handed out in this order. The first set is the default.
+NAMES = {
+    "pioneers": """
+        ada grace alan hedy katherine edsger radia dennis margaret ken barbara konrad annie niklaus
+        gladys alonzo frances haskell evelyn john mary vint sophie jerry adele george lynn douglas
+        dorothy clarence joan ivan betty kurt shafi charles emmy robin jean leslie ruth tony kay
+        blaise anita bjarne marlyn maurice cynthia guido rozsa butler""",
+    "cheerful": """
+        happy snappy zappy sunny funny bunny lucky plucky ducky jolly holly polly merry berry cheery
+        zippy skippy breezy cozy rosy posy fizzy whizzy jazzy snazzy dandy sandy nifty swifty thrifty
+        bubbly cuddly snuggly giggly wiggly sparky chirpy starry sparkly twinkly peppy poppy hearty
+        bonny lively wavy ziggy twiggy speedy tidy mighty witty smiley buddy bouncy zesty groovy
+        friendly kindly trusty""",
+}
+DEFAULT_NAMES = next(iter(NAMES))
 AGENT_ENV = ("CLAUDECODE", "AI_AGENT")
 SECTION = """## Working as a team (crew)
 
@@ -86,6 +105,16 @@ python3 "$root/.crew/crew" guard <<< "$refs"
 HOOKS = {
     "reference-transaction": '[ "$1" = prepared ] || exit 0\n' + GUARD,
     "pre-push": GUARD,
+}
+
+# Claude Code runs these around every tool an agent uses, and when an agent is about to finish. The folder only exists
+# while a team is active, so other sessions don't wait for Python to start.
+PULSE = '[ ! -d "$CLAUDE_PROJECT_DIR"/.crew/runs ] || python3 "$CLAUDE_PROJECT_DIR"/.crew/crew pulse'
+AGENT_HOOKS = {
+    "PreToolUse": {"type": "command", "command": PULSE, "async": True},
+    "PostToolUse": {"type": "command", "command": PULSE, "timeout": 30},
+    "Stop": {"type": "command", "command": PULSE, "timeout": 30},
+    "SubagentStop": {"type": "command", "command": PULSE, "timeout": 30},
 }
 
 
@@ -147,6 +176,12 @@ def log(db, agent, action, task=None, detail="", at=None):
                (at or int(time.time()), agent, action, task, detail))
 
 
+def renew_claims(db, name, now, lease):
+    db.execute("UPDATE agents SET seen_at = ? WHERE name = ?", (now, name))
+    db.execute("UPDATE subtasks SET lease_until = ? WHERE owner = ? AND state = 'claimed'"
+               " AND lease_until > ?", (now + lease, name, now))
+
+
 def find_blockers(db, task_id):
     return [row["id"] for row in db.execute(
         BLOCKERS.format(task=":task") + " ORDER BY 1", {"task": task_id})]
@@ -166,7 +201,8 @@ class Crew:
         self.main = config["main"]
         self.check = config["check"]
         self.lease = config["lease_minutes"] * 60
-        self.board = config.get("board", DESIGNS[0])
+        self.board = config.get("board", DEFAULT_DESIGN)
+        self.names = config.get("names", DEFAULT_NAMES)
         self.db = open_db(self.live)
         migrate(self.db)
         self.name = self.identify()
@@ -202,11 +238,7 @@ class Crew:
             raise CrewError(f"only the lead can do this, from {self.root}")
 
     def renew(self, db=None):
-        now, db = int(time.time()), db or self.db
-        db.execute("UPDATE agents SET seen_at = ? WHERE name = ?", (now, self.name))
-        db.execute(
-            "UPDATE subtasks SET lease_until = ? WHERE owner = ? AND state = 'claimed'"
-            " AND lease_until > ?", (now + self.lease, self.name, now))
+        renew_claims(db or self.db, self.name, int(time.time()), self.lease)
 
     def task(self, task_id):
         row = self.db.execute("SELECT * FROM subtasks WHERE id = ?", (task_id,)).fetchone()
@@ -239,7 +271,7 @@ class Crew:
         rows = self.db.execute("SELECT id FROM subtasks WHERE parent = ? AND state <> 'done'",
                                (task_id,)).fetchall()
         if rows:
-            raise CrewError(f"#{task_id} has unfinished children: "
+            raise CrewError(f"#{task_id} has subtasks that are not done: "
                             + ", ".join(f"#{row['id']}" for row in rows))
 
     def blockers(self, task_id):
@@ -306,7 +338,27 @@ def copy_program(folder):
     shutil.copy(source / "crew", folder / "crew")
     shutil.copytree(source / "boards", folder / "boards", dirs_exist_ok=True)
     (folder / "board.html").unlink(missing_ok=True)  # Earlier versions had a single board.
-    shutil.copy(source / "INSTRUCTIONS.md", folder / "AGENTS.md")
+    shutil.copy(source / "template/AGENTS.md", folder / "AGENTS.md")
+
+
+def ignore_local_files(folder):
+    (folder / ".gitignore").write_text("live.db*\nland.lock\nruns/\nworktrees/\n")
+
+
+def add_agent_hooks(root):
+    """Add crew's hooks to the project's Claude Code settings, and leave everything else there alone."""
+    path = root / ".claude/settings.json"
+    try:
+        settings = json.loads(path.read_text()) if path.exists() else {}
+    except json.JSONDecodeError as error:
+        raise CrewError(f"{path} is not valid JSON ({error}); fix it, then run this again") from error
+    hooks = settings.setdefault("hooks", {})
+    for event, hook in AGENT_HOOKS.items():
+        groups = hooks.setdefault(event, [])
+        if not any(PULSE == old.get("command") for group in groups for old in group["hooks"]):
+            groups.append({"hooks": [hook]})
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(settings, indent=2) + "\n")
 
 
 def cmd_upgrade(args):
@@ -318,7 +370,9 @@ def cmd_upgrade(args):
     if db.execute("SELECT 1 FROM agents WHERE active").fetchone():
         raise CrewError("agents are active; have them leave first, because their worktrees keep the"
                         " old version until they merge")
+    add_agent_hooks(root)
     copy_program(folder)
+    ignore_local_files(folder)
     migrate(db)
     db.close()
     print(f"Upgraded {root}. Review and commit the changed files before agents join.")
@@ -333,13 +387,14 @@ def cmd_install(args):
         raise CrewError(f"{folder} already exists; use `upgrade` to update it")
     main = git(root, "symbolic-ref", "--short", "HEAD")
     check_hooks(hooks_dir(root), main)
+    add_agent_hooks(root)
 
     folder.mkdir()
     copy_program(folder)
-    (folder / ".gitignore").write_text("live.db*\nland.lock\nworktrees/\n")
+    ignore_local_files(folder)
     (folder / "config.json").write_text(json.dumps({
         "main": main, "check": args.check, "lease_minutes": args.lease_minutes,
-        "board": args.board}, indent=2) + "\n")
+        "board": args.board, "names": args.names}, indent=2) + "\n")
 
     agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
     before = agents.read_text().rstrip() + "\n\n" if agents.exists() else ""
@@ -415,32 +470,50 @@ def write_snapshot(db, path, change=None):
 
 
 def cmd_join(crew, args):
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.name) or args.name in (LEAD, PERSON):
+    if args.name and (not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.name)
+                      or args.name in (LEAD, PERSON)):
         raise CrewError("names use lowercase letters, digits and hyphens,"
                         f" and cannot be `{LEAD}` or `{PERSON}`")
     if crew.name not in (None, LEAD):
         raise CrewError(f"this worktree already belongs to {crew.name}")
-    existing = crew.db.execute("SELECT * FROM agents WHERE name = ?", (args.name,)).fetchone()
+    if crew.here == crew.root and not git(crew.root, "ls-tree", crew.main, "--", ".crew/crew"):
+        raise CrewError(f"commit the .crew folder to {crew.main} before agents join")
     here = os.path.relpath(crew.here, crew.root)
-    if existing and (existing["active"] or existing["worktree"] != here):
-        raise CrewError(f"the name {args.name} is taken; pick another")
-
-    if crew.here == crew.root:
-        if not git(crew.root, "ls-tree", crew.main, "--", ".crew/crew"):
-            raise CrewError(f"commit the .crew folder to {crew.main} before agents join")
-        path, branch = crew.dir / "worktrees" / args.name, f"crew/{args.name}"
-        git(crew.root, "worktree", "add", "-b", branch, str(path), crew.main)
-    else:
-        path, branch = crew.here, git(crew.here, "symbolic-ref", "--short", "HEAD")
+    # One transaction, so that agents joining at the same moment never get the same name.
     with transaction(crew.db):
+        past = crew.db.execute("SELECT name FROM agents WHERE worktree = ?", (here,)).fetchone()
+        name = args.name or (past["name"] if past else free_name(crew))
+        if past and past["name"] != name:
+            raise CrewError(f"this worktree belongs to {past['name']}; run `join {past['name']}`")
+        if not past and crew.db.execute("SELECT 1 FROM agents WHERE name = ?", (name,)).fetchone():
+            raise CrewError(f"the name {name} is taken; pick another, or leave it out to get one")
+        if crew.here == crew.root:
+            path, branch = crew.dir / "worktrees" / name, f"crew/{name}"
+            git(crew.root, "worktree", "add", "-b", branch, str(path), crew.main)
+        else:
+            path, branch = crew.here, git(crew.here, "symbolic-ref", "--short", "HEAD")
         crew.db.execute(
             "INSERT INTO agents (name, worktree, branch, joined_at, seen_at)"
             " VALUES (:name, :worktree, :branch, :now, :now) ON CONFLICT (name) DO UPDATE"
             " SET active = 1, branch = excluded.branch, seen_at = excluded.seen_at",
-            {"name": args.name, "worktree": os.path.relpath(path, crew.root), "branch": branch,
+            {"name": name, "worktree": os.path.relpath(path, crew.root), "branch": branch,
              "now": int(time.time())})
-        log(crew.db, args.name, "join", detail=branch)
-    print(f"Joined as {args.name} on branch {branch}. Run every command from:\n{path}")
+        log(crew.db, name, "join", detail=branch)
+        for folder in (crew.dir, path / ".crew"):  # Turns the agent hooks on, wherever the session started.
+            (folder / "runs").mkdir(parents=True, exist_ok=True)
+    print(f"Joined as {name} on branch {branch}. Run every command from:\n{path}")
+
+
+def free_name(crew):
+    """The first name in the project's set that no agent or branch has had. Then ada-2, and so on."""
+    if crew.names not in NAMES:
+        raise CrewError(f"unknown names {crew.names!r} in config.json; use one of {', '.join(NAMES)}")
+    used = {row["name"] for row in crew.db.execute("SELECT name FROM agents")}
+    used.update(ref.removeprefix("crew/") for ref in git(
+        crew.root, "for-each-ref", "--format=%(refname:short)", "refs/heads/crew/").split())
+    names = NAMES[crew.names].split()
+    return next(name for turn in itertools.count(1) for name in
+                (names if turn == 1 else [f"{name}-{turn}" for name in names]) if name not in used)
 
 
 def cmd_leave(crew, args):
@@ -452,7 +525,7 @@ def cmd_leave(crew, args):
     else:
         name = crew.worker()
         if crew.held():
-            raise CrewError("finish or release your task before leaving")
+            raise CrewError("land your task, mark it done or release it before leaving")
     with transaction(crew.db):
         for task in crew.db.execute("SELECT id FROM subtasks WHERE owner = ?"
                                     " AND state = 'claimed'", (name,)).fetchall():
@@ -460,6 +533,8 @@ def cmd_leave(crew, args):
         crew.db.execute("DELETE FROM assign WHERE agent = ?", (name,))
         crew.db.execute("UPDATE agents SET active = 0 WHERE name = ?", (name,))
         log(crew.db, crew.actor, "leave", detail=name)
+        if not crew.db.execute("SELECT 1 FROM agents WHERE active").fetchone():
+            shutil.rmtree(crew.dir / "runs", ignore_errors=True)
     print(f"{name} left. The worktree and branch were kept.")
 
 
@@ -549,7 +624,7 @@ def cmd_after(crew, args):
         if claimed and crew.blockers(task["id"]):
             if task["owner"] != crew.name:
                 raise CrewError(f"{task['owner']} is working on #{task['id']}; it must be released"
-                                " before it can wait for unfinished tasks")
+                                " before it can wait for other tasks")
             give_up(crew, task["id"], "release", f"now waits for {needs}")
             print(f"Released #{task['id']}")
     print(f"#{task['id']} now comes after {needs}")
@@ -569,6 +644,8 @@ def cmd_claim(crew, args):
         crew.renew()  # Shows the lead that this agent is still here.
     print(f"Claimed #{row['id']} {row['title']}")
     show_details(crew, row)
+    print(f"The claim lasts {crew.lease // 60} minutes. Every crew command renews it, and in Claude Code"
+          " so does every tool you use.")
 
 
 def try_claim(crew, args):
@@ -577,7 +654,7 @@ def try_claim(crew, args):
     with transaction(crew.db):
         crew.require_running()
         if crew.held():
-            raise CrewError(f"you already hold #{crew.held()['id']}; finish, split or release it")
+            raise CrewError(f"you already hold #{crew.held()['id']}; land it, mark it done, split or release it")
         if args.task:
             crew.task(args.task)
             scope = "t.id = :task"
@@ -600,7 +677,7 @@ def try_claim(crew, args):
                 return None, "every task is done"
             if scope != "1":
                 return None, "no task is ready in your assignment; `claim --any` looks everywhere"
-            return None, f"no task is ready yet, but {left} are unfinished; try `claim --wait 5`"
+            return None, f"no task is ready yet, but {left} are not done; try `claim --wait 5`"
         if row["state"] == "claimed":
             log(crew.db, row["owner"], "expire", row["id"], at=row["lease_until"])
         crew.db.execute("UPDATE subtasks SET state = 'claimed', owner = ?, lease_until = ?"
@@ -621,7 +698,7 @@ def cmd_show(crew, args):
     print(f"#{task['id']} {task['title']} [{describe(crew, task)}]")
     show_details(crew, task)
     for child in crew.db.execute("SELECT * FROM subtasks WHERE parent = ? ORDER BY id", (task["id"],)):
-        print(f"  child #{child['id']} {child['title']} [{describe(crew, child)}]")
+        print(f"  subtask #{child['id']} {child['title']} [{describe(crew, child)}]")
 
 
 def give_up(crew, task_id, action, detail):
@@ -630,11 +707,40 @@ def give_up(crew, task_id, action, detail):
     log(crew.db, crew.actor, action, task_id, detail)
 
 
+def cmd_edit(crew, args):
+    crew.lead()
+    new = {key: value for key in ("title", "body") if (value := getattr(args, key)) is not None}
+    if not new:
+        raise CrewError("say what to change with --title or --body")
+    if not new.get("title", "x").strip():
+        raise CrewError("a task needs a title")
+    with transaction(crew.db):
+        task = crew.task(args.task)
+        if task["state"] == "done":
+            raise CrewError(f"#{task['id']} is already done")
+        old = [f"the {word} was {json.dumps(task[key], ensure_ascii=False) if task[key] else 'empty'}"
+               for key, word in (("title", "title"), ("body", "description"))
+               if key in new and new[key] != task[key]]
+        if not old:
+            raise CrewError("that is what the task already says")
+        for key, value in new.items():
+            crew.db.execute(f"UPDATE subtasks SET {key} = ? WHERE id = ?", (value, task["id"]))
+        log(crew.db, crew.actor, "edit", task["id"], "; ".join(old))
+        if task["state"] == "claimed" and task["lease_until"] > time.time():
+            add_note(crew, task["id"], f"This task changed while {task['owner']} was working on it."
+                                       f" Read it again with `.crew/crew show {task['id']}`.")
+            print(f"{task['owner']} is working on this. A note on the task says that it changed.")
+    print(f"Edited #{task['id']}")
+
+
 def cmd_split(crew, args):
+    if args.body and len(args.body) != len(args.titles):
+        raise CrewError("give one --body for each title, in the same order"
+                        f" (titles: {len(args.titles)}, descriptions: {len(args.body)})")
     with transaction(crew.db):
         task = crew.current()
-        for title in args.titles:
-            crew.add_task(title, "", task["id"])
+        for title, body in itertools.zip_longest(args.titles, args.body, fillvalue=""):
+            crew.add_task(title, body, task["id"])
         give_up(crew, task["id"], "split", f"into {len(args.titles)}")
     print(f"#{task['id']} is released and becomes ready again when these are done.")
 
@@ -798,27 +904,117 @@ def cmd_guard(crew, args):
                         " use `.crew/crew land` from your worktree")
 
 
+# Agent hooks
+
+
+def cmd_pulse(args):
+    """Called by Claude Code's hooks. Using any tool renews an agent's claim, so only a dead one expires."""
+    call = json.load(sys.stdin)
+    root = Path(os.environ["CLAUDE_PROJECT_DIR"]).resolve()
+    if not (root / ".git").is_dir():  # Asking Git takes longer than all the rest, so only when needed.
+        root = main_checkout(root)
+    live = root / ".crew/live.db"
+    if not live.exists():
+        return  # A fresh clone, where nobody has set up a team.
+    db = open_db(live)
+    # Claude Code gives each subagent an ID. Without one, the call is from the session itself.
+    run = root / ".crew/runs" / re.sub(r"[^\w-]", "", call.get("agent_id") or call["session_id"])
+    known = json.loads(run.read_text()) if run.exists() else {"agent": None, "told": []}
+    name = caller(db, root, call)
+    if name and name != known["agent"]:
+        known = {"agent": name, "told": []}
+        save_run(run, known)
+    name = known["agent"]
+    if not name or not db.execute("SELECT 1 FROM agents WHERE name = ? AND active",
+                                  (name,)).fetchone():
+        return
+    now = int(time.time())
+    lease = json.loads((root / ".crew/config.json").read_text())["lease_minutes"] * 60
+    renew_claims(db, name, now, lease)
+    if call["hook_event_name"] != "PreToolUse":
+        news = pulse_news(db, name, now, finishing="Stop" in call["hook_event_name"])
+        news = [(key, text) for key, text in news if key not in known["told"]]
+        if news:
+            known["told"] += [key for key, _ in news]
+            save_run(run, known)
+            print("\n".join(f"crew: {text}" for _, text in news), file=sys.stderr)
+            sys.exit(2)  # Shows the message to the agent. When it is finishing, it carries on instead.
+
+
+def save_run(path, known):
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(known))
+
+
+def caller(db, root, call):
+    """The agent that made a tool call, if the call shows it: by joining, or by using crew from its worktree."""
+    response, command = call.get("tool_response"), (call.get("tool_input") or {}).get("command", "")
+    output = response.get("stdout", "") if isinstance(response, dict) else ""
+    if ".crew/crew" in command and (joined := re.search(r"^Joined as (\S+) on branch", output, re.M)):
+        return joined[1]
+    for agent in db.execute("SELECT name, worktree FROM agents WHERE active"):
+        worktree = os.path.normpath(root / agent["worktree"])
+        inside = f"{call.get('cwd', '')}/".startswith(f"{worktree}/")
+        if inside or ".crew/crew" in command and re.search(re.escape(worktree) + r"(?![\w-])", command):
+            return agent["name"]
+    return None
+
+
+def pulse_news(db, name, now, finishing):
+    """What an agent has to know now, as (key, text) pairs. It is told each one once."""
+    news = []
+    for stop in db.execute("SELECT * FROM stops WHERE target IN (?, ?)", (TEAM, name)):
+        who = "the whole team is" if stop["target"] == TEAM else "you are"
+        news.append((f"stop {stop['target']} {stop['at']}", f"STOPPED: {who} stopped: {stop['reason']}."
+                     " Leave your work as it is, stop, and report to your user."))
+    for task in db.execute("SELECT * FROM subtasks WHERE owner = ? AND state = 'claimed'", (name,)):
+        title = f"#{task['id']} {task['title']}"
+        if task["lease_until"] <= now:
+            news.append((f"expired {task['id']} {task['lease_until']}", f"your claim on {title} expired."
+                         f" To continue, run `.crew/crew claim {task['id']}` first."))
+        elif finishing:
+            news.append((f"holding {task['id']}", f"you still hold {title}. Before you finish, `land` it, mark"
+                         " it `done`, or `release` it with a reason, so that it does not wait for you."))
+    last = db.execute("SELECT * FROM events WHERE agent = ? AND action IN ('claim', 'expire', 'release',"
+                      " 'done', 'land', 'split') ORDER BY id DESC", (name,)).fetchone()
+    if last and last["action"] == "expire":
+        owner = db.execute("SELECT owner FROM subtasks WHERE id = ?", (last["task"],)).fetchone()["owner"]
+        news.append((f"taken {last['id']}", f"your claim on #{last['task']} expired, and {owner or 'nobody'}"
+                     " has the task now. Stop working on it, and claim another."))
+    return news
+
+
 # Reading
 
 
+def span(seconds):
+    """How long, the way the board writes it (see boards/words.js): 25s, 4m, 3h 53m, 2d 4h."""
+    minutes, hours = seconds // 60, seconds // 3600
+    if hours >= 24:
+        return f"{hours // 24}d {hours % 24}h"
+    return f"{seconds}s" if minutes < 1 else f"{minutes}m" if hours < 1 else f"{hours}h {minutes % 60}m"
+
+
 def ago(at):
-    minutes = (int(time.time()) - at) // 60
-    return f"{minutes}m ago" if minutes < 120 else f"{minutes // 60}h ago"
+    return f"{span(max(0, int(time.time()) - at))} ago"
 
 
 def describe(crew, task):
     if task["state"] == "open" and crew.blockers(task["id"]):
         return "waiting for " + ", ".join(f"#{blocker}" for blocker in crew.blockers(task["id"]))
     if task["state"] != "claimed":
-        return task["state"]
-    left = (task["lease_until"] - int(time.time())) // 60
-    return f"{task['owner']}, {left}m left" if left >= 0 else f"expired, was {task['owner']}"
+        return "ready" if task["state"] == "open" else task["state"]
+    left = task["lease_until"] - int(time.time())
+    return f"{task['owner']}, {span(left)} left" if left > 0 else f"claim expired, was with {task['owner']}"
 
 
 def cmd_status(crew, args):
     for stop in crew.db.execute("SELECT * FROM stops ORDER BY target"):
-        who = "The whole team" if stop["target"] == TEAM else f"Only {stop['target']}"
-        print(f"{who} is stopped ({ago(stop['at'])}): {stop['reason']}")
+        who, target = ("The whole team", "team") if stop["target"] == TEAM else (stop["target"],) * 2
+        by = crew.db.execute("SELECT agent FROM events WHERE action = 'stop' AND detail = ? ORDER BY id DESC",
+                             (f"{target}: {stop['reason']}",)).fetchone()["agent"]
+        at = time.strftime("%H:%M", time.localtime(stop["at"]))
+        print(f"{who} stopped by {by} at {at}, {ago(stop['at'])}: {stop['reason']}")
     print("Agents")
     for agent in crew.db.execute(
             "SELECT a.name, a.worktree, g.task FROM agents a LEFT JOIN assign g ON g.agent = a.name"
@@ -832,10 +1028,10 @@ def cmd_status(crew, args):
                                   " ORDER BY id DESC", (agent["name"],)).fetchone()
         doing = f"#{held['id']} {held['title']} ({describe(crew, held)})" if held else "idle"
         if held and landing and landing["action"] == "land-start":
-            doing += ", landing now"
+            doing += ", landing"
         if stop:
             doing = f"stopped, {doing}" if held else "stopped"
-        area = f" [assigned #{agent['task']}]" if agent["task"] else ""
+        area = f" [assigned to #{agent['task']}]" if agent["task"] else ""
         print(f"  {agent['name']}{area}: {doing}")
     print("\nReady")
     for task in crew.db.execute(f"SELECT t.* FROM subtasks t WHERE {READY} ORDER BY t.id",
@@ -942,7 +1138,8 @@ def board_state(crew):
             task["state"] = "ready" if task["id"] in ready else "waiting"
 
     state = {
-        "designs": DESIGNS, "project": crew.root.name, "main": crew.main, "now": now, "lease": crew.lease,
+        "designs": [{"name": name, "label": label} for name, label in DESIGNS.items()],
+        "project": crew.root.name, "main": crew.main, "now": now, "lease": crew.lease,
         "tasks": tasks, "claims": claims, "events": events[-300:],
         "stops": rows("SELECT * FROM stops"),
         "agents": rows("SELECT a.name, a.branch, a.active, a.joined_at, a.seen_at,"
@@ -979,6 +1176,7 @@ def cmd_board(crew, args):
     if default not in DESIGNS:
         raise CrewError(f"unknown board {default!r} in config.json; use one of {', '.join(DESIGNS)}")
     pages = {"/": default, **{f"/{name}": name for name in DESIGNS}}
+    sounds = {f"/{path.relative_to(folder)}": path for path in folder.glob("sounds/*/*.mp3")}
     hosts = {f"127.0.0.1:{args.port}", f"localhost:{args.port}"}
 
     class Handler(BaseHTTPRequestHandler):
@@ -991,6 +1189,10 @@ def cmd_board(crew, args):
             elif url.path in pages:
                 page = folder / f"{pages[url.path]}.html"
                 self.reply("text/html; charset=utf-8", page.read_bytes())
+            elif url.path in ("/sound.js", "/theme.js", "/words.js"):
+                self.reply("text/javascript; charset=utf-8", (folder / url.path[1:]).read_bytes())
+            elif url.path in sounds:
+                self.reply("audio/mpeg", sounds[url.path].read_bytes())
             elif url.path == "/api/state":
                 self.reply("application/json", json.dumps(board_state(crew)).encode())
             elif url.path == "/api/history" and list(query) in (["agent"], ["task"]):
@@ -1037,13 +1239,15 @@ def parse(argv):
     sub.add_argument("target")
     sub.add_argument("--check", required=True, help="shell command that must pass before landing")
     sub.add_argument("--lease-minutes", type=int, default=30)
-    sub.add_argument("--board", choices=DESIGNS, default=DESIGNS[0], help="design of the live board")
+    sub.add_argument("--board", choices=list(DESIGNS), default=DEFAULT_DESIGN, help="design of the live board")
+    sub.add_argument("--names", choices=list(NAMES), default=DEFAULT_NAMES,
+                     help="names for agents that join without one")
     sub = command("upgrade", cmd_upgrade, "update crew in a project (run from the crew repo)")
     sub.add_argument("target")
     command("init", cmd_init, "set up hooks and the local database in a fresh clone")
 
     sub = command("join", cmd_join, "join the team, creating a worktree if run in the main checkout")
-    sub.add_argument("name")
+    sub.add_argument("name", nargs="?", help="leave out to be given one")
     sub = command("leave", cmd_leave, "leave the team; the lead can name a dead agent")
     sub.add_argument("name", nargs="?")
     sub = command("announce", cmd_announce, "lead: post orders to the whole team")
@@ -1071,16 +1275,22 @@ def parse(argv):
     sub.add_argument("--any", action="store_true", help="look outside your assignment")
     sub.add_argument("--wait", type=float, default=0, metavar="MINUTES",
                      help="keep trying until a task is ready, every task is done, or time runs out")
-    sub = command("show", cmd_show, "show one task with its notes and children")
+    sub = command("show", cmd_show, "show one task with its notes and subtasks")
     sub.add_argument("task", type=int)
-    sub = command("split", cmd_split, "break your task into child tasks and release it")
+    sub = command("edit", cmd_edit, "lead: change a task's title or description")
+    sub.add_argument("task", type=int)
+    sub.add_argument("--title")
+    sub.add_argument("--body", help="the new description, replacing the old one")
+    sub = command("split", cmd_split, "break your task into subtasks and release it")
     sub.add_argument("titles", nargs="+")
-    sub = command("release", cmd_release, "give your task back")
+    sub.add_argument("--body", action="append", default=[], metavar="DESCRIPTION",
+                     help="description of a subtask: one for each title, in the same order")
+    sub = command("release", cmd_release, "release your task, so that anyone can claim it")
     sub.add_argument("reason")
     command("renew", cmd_renew, "extend your claim (every other command does this too)")
-    sub = command("done", cmd_done, "finish a task that produced no code")
+    sub = command("done", cmd_done, "mark a task done that needed no code")
     sub.add_argument("result")
-    sub = command("land", cmd_land, "check your branch, merge it into main and finish the task")
+    sub = command("land", cmd_land, "check your branch, merge it into main and mark the task done")
     sub.add_argument("summary")
 
     sub = command("note", cmd_note, "post to the notes board, on your task by default")
@@ -1091,19 +1301,22 @@ def parse(argv):
     command("status", cmd_status, "show agents, ready tasks and recent landings")
     sub = command("board", cmd_board, "serve the live board in a browser")
     sub.add_argument("--port", type=int, default=7420)
-    sub.add_argument("--design", choices=DESIGNS, help="override the project's design for this run")
+    sub.add_argument("--design", choices=list(DESIGNS), help="override the project's design for this run")
     command("tree", cmd_tree, "show every task as a tree")
     sub = command("sql", cmd_sql, "run a read-only query")
     sub.add_argument("query")
     command("snapshot", cmd_snapshot, "lead: write the committed copy of the database")
     command("guard", cmd_guard, "used by the Git hooks")
+    command("pulse", cmd_pulse, "used by the agent hooks")
     return parser.parse_args(argv)
 
 
 def main():
-    args = parse(sys.argv[1:])
+    # The hooks run on every tool call, so they skip building the command line parser.
+    pulse = sys.argv[1:] == ["pulse"]
+    args = argparse.Namespace(command="pulse", function=cmd_pulse) if pulse else parse(sys.argv[1:])
     try:
-        if args.command in ("install", "upgrade", "init"):
+        if args.command in ("install", "upgrade", "init", "pulse"):
             args.function(args)
         else:
             args.function(Crew(), args)

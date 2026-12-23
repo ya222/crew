@@ -1,0 +1,145 @@
+"use strict";
+// The words of the boards. Every design takes its labels and sentences from here, so they all say the same thing. A design
+// decides how words look, and may start one with a capital or not, but never uses others for the same thing.
+//
+// Sentences are lists of [kind, value], so that a design can turn names and tasks into links. The kinds are: "agent" (a
+// name), "task" (an ID, shown with its title), "id" (an ID, shown short), "verb", "alarm" (what went wrong), "quiet" (what
+// an agent or person wrote about it), and "text".
+//
+//   CrewWords.event(event, tasks, about)      What happened. `tasks` is a Map of tasks by ID, and `about` is what the page
+//                                             is already about: { agent, task }.
+//   CrewWords.eventText(event, tasks)         The same as plain text, for the filter.
+//   CrewWords.stopped(stop, by, at, now)      Who stopped whom, and why. `at` is the time of day as the design writes it.
+//   CrewWords.expired(task, now)              Whose claim expired, and what that means.
+//   CrewWords.failed(event, now)              Whose landing failed, and why.
+//   CrewWords.last(claim, tasks, now)         What an agent without a task did last.
+//   CrewWords.inherited(parent, owner)        Why a subtask waits for what its parent comes after. `owner` only if it is held.
+//   CrewWords.took(outcome, seconds, from)    How a claim ended, how long it took and when it started.
+//   CrewWords.span(seconds)                   How long: 25s, 4m, 3h 53m, 2d 4h.
+//   CrewWords.when(at, now)                   When: 03:47, or Dec 23 03:47 if that is long ago. Also clock(at) and day(at).
+const CrewWords = (() => {
+
+const ON_TASK = {
+  add: "added", edit: "edited", claim: "claimed", release: "released",
+  "land-start": "started landing", "land-failed": "failed to land", land: "landed", note: "posted a note on",
+};
+const ALARMS = ["land-failed", "stop"];
+
+function sentence(e, tasks, about) {
+  const words = e.body ?? e.detail, quiet = words ? [["quiet", `: ${words}`]] : [];
+  const task = !e.task ? null : e.task === about.task ? ["text", "this task"] : tasks.has(e.task) ? ["task", e.task] : ["text", `#${e.task}`];
+  const whom = name => name === "team" ? ["text", "the whole team"] : ["agent", name];
+  switch (e.action) {
+    case "join": return ["joined on", ["text", ` ${e.detail}`]];
+    case "leave": return e.detail === e.agent ? ["left the team"] : ["marked", ["text", " "], whom(e.detail), ["text", " as left"]];
+    case "announce": return ["announced", ...quiet];
+    case "assign": return ["assigned", ["text", " "], whom(e.detail), ["text", " to "], task];
+    case "after": return ["changed what", ["text", " "], task, ["text", " comes after: "],
+      ...e.detail.split(/(#\d+)/).filter(Boolean).map(part => /^#\d+$/.test(part) ? ["id", Number(part.slice(1))] : ["text", part])];
+    case "split": return ["split", ["text", " "], task, ["text", ` ${e.detail || "into"} ${e.detail === "into 1" ? "subtask" : "subtasks"}`]];
+    case "done": return ["marked", ["text", " "], task || ["text", "a task"], ["text", " done"], ...quiet];
+    case "stop": { const [, name, why] = e.detail.match(/^([^:]*): ([^]*)$/); return ["stopped", ["text", " "], whom(name), ["quiet", `: ${why}`]]; }
+    case "resume": return ["resumed", ["text", " "], whom(e.detail)];
+    case "restore": return ["restored the database", ["text", ` ${e.detail}`]];
+    case "release": {
+      // Only the lead or a person releases a task for someone else. An agent's own words are its reason.
+      const [, name, why, rest] = ["lead", "person"].includes(e.agent) && e.detail.match(/^([a-z0-9-]+) (was stopped|left)(?:; ([^]*))?$/) || [];
+      if (name) return ["released", ["text", " "], task, ["text", " because "], whom(name), ["text", ` ${why}.`],
+        ...rest ? [["quiet", ` ${rest[0].toUpperCase()}${rest.slice(1)}.`]] : []];
+    }
+  }
+  const known = e.task && tasks.get(e.task)?.title === words || e.action === "add";  // The title is already in the sentence.
+  if (!task) return [e.action === "note" ? "posted a note" : ON_TASK[e.action] || e.action, ...quiet];
+  return [ON_TASK[e.action] || e.action, ["text", " "], task, ...known ? [] : quiet];
+}
+
+function event(e, tasks, about = {}) {
+  if (e.action === "expire") {
+    const own = e.agent === about.agent, task = e.task === about.task ? ["text", "this task"] : ["task", e.task];
+    return [...own ? [["text", "Claim on "]] : [["agent", e.agent], ["text", "'s claim on "]], task, ["text", " "], ["alarm", "expired"]];
+  }
+  const [verb, ...rest] = sentence(e, tasks, about), kind = ALARMS.includes(e.action) ? "alarm" : "verb";
+  if (e.agent === about.agent) return [[kind, verb[0].toUpperCase() + verb.slice(1)], ...rest];
+  return [["agent", e.agent], ["text", " "], [kind, verb], ...rest];
+}
+const eventText = (e, tasks) => event(e, tasks).map(([kind, value]) => kind === "task" ? `#${value} ${tasks.get(value).title}` : kind === "id" ? `#${value}` : value).join("");
+
+function span(seconds) {
+  const s = Math.max(0, Math.round(seconds)), m = Math.floor(s / 60), hours = Math.floor(s / 3600);
+  return s < 60 ? `${s}s` : s < 3600 ? `${m}m` : s < 86400 ? `${hours}h ${m % 60}m` : `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+const CLOCK = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const DAY = new Intl.DateTimeFormat([], { month: "short", day: "numeric" });
+const clock = at => CLOCK.format(at * 1000), day = at => DAY.format(at * 1000);
+const recent = (at, now) => now - at < 64800 || day(at) === day(now);  // Within 18 hours the clock alone is clear, even past midnight.
+const when = (at, now) => recent(at, now) ? clock(at) : `${day(at)} ${clock(at)}`;
+
+const stopped = (stop, by, at, now) => [stop.target === "*" ? ["text", "The whole team"] : ["agent", stop.target], ["text", " "], ["alarm", "stopped"],
+  ...by ? [["text", " by "], ["agent", by]] : [], ["text", ` at ${at}, ${span(now - stop.at)} ago`], ["quiet", `: ${stop.reason}`]];
+const expired = (task, now) => [["agent", task.owner], ["text", "'s claim on "], ["id", task.id], ["text", " "], ["alarm", "expired"],
+  ["text", ` ${span(now - task.lease_until)} ago. ${task.waiting_for.length ? "It is waiting for other tasks." : "Anyone can claim it."}`]];
+const failed = (e, now) => [["agent", e.agent], ["text", " "], ["alarm", ON_TASK[e.action]], ["text", " "], ["id", e.task], ["text", ` ${span(now - e.at)} ago`], ["quiet", `: ${e.detail}`]];
+const last = (claim, tasks, now) => [...event({ action: claim.outcome, agent: claim.agent, task: claim.task, detail: "" }, tasks, { agent: claim.agent }), ["text", `${claim.outcome === "expire" ? "" : ","} ${span(now - claim.end)} ago`]];
+const inherited = (parent, owner) => [["text", "This is part of "], ["task", parent.id],
+  ["text", owner ? `, which now comes after these. ${owner} had already claimed this task and can carry on.` : ", which comes after these."]];
+
+return {
+  event, eventText, span, clock, day, recent, when, stopped, expired, failed, last, inherited,
+  // The state of a task, of an agent, and how a claim ended.
+  state: { waiting: "Waiting", ready: "Ready", claimed: "In progress", landing: "Landing", done: "Done", expired: "Claim expired" },
+  agent: { working: "Working", landing: "Landing", idle: "Idle", stopped: "Stopped", expired: "Claim expired", left: "Left" },
+  outcome: {
+    live: "In progress", landing: "Landing", land: "Landed", done: "Done, no code", split: "Split into subtasks",
+    release: "Released", stop: "Released by a stop", expire: "Claim expired",
+  },
+  free: "Free for anyone",
+  // An agent's figures.
+  figure: {
+    done: "tasks done", median: "median time per task", expired: "claims expired", released: "released or split",
+    busy: "of its time on tasks", failed: "failed landings", landed: "landed on main",
+    add: "tasks added", announce: "announcements made", stop: "stops given",  // Of the lead or a person.
+  },
+  one: {  // For a count of one.
+    done: "task done", expired: "claim expired", failed: "failed landing", add: "task added", announce: "announcement made",
+    stop: "stop given",
+  },
+  // Headings and labels.
+  label: {
+    back: "Back to the board", activity: "Activity", notes: "Notes", history: "History", timeline: "Timeline", claims: "Claims",
+    landed: "Landed", everyone: "To everyone", agents: "Agents", description: "Description", subtasks: "Subtasks",
+    partOf: "Part of", after: "Comes after", neededBy: "Needed by", waiting: "Waiting for", assigned: "Assigned to",
+    seen: "Last seen", joined: "Joined", branch: "Branch", addedBy: "Added by", left: "left", lastHour: "landed in the last hour",
+    task: "Task", state: "State", claim: "Claim", workingOn: "Working on", started: "Started", outcome: "Outcome", took: "Took",
+    commit: "Commit", summary: "Summary", about: "About this task", newest: "newest first", live: "Live", notLive: "Not updating",
+    onClaim: "left on its claim", timeLeft: "time left on a claim", onTasks: "Time on tasks",
+    filter: "Filter tasks and agents", design: "Board design", range: "Time shown", last: "Last",
+    agent: "Agent", doneBy: "Done by", wasWith: "Was with",  // Who has a task, by its state.
+  },
+  // What to say when there is nothing to show.
+  none: {
+    match: "No match.", tasks: 'No tasks yet. Add one with .crew/crew add "Title".', agents: "No agents yet. Start one and have it run .crew/crew join.", waiting: "No task is waiting.",
+    ready: "No task is ready.", claimed: "No task is in progress.", done: "No task is done yet.", notes: "No notes yet.",
+    activity: "Nothing has happened yet.", claims: "No claims yet.", inRange: "No claims in the time shown.", landed: "No landings yet.",
+    subtasks: "No subtasks.", held: "No task", free: "Every agent has a task.", assigned: "No assignment", median: "None yet", task: id => `There is no task #${id}.`,
+    agent: name => `No agent is called ${name}.`,
+  },
+  // The lead and a person at the terminal act too, but they are not agents and claim no tasks.
+  boss: {
+    lead: "Runs the team from the main checkout. It is not one of the agents that claim tasks.",
+    person: "A human at the terminal, not one of the agents.",
+  },
+  role: { lead: "Runs the team", person: "At the terminal" },
+  ranges: [[3600, "1 hour"], [14400, "4 hours"], [43200, "12 hours"], [172800, "2 days"]],
+  title: (project, page) => `${page ? `${page}, ` : ""}${project} crew`,
+  member: (agent, now) => `Branch ${agent.branch}\nJoined ${span(now - agent.joined_at)} ago, last seen ${span(now - agent.seen_at)} ago`,
+  took: (outcome, seconds, from) => `${outcome}, ${span(seconds)} from ${from}`,
+  share: (done, all) => `${done} of ${all}`,
+  expiredAgo: seconds => `expired ${span(seconds)} ago`,
+  carryOn: (owner, held, needs) => `${owner} claimed this before ${held} was set to come after ${needs}, and can carry on.`,
+  expires: (name, left) => `The claim expires in ${span(left)} unless ${name} runs a crew command`,
+  noHistory: reason => `Could not load the full history (${reason}).`,
+  hidden: count => `${count} older ${count === 1 ? "task" : "tasks"} hidden. Filter to find them.`,
+  offline: (reason, at) => `Not updating (${reason}). Is crew board still running?${at ? ` This is the board as of ${clock(at)}.` : ""}`,
+  loading: "Loading",
+};
+})();

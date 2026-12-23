@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crew</title>
+<link rel="icon" href="data:,">
+<script src="/theme.js"></script>
+<script src="/words.js"></script>
+<style>
+/* A stack read from top to bottom. What can be done now is the top row, and a task lies beneath
+   everything it waits for. The area of a box, and so the size of its title, follows how many tasks it
+   holds up. Every state has a word as well as a tone. */
+:root {
+  color-scheme: light;
+  --page: #f3f4f4; --ink: #15191c; --soft: #4b555b; --rule: #c3c9cc; --hover: #e3e7e9; --field: #ffffff;
+  --reach: #e6e9ea; --wait: #cfd5d8; --on-wait: #15191c; --wait-2: #414b51;
+  --open: #ffffff; --on-open: #15191c; --open-2: #4b555b; --edge: #15191c;
+  --claim: #a9c7ea; --on-claim: #0d1a28; --claim-2: #24394f; --level: #1757a6; --track: #83aadb;
+  --land: #1757a6; --on-land: #ffffff; --land-2: #dbe8f8; --land-level: #ffffff; --land-track: #4c80c0;
+  --spent: #f0bdb3; --on-spent: #2a100c; --spent-2: #5e261c;
+  --done: #15191c; --past: #15191c; --on-past: #f3f4f4; --main: #1757a6; --alert: #b3261a; --stop: #b3261a; --on-stop: #ffffff;
+}
+/* In the dark the stack is a dusk sky: work under way is the lit band at the top, what is landing is the brightest
+   thing in it, and waiting work sinks through plum towards the ground with every step down. Crimson is only for
+   trouble. */
+:root:where([data-theme="dark"]) {
+  color-scheme: dark;
+  --page: #1b0d1f; --ink: #fbeee6; --soft: #c4a8be; --rule: #4d2d50; --hover: #2f1934; --field: #130816;
+  --reach: #25132a; --wait: #33193a; --on-wait: #f8eaf0; --wait-2: #d6b9d0;
+  --open: #1b0d1f; --on-open: #fff3df; --open-2: #dcc3b5; --edge: #ffe3c2;
+  --claim: #f9ab82; --on-claim: #220f10; --claim-2: #562619; --level: #4b1230; --track: #d3845f;
+  --land: #fdebc9; --on-land: #220f10; --land-2: #5d4634; --land-level: #dc5327; --land-track: #e2ca9f;
+  --key: #64356a; --spent: #bd143d; --on-spent: #ffffff; --spent-2: #ffdbe1; --lapsed: #451226;
+  --done: #a67aa3; --past: #6a3f6e; --on-past: #fbeee6; --main: #ffc9a6; --alert: #ff8297; --stop: #bd143d;
+}
+:where([data-theme="dark"]) .s1 { --wait: #64356a; }
+:where([data-theme="dark"]) .s2 { --wait: #552c5b; }
+:where([data-theme="dark"]) .s3 { --wait: #47244d; }
+:where([data-theme="dark"]) .s4 { --wait: #3b1d41; }
+:where([data-theme="dark"]) .box.expired, :where([data-theme="dark"]) .k-expired { --edge: #ff8297; }
+:where([data-theme="dark"]) .o-live { --live: var(--claim); }
+* { box-sizing: border-box; }
+html { background: var(--page); }
+body {
+  margin: 0; height: 100vh; min-height: 700px; padding: 12px 24px 14px; display: flex; flex-direction: column; background: var(--page); color: var(--ink);
+  font: 12px/15px "Helvetica Neue", "Nimbus Sans", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums;
+}
+a { color: inherit; text-decoration: none; }
+button, select, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+h1, h2, h3, p, dl, dd { margin: 0; font-size: inherit; line-height: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+[tabindex="-1"]:focus { outline: none; }
+b, h2, th[scope=row] { font-weight: 700; }
+.soft { color: var(--soft); } .alert { color: var(--alert); font-weight: 700; } .main { color: var(--main); font-weight: 700; }
+.one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.r { text-align: right; }
+.link { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+a:not(.hit):not(.link):hover { text-decoration: underline; text-underline-offset: 2px; }
+code { font: 11.5px/15px "Ubuntu Sans Mono", ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+
+/* Head */
+#top { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr) auto; gap: 8px 28px; align-items: start; flex: none; }
+#figure { display: flex; gap: 12px; align-items: flex-start; white-space: nowrap; }
+#figure .big { font-size: 38px; line-height: 36px; font-weight: 700; letter-spacing: -.025em; } .reach .big { font-weight: 700; letter-spacing: -.03em; } .reach .last { font-size: var(--sub); line-height: var(--line); margin-top: 8px; } #figure p { padding-top: 3px; }
+#say { max-height: 45px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; max-width: 560px; padding-top: 1px; }
+#notices { display: grid; gap: 3px; max-height: 112px; overflow: auto; min-width: 0; }
+.notice { background: var(--stop); color: var(--on-stop); padding: 5px 10px; overflow-wrap: anywhere; min-height: 40px; align-content: center; }
+.notice :focus-visible { outline-color: currentColor; outline-offset: -1px; }
+.notice.failed { background: var(--ink); color: var(--page); }
+#tools { display: grid; grid-template-columns: auto auto auto auto; gap: 5px 10px; justify-content: end; }
+#home { font-size: 15px; line-height: 20px; max-width: 200px; } #fresh { grid-column: 2 / -1; line-height: 20px; color: var(--soft); text-align: right; white-space: nowrap; }
+#filter, #design { height: 25px; border: 1px solid var(--soft); border-radius: 0; background: var(--field); padding: 0 8px; margin: 0; }
+#filter { width: 140px; } #filter::placeholder { color: var(--soft); opacity: 1; } #design { cursor: pointer; font-weight: 700; padding: 0 4px; } #design:empty { visibility: hidden; }
+#bar { display: flex; height: 12px; margin-top: 10px; flex: none; } #bar i { display: block; height: 12px; min-width: 2px; }
+#key { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 5px 0 12px; flex: none; white-space: nowrap; } #key i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; }
+.k-done { background: var(--done); } .k-landing { background: var(--land); } .k-claimed { background: var(--claim); } 
+.k-waiting { background: var(--key, var(--wait)); } .k-expired { background: var(--spent); box-shadow: inset 0 0 0 2px var(--edge); } .k-ready { background: var(--open); box-shadow: inset 0 0 0 2px var(--edge); }
+
+#view { flex: 1; min-height: 0; display: flex; }
+.over { flex: 1; min-width: 0; display: grid; gap: 14px 28px; grid-template-columns: minmax(0, 1fr) minmax(300px, 23%); }
+.left { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; } .right { display: grid; gap: 16px; min-width: 0; min-height: 0; grid-template-rows: minmax(0, 1.75fr) minmax(0, 1fr); }
+.head { flex: none; display: flex; gap: 2px 14px; align-items: baseline; flex-wrap: wrap; padding-bottom: 4px; border-bottom: 2px solid var(--ink); }
+.sec { display: flex; flex-direction: column; min-width: 0; min-height: 0; } .sec.stackbox { flex: 1; }
+.list { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; padding: 3px 6px 0 0; }
+.low { flex: none; display: grid; gap: 28px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.none { color: var(--soft); padding: 4px 0; }
+
+/* The stack */
+.stack { flex: 1; min-height: 0; position: relative; }
+.stack > * { position: absolute; }
+.level { left: 0; right: 0; border-top: 1px solid var(--rule); } .level.first { border: 0; }
+.step > b { font-size: 20px; line-height: 21px; display: block; } .step > b { white-space: nowrap; } .step > b small { font-size: 12px; font-weight: 400; }
+.reach { background: var(--reach); }
+.aside { color: var(--soft); overflow: hidden; line-height: 14px; } .aside a { color: var(--ink); }
+.box { overflow: hidden; background: var(--bg); color: var(--fg); --two: var(--soft); isolation: isolate; }
+.box.waiting, .box.done { --bg: var(--wait); --fg: var(--on-wait); --two: var(--wait-2); }
+.box.done { --bg: var(--reach); --fg: var(--ink); --two: var(--soft); }
+.box.ready { --bg: var(--open); --fg: var(--on-open); --two: var(--open-2); box-shadow: inset 0 0 0 2px var(--edge); }
+.box.claimed { --bg: var(--claim); --fg: var(--on-claim); --two: var(--claim-2); --lv: var(--level); --tr: var(--track); }
+.box.landing { --bg: var(--land); --fg: var(--on-land); --two: var(--land-2); --lv: var(--land-level); --tr: var(--land-track); }
+.box.expired { --bg: var(--spent); --fg: var(--on-spent); --two: var(--spent-2); box-shadow: inset 0 0 0 2px var(--edge); }
+.box > * { position: absolute; }
+.box .kick, .box .foot, .box .many, .box .body { left: var(--in); right: 5px; font-size: var(--sub, 12px); line-height: var(--line, 14px); color: var(--two); } .box .body { white-space: pre-line; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; max-width: 46em; } .box .kick { top: 6px; display: flex; gap: 6px; white-space: nowrap; } .box .foot { bottom: 5px; }
+.kick .beside { margin-left: 8px; position: relative; z-index: 1; } .box .foot > div { overflow: hidden; overflow-wrap: anywhere; } .box b { color: var(--fg); } .box .foot a, .aside a { position: relative; z-index: 1; }
+.box .hit { left: var(--in); white-space: pre; font-weight: 700; } .box.waiting .hit, .box.done .hit { font-weight: var(--wait-weight, 400); }
+.box .kick { pointer-events: none; } .box .kick a { pointer-events: auto; } .box .hit::before { content: ""; position: absolute; inset: -999px; } .box .hit:focus-visible { outline: none; }
+.box:has(.hit:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; z-index: 3; overflow: hidden; }
+.box:has(.hit:hover) .hit { text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: .12em; }
+.gauge { left: 0; top: 0; bottom: 0; background: var(--tr); } .gauge i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--lv); }
+.gauge u { position: absolute; left: 0; right: 0; height: 1px; background: var(--bg); }
+.box .many { top: 6px; bottom: 5px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--two) transparent; } .many a { display: block; color: var(--fg); } .many a:focus-visible { outline-offset: -2px; }
+.off { opacity: .22; }
+.blank { font-weight: 700; letter-spacing: -.02em; } .blank small { display: block; font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: 0; margin-top: 8px; max-width: 620px; } .blank code { font-size: 13px; }
+
+.foot a:focus-visible, .aside a:focus-visible, .kick a:focus-visible { outline-width: 2px; outline-offset: -1px; outline-color: currentColor; }
+
+/* Tables and lists */
+table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+td, th { padding: 1px 10px 1px 0; text-align: left; font-weight: 400; vertical-align: top; } th { color: var(--soft); position: sticky; top: -3px; background: var(--page); z-index: 2; white-space: nowrap; }
+td:last-child, th:last-child { padding-right: 0; } td.r, th.r { text-align: right; }
+.agents td { height: 16px; padding-top: 0; } .agents tr.gone { color: var(--soft); }
+.ranges { display: flex; gap: 10px; margin-left: auto; } .ranges button { color: var(--soft); padding: 0 1px; } .ranges button:hover { color: var(--ink); } .ranges button[aria-pressed=true] { color: var(--ink); font-weight: 700; box-shadow: 0 2px 0 var(--ink); }
+.marks { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--soft); } .marks span { white-space: nowrap; } .marks i { display: inline-block; position: static; width: 14px; height: 9px; margin-right: 5px; vertical-align: -1px; }
+.list + .marks { padding-top: 4px; flex: none; }
+.life { position: relative; height: 11px; margin-top: 2px; background: linear-gradient(var(--rule), var(--rule)) 0 5px / 100% 1px no-repeat; }
+.life i { position: absolute; top: 0; height: 11px; min-width: 2px; }
+.o-land, .o-done { background: var(--done); } .o-live { background: var(--live, var(--level)); } .o-release, .o-split { background: var(--rule); border: 1px solid var(--soft); }
+.o-expire { background: var(--page); border: 2px solid var(--alert); } .o-done { background: var(--page); border: 2px solid var(--done); }
+.row { display: grid; grid-template-columns: 38px minmax(0, 1fr); padding: 1px 0; overflow-wrap: anywhere; } .row > time { color: var(--soft); }
+.fin { display: grid; grid-template-columns: 38px 30px minmax(0, 1fr) auto; gap: 0 7px; padding: 1.5px 0; } .fin > time { color: var(--soft); } .fin.hour { border-top: 1px solid var(--rule); }
+.note { padding: 2px 0 4px; overflow-wrap: anywhere; } .about { font-size: 14px; line-height: 20px; max-width: 640px; } .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding-top: 2px; } dt { color: var(--soft); } dd { overflow-wrap: anywhere; }
+.told .pre { display: none; } .page:not(.told) .pre + .facts { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rule); }
+
+/* One task and one agent */
+.page { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.page .head { gap: 2px 20px; } .page .stack { overflow: hidden auto; }
+.under { flex: none; min-height: 170px; display: grid; gap: 28px; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: fit-content(32vh); }
+.agent .under { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: minmax(0, 1fr); } .boss .under { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+.now { flex: none; display: grid; gap: 28px; grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 390px); height: clamp(190px, 27vh, 330px); }
+.name { font-weight: 700; letter-spacing: -.035em; white-space: nowrap; } .self { display: flex; flex-direction: column; gap: 5px; min-width: 0; } .self .soft { overflow-wrap: anywhere; } .state { font-size: 16px; line-height: 20px; font-weight: 700; }
+.doing { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 0; } .doing .stack { min-height: 90px; overflow: hidden; }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; } .figures > div { border-top: 1px solid var(--rule); padding-top: 5px; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.figures dd { font-size: 32px; line-height: 34px; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
+.line { flex: none; } .line .stack { flex: none; height: clamp(112px, 16vh, 220px); }
+.tick { top: 0; bottom: 0; border-left: 1px solid var(--rule); padding: 1px 0 0 4px; color: var(--soft); }
+.span { overflow: hidden; top: 20px; bottom: 0; padding: 4px 6px; line-height: 13px; background: var(--bg); color: var(--fg); } .span a::before { content: ""; position: absolute; inset: 0; } .span a:focus-visible { outline: none; } .span:has(a:focus-visible) { outline: 3px solid var(--ink); outline-offset: 1px; z-index: 2; }
+.span .t { display: block; white-space: pre; margin-top: 2px; } .span .w { position: absolute; left: 6px; right: 2px; bottom: 3px; color: var(--two); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--bg); }
+.span.o-land { --bg: var(--past); --fg: var(--on-past); --two: var(--on-past); } .span.o-live { --bg: var(--claim); --fg: var(--on-claim); --two: var(--claim-2); } .span.joining { --bg: var(--land); --fg: var(--on-land); --two: var(--land-2); } .span.o-done { --bg: var(--page); --fg: var(--ink); --two: var(--soft); }
+.span.o-release, .span.o-split { --bg: var(--wait); --fg: var(--on-wait); --two: var(--wait-2); border: 0; } .span.o-expire { --bg: var(--lapsed, var(--spent)); --fg: var(--on-spent); --two: var(--spent-2); }
+.took { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; } .took i { display: block; height: 7px; min-width: 2px; background: var(--soft); }
+.claims td { border-bottom: 1px solid var(--rule); padding-top: 2px; padding-bottom: 2px; overflow-wrap: anywhere; }
+.sum { display: block; color: var(--soft); }
+
+#tip { position: fixed; z-index: 10; pointer-events: none; max-width: 380px; padding: 5px 9px; background: var(--ink); color: var(--page); white-space: pre-line; overflow-wrap: anywhere; } #tip:empty { display: none; }
+
+@media (max-width: 1450px) { #top { column-gap: 20px; } .over, .low, .under, .now { column-gap: 22px; } #filter { width: 100px; } }
+@media (max-width: 1280px) { #top { grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 2; grid-row: 1; } #say { max-width: none; } #say:empty { display: none; } #say + #notices:empty { display: none; } }
+@media (max-width: 1200px) {
+  body { height: auto; padding: 12px 16px 24px; } #say, #notices { grid-column: 1 / -1; }
+  .over, .low, .under, .agent .under, .boss .under { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto !important; } .right { display: contents; }
+  .over .stackbox .stack { height: max(760px, 78vh); flex: none; } .page .stack { flex: none; } .task .stack { height: max(560px, 62vh); }
+  .list { max-height: 60vh; } .now { grid-template-columns: minmax(0, 1fr); height: auto; row-gap: 14px; } .doing .stack { height: 190px; flex: none; } .page .under .list { max-height: 50vh; }
+}
+@media (max-width: 859px) { #filter { width: 85px; } }
+@media (min-width: 860px) and (max-width: 1200px) { .low { grid-template-columns: repeat(2, minmax(0, 1fr)); } .over .right { display: grid; grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); column-gap: 22px; } }
+@media (min-width: 701px) and (max-width: 1200px) { .figures { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (forced-colors: active) { .box, .notice, .reach, .span { border: 1px solid; } }
+
+/* Sound. The legend is a stack too: what matters most lies on top, in the largest type. */
+#theme { --crew-theme-height: 25px; --crew-theme-line: var(--soft); --crew-theme-paper: var(--field); --crew-theme-on: var(--ink); --crew-theme-on-ink: var(--page); --crew-theme-radius: 0; display: flex; } #theme > button:hover { background: var(--hover); }
+#sound { --crew-sound-paper: var(--field); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--soft); --crew-sound-line: var(--soft); --crew-sound-hover: color-mix(in srgb, currentColor 13%, transparent); --crew-sound-accent: var(--level); --crew-sound-radius: 0; }
+#sound > button { height: 25px; padding: 0 7px; border-color: var(--soft); background: var(--field); font-weight: 700; } #sound > button:hover, #sound > button[aria-expanded=true] { background: var(--hover); } .crew-sound-label { padding-top: 1px; }
+#sound .crew-sound-panel { padding: 0; font-size: 12px; line-height: 15px; } #sound .crew-sound-panel :focus-visible { outline-color: currentColor; }
+.crew-sound-problem { padding: 10px 12px 0; color: var(--alert); } .crew-sound-volume { padding: 11px 12px 0; } #sound .crew-sound-levels { padding: 0 12px 9px; }
+#sound .crew-sound-group { --two: var(--spent-2); margin: 0; padding: 9px 12px 8px; border: 0; background: var(--spent); color: var(--on-spent); } #sound .crew-sound-heading { font-size: 22px; line-height: 25px; letter-spacing: -.02em; align-items: baseline; }
+#sound .crew-sound-group:nth-of-type(2) { --two: var(--claim-2); background: var(--claim); color: var(--on-claim); } #sound .crew-sound-group:nth-of-type(2) > .crew-sound-heading { font-size: 17px; line-height: 20px; }
+#sound .crew-sound-group:nth-of-type(3) { --two: var(--wait-2); background: var(--wait); color: var(--on-wait); } #sound .crew-sound-group:nth-of-type(3) > .crew-sound-heading { font-size: 14px; line-height: 17px; }
+#sound .crew-sound-silent { font-size: 12px; letter-spacing: 0; color: var(--two); } #sound .crew-sound-play { padding: 4px 5px; margin-left: -5px; width: calc(100% + 10px); }
+@media (max-width: 1400px) {
+  .crew-sound-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #sound[data-state=waiting] .crew-sound-toggle::after, #sound[data-state=unavailable] .crew-sound-toggle::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--alert); }
+}
+</style>
+</head>
+<body>
+<header id="top">
+  <div id="figure"></div>
+  <div id="say"></div>
+  <div id="notices" role="status"></div>
+  <div id="tools">
+    <a id="home" class="one" href="#board"></a><span id="fresh"></span>
+    <input id="filter" type="search" placeholder="Filter">
+    <select id="design" autocomplete="off"></select>
+    <span id="sound"></span>
+    <span id="theme"></span>
+  </div>
+</header>
+<div id="bar" aria-hidden="true"></div>
+<div id="key"></div>
+<main id="view"></main>
+<div id="tip" role="tooltip"></div>
+<script>
+"use strict";
+// Task and note text comes from agents, so it only ever enters the page as text nodes, never as HTML.
+const $ = id => document.getElementById(id);
+function h(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "style") Object.entries(value).forEach(([k, v]) => v !== null && node.style.setProperty(k, typeof v === "number" ? `${v}px` : v));
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.flat(Infinity).filter(child => child !== null && child !== undefined && child !== false && child !== ""));
+  return node;
+}
+
+// Changes only what differs, so scroll position, focus, hover and selected text survive a redraw.
+// A node marked data-own is filled later, once its size is known, so its children are left alone here.
+function patch(from, to) {
+  if (from.nodeType === Node.TEXT_NODE) { if (from.data !== to.data) from.data = to.data; return; }
+  if (keyOf(to) && from.isEqualNode(to)) return;
+  for (const name of from.getAttributeNames()) if (!to.hasAttribute(name)) from.removeAttribute(name);
+  for (const name of to.getAttributeNames()) if (from.getAttribute(name) !== to.getAttribute(name)) from.setAttribute(name, to.getAttribute(name));
+  if (!to.hasAttribute("data-own")) patchChildren(from, [...to.childNodes]);
+}
+const keyOf = node => node.nodeType === Node.ELEMENT_NODE ? node.getAttribute("data-key") : null;
+function patchChildren(from, wanted) {
+  const old = new Map([...from.children].filter(keyOf).map(node => [keyOf(node), node]));
+  const keep = new Set(wanted.map(keyOf).filter(Boolean));
+  let at = from.firstChild;
+  const drop = () => { const next = at.nextSibling; at.remove(); at = next; };
+  for (const want of wanted) {
+    while (at && keyOf(at) && !keep.has(keyOf(at))) drop();
+    const key = keyOf(want), have = key ? old.get(key) : at && !keyOf(at) ? at : null;
+    if (have && have.nodeName === want.nodeName) {
+      if (have === at) at = at.nextSibling; else from.insertBefore(have, at);
+      patch(have, want);
+    } else from.insertBefore(want, at);
+  }
+  while (at) drop();
+}
+
+const DESIGN = "layers";
+const { state: STATE, outcome: OUTCOME, label: LABEL, none: NONE, figure: FIGURE, boss: BOSSES, span, clock, day } = CrewWords;
+const isBoss = name => Object.hasOwn(BOSSES, name);
+const lower = text => text[0].toLowerCase() + text.slice(1), upper = text => text[0].toUpperCase() + text.slice(1);
+const STEPS = { 3600: 600, 14400: 1800, 43200: 7200, 172800: 21600 };  // Seconds between two times on the timeline, for each range.
+const DONE_LIMIT = 200;
+
+let data = null, lastBody = "", drawnAt = 0, range = 14400, picked = false, failure = null;
+let now = 0, tasks = new Map(), children = new Map(), steps = new Map(), holds = new Map(), dependents = new Map();
+const histories = new Map(), stoppers = new Map(), scrolls = new Map(), lastFocus = new Map(), placed = new WeakSet();
+
+function route() {
+  const [, kind, value] = location.hash.match(/^#(task|agent)-([a-z0-9-]+)$/) || [];
+  if (kind === "task") return tasks.has(Number(value)) ? { view: "task", task: tasks.get(Number(value)) } : { view: "board", missing: NONE.task(value) };
+  if (kind === "agent") return { view: "agent", agent: value };
+  return { view: "board" };
+}
+const taskHref = id => `#task-${id}`;
+const agentHref = name => `#agent-${name}`;
+
+const recent = at => CrewWords.recent(at, now), when = at => CrewWords.when(at, now);
+const time = at => h("time", { "data-tip": `${day(at)}, ${clock(at)}, ${span(now - at)} ago` }, recent(at) ? clock(at) : day(at));
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const words = () => $("filter").value.trim().toLowerCase();
+const matches = (...text) => text.join(" ").toLowerCase().includes(words());
+const taskText = t => `#${t.id} ${t.title} ${t.owner || ""} ${t.parent ? tasks.get(t.parent).title : ""}`;
+const listed = (items, last = ", ") => items.flatMap((item, i) => i ? [i === items.length - 1 ? last : ", ", item] : [item]);
+
+const known = name => isBoss(name) || data.agents.some(a => a.name === name);
+const who = (name, key) => known(name) ? h("a", { href: agentHref(name), "data-key": key }, h("b", {}, name)) : h("b", {}, name);
+const taskLink = (t, key) => h("a", { href: taskHref(t.id), "data-key": key }, h("b", {}, `#${t.id}`), ` ${t.title}`);
+const ref = (t, key) => h("a", { href: taskHref(t.id), "data-key": key, "data-tip": `#${t.id} ${t.title}\n${STATE[t.state]}` }, h("b", {}, `#${t.id}`));
+
+// Facts about the team
+
+const active = t => t.state === "claimed" || t.state === "landing";
+const held = t => active(t) || t.state === "expired";
+const stopFor = agent => data.stops.find(x => x.target === agent.name) || data.stops.find(x => x.target === "*");
+// An expired task keeps its owner until someone takes it, so it only counts while it is the agent's latest claim.
+const taskOf = name => data.tasks.find(t => t.owner === name && (active(t) || t.state === "expired" && data.claims.findLast(c => c.agent === name)?.task === t.id));
+// Stopping an agent releases its task and leaves a note, which is what tells it from a release by the agent itself.
+const outcomeOf = c => c.outcome === "release" && data.notes.some(n => isBoss(n.agent) && n.task === c.task && Math.abs(n.at - c.end) < 3 && n.body.startsWith(`${c.agent} was stopped;`)) ? OUTCOME.stop
+  : c.outcome === "live" && tasks.get(c.task).state === "landing" ? OUTCOME.landing : OUTCOME[c.outcome];
+function condition(agent, task) {
+  if (!agent.active) return "left";
+  if (stopFor(agent)) return "stopped";
+  return task ? { claimed: "working", landing: "landing", expired: "expired" }[task.state] : "idle";
+}
+
+// For every open task: how many steps are still in its way, what comes straight after it, and how many
+// tasks cannot finish until it does. A parent waits for its subtasks, so parents count too.
+function measureTasks() {
+  const open = data.tasks.filter(t => t.state !== "done"), reach = new Map();
+  steps = new Map(); holds = new Map(data.tasks.map(t => [t.id, 0])); dependents = new Map(open.map(t => [t.id, []]));
+  const visit = t => {
+    if (reach.has(t.id)) return;
+    const all = new Set();
+    let step = 0;
+    for (const id of t.waiting_for) { visit(tasks.get(id)); all.add(id); for (const x of reach.get(id)) all.add(x); step = Math.max(step, steps.get(id) + 1); dependents.get(id).push(t.id); }
+    reach.set(t.id, all); steps.set(t.id, step);
+  };
+  open.forEach(visit);
+  for (const all of reach.values()) for (const id of all) holds.set(id, holds.get(id) + 1);
+}
+
+// The agent a stop, resume, assignment or departure was aimed at.
+// A task is also released by someone else when its agent is stopped or marked as left.
+function aim(e) {
+  if (e.action === "release" && isBoss(e.agent)) return e.detail.match(/^([a-z0-9-]+) (?:was stopped|left)(?:;|$)/)?.[1];
+  if (e.action === "stop") return e.detail.split(": ")[0];
+  return e.action === "resume" || e.action === "assign" || e.action === "leave" && e.detail !== e.agent ? e.detail : null;
+}
+
+// The stop itself does not say who made it, so this finds the event that does.
+function stopper(stop) {
+  const key = `${stop.target}@${stop.at}`, detail = `${stop.target === "*" ? "team" : stop.target}: ${stop.reason}`;
+  const find = events => events.filter(e => e.action === "stop" && e.detail === detail).sort((a, b) => b.id - a.id)[0]?.agent;
+  const recent = find(data.events);
+  if (recent) return recent;
+  if (!stoppers.has(key)) {
+    stoppers.set(key, null);
+    (async () => {
+      for (const name of ["lead", "person", ...data.agents.map(a => a.name)]) {
+        const found = find((await fetchHistory("agent", name)).events);
+        if (found) { stoppers.set(key, found); redraw(); return; }
+      }
+    })().catch(error => { stoppers.delete(key); console.error(error); });
+  }
+  return stoppers.get(key);
+}
+
+async function fetchHistory(kind, value) {
+  const response = await fetch(`/api/history?${kind}=${encodeURIComponent(value)}`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+// Shows what the last poll had straight away, then the full record once it arrives.
+function record(kind, value) {
+  const key = `${kind}-${value}`, own = row => row[kind] === value;
+  const events = data.events.filter(own).reverse(), notes = data.notes.filter(own), stamp = `${events[0]?.id}/${notes[0]?.id}`;
+  const entry = histories.get(key) || { stamp: null, full: null, error: null };
+  histories.set(key, entry);
+  if (entry.stamp !== stamp) {
+    entry.stamp = stamp;
+    fetchHistory(kind, value).then(full => Object.assign(entry, { full, error: null }),
+      error => { console.error(error); Object.assign(entry, { stamp: null, error: error.message }); }).then(redraw);
+  }
+  return { ...(entry.full || { events, notes }), error: entry.error };
+}
+
+// Type
+
+const pen = document.createElement("canvas").getContext("2d"), widths = new Map();
+let family = null;
+function textWidth(text, size, bold) {
+  const key = `${size}${bold ? "b" : ""}${text}`;
+  if (!widths.has(key)) {
+    pen.font = `${bold ? 700 : 400} ${size}px ${family ||= getComputedStyle(document.body).fontFamily}`;
+    widths.set(key, pen.measureText(text).width + text.length * spacing(size) * size);
+  }
+  return widths.get(key);
+}
+const SIZES = [];
+for (let size = 168; size > 12; size *= .955) SIZES.push(Math.round(size));
+SIZES.push(12);
+// The number, the agent and the minutes grow with the title, so a large box is large type throughout.
+const second = size => size >= 96 ? 26 : size >= 62 ? 21 : size >= 42 ? 17 : size >= 26 ? 14 : 12, secondLead = size => Math.round(size * 1.17);
+const spacing = size => size >= 40 ? -.03 : size >= 24 ? -.022 : size >= 17 ? -.012 : 0, leading = size => size >= 30 ? 1.02 : size >= 17 ? 1.08 : 1.17;
+
+function breakLines(text, width, size, bold) {
+  const lines = [];
+  let line = "";
+  for (let word of text.split(/\s+/)) {
+    if (line && textWidth(`${line} ${word}`, size, bold) <= width) { line += ` ${word}`; continue; }
+    if (line) lines.push(line);
+    while (word.length > 1 && textWidth(word, size, bold) > width) {
+      let n = word.length - 1;
+      while (n > 1 && textWidth(word.slice(0, n), size, bold) > width) n--;
+      lines.push(word.slice(0, n)); word = word.slice(n);
+    }
+    line = word;
+  }
+  return line ? [...lines, line] : lines;
+}
+// The most even way to set the text in a number of lines. A break after a colon costs less.
+function balance(text, count, width, size, bold) {
+  const words = text.split(/\s+/), best = new Map();
+  if (words.length > 30) return null;
+  const from = (start, lines) => {
+    const key = start * 100 + lines;
+    if (best.has(key)) return best.get(key);
+    let found = null;
+    for (let end = start + 1; end <= words.length - lines + 1; end++) {
+      const line = words.slice(start, end).join(" "), used = textWidth(line, size, bold);
+      if (used > width) break;
+      const rest = lines === 1 ? end === words.length ? { cost: 0, lines: [] } : null : from(end, lines - 1);
+      const cost = rest && rest.cost + ((width - used) / width) ** 2 - (lines > 1 && line.endsWith(":") ? .12 : 0);
+      if (rest && (!found || cost < found.cost)) found = { cost, lines: [line, ...rest.lines] };
+    }
+    best.set(key, found);
+    return found;
+  };
+  return from(0, count)?.lines;
+}
+// The largest size at which the title fits its space without splitting a word, in even lines.
+function fit(text, width, height, bold, cap) {
+  const all = text.split(/\s+/);
+  for (const size of SIZES) {
+    if (size > cap && size > 12) continue;
+    const lead = Math.round(size * leading(size)), room = Math.max(1, Math.floor((height + size * .05) / lead)), last = size === 12;
+    if (!last && (lead > height + size * .05 || all.some(word => textWidth(word, size, bold) > width))) continue;
+    let lines = breakLines(text, width, size, bold), cut = false;
+    if (lines.length > room) {
+      if (!last) continue;
+      cut = true; lines = lines.slice(0, room);
+      let end = lines[room - 1];
+      while (end.length > 1 && textWidth(`${end}…`, size, bold) > width) end = end.slice(0, -1);
+      lines[room - 1] = `${end.trimEnd()}…`;
+    } else if (lines.length > 1) lines = balance(text, lines.length, width, size, bold) || lines;
+    return { size, lead, lines, cut };
+  }
+}
+
+// The layout of the stack
+
+const GUTTER = 84, MIN_W = 104, MIN_H = 68, LOW = 58, SIDE = 112, GAP = 3;
+const areaOf = t => { while (t.parent) t = tasks.get(t.parent); return t.id; };
+const canMove = t => active(t) || t.state === "ready" || t.state === "expired";
+// A box's area is one unit for the task itself and one for each task it holds up. Waiting work is drawn at
+// half scale. No box is smaller than a title of a few lines and its first detail need at the smallest size.
+const weight = t => (1 + holds.get(t.id)) * (canMove(t) ? 1 : .5);
+const least = new Map(), rowsAt = new Map();
+// How many lines a title takes at the smallest size, remembered because many layouts are tried for each drawing.
+const titleRows = (t, width) => { const key = `${t.id}/${width |= 0}`; return rowsAt.get(key) || rowsAt.set(key, breakLines(t.title, width, 12, canMove(t)).length).get(key); };
+let brief = 3;  // The most lines of title that a box is sure to have room for.
+const small = t => least.has(t.id) ? least.get(t.id) : least.set(t.id, MIN_W * (29 + 14 * Math.min(brief, titleRows(t, MIN_W - (held(t) ? 26 : 18))) + 14 * details(t, MIN_W - 20, false, "").slice(0, 1).reduce((sum, l) => sum + l.rows, 0))).get(t.id);
+const areaFor = (t, unit) => Math.max(small(t), unit * weight(t));
+const listArea = n => n ? Math.min(30000, 7000 + n * 1500) : 0;
+const loose = t => !steps.get(t.id) && !dependents.get(t.id).length;
+const FOLDED = " With this many, each column is a top-level task and its subtasks, and those that hold up the least share one.";
+let planned = { key: null };
+const apart = () => `${planned.fold ? FOLDED : ""}${planned.equal ? " Where there is no room for that, boxes are equal." : ""}`;
+
+// Tasks that wait for the same work and hold up the same work share one place in the stack. When there
+// are too many places to read, each area gets one per row, then the areas that hold up the least share one.
+function places(open, fold, deepest) {
+  // The areas that hold up the least, and have the fewest claims, are the first to share a column.
+  const busy = area => open.filter(t => areaOf(t) === area && canMove(t)).reduce((most, t) => Math.max(most, weight(t)) + (held(t) ? 2 : 0), 0);
+  const areas = fold ? [...new Set(open.filter(t => !loose(t)).map(areaOf))].sort((a, b) => busy(a) - busy(b)) : [], shared = new Set(areas.slice(0, fold > 1 ? fold : 0));
+  const found = new Map();
+  for (const t of open) {
+    const row = Math.min(deepest, steps.get(t.id)), area = fold ? loose(t) ? "loose" : shared.has(areaOf(t)) ? "shared" : areaOf(t) : null;
+    const key = fold ? `${area}@${row}` : `${row}|${t.waiting_for}|${dependents.get(t.id)}`;
+    if (!found.has(key)) found.set(key, { key, row, area, tasks: [] });
+    found.get(key).tasks.push(t);
+  }
+  const all = [...found.values()].sort((a, b) => a.row - b.row), of = new Map();
+  for (const p of all) { p.tasks.sort((a, b) => active(b) - active(a) || (b.state === "expired") - (a.state === "expired") || weight(b) - weight(a) || a.id - b.id); for (const t of p.tasks) of.set(t.id, p); }
+  for (const p of all) p.up = new Set(p.tasks.flatMap(t => t.waiting_for.map(id => of.get(id))).filter(x => x.row < p.row));
+  // Once an area is one column, only its top place hangs beneath the other areas.
+  if (fold) for (const p of all) { const own = all.filter(x => x.area === p.area && x.row < p.row).pop(); if (own) p.up = new Set([own]); }
+  for (const p of all) { p.over = new Set(p.up); for (const x of p.up) for (const y of x.over) p.over.add(y); }
+  for (const p of all) p.up = [...p.up].filter(x => ![...p.up].some(y => y !== x && y.over.has(x)));
+  return all;
+}
+
+// Columns are the fewest top-to-bottom paths that use every link, so a place can cover all it waits for.
+function columnsOf(all) {
+  const used = new Set(), columns = [], links = all.reduce((n, p) => n + p.up.length, 0), below = new Set(all.flatMap(p => p.up)), id = (a, b) => `${a.key}>${b.key}`;
+  while (used.size < links) {
+    let best = null;
+    for (const p of all) {
+      p.fresh = 0; p.from = null;
+      for (const x of p.up) { const n = x.fresh + !used.has(id(x, p)); if (!p.from || n > p.fresh) { p.fresh = n; p.from = x; } }
+      if (!below.has(p) && (!best || p.fresh > best.fresh)) best = p;
+    }
+    const column = [];
+    for (let p = best; p; p = p.from) column.unshift(p);
+    column.forEach((p, i) => i && used.add(id(column[i - 1], p)));
+    columns.push(column);
+  }
+  return [...columns, ...all.filter(p => !p.up.length && !below.has(p)).map(p => [p])];
+}
+// Orders the columns so that each place stays in one piece, with the longest chains on the left.
+function arrange(columns) {
+  // Two columns side by side that pass through the same place keep it whole there, so what they share is worth most.
+  const at = new Map(columns.map((c, i) => [c, i])), pull = columns.map(c => c[c.length - 1].row * .05 + Math.max(...c.map(p => p.need)) * .002);
+  const same = columns.map(a => { const own = new Set(a); return columns.map(b => b.reduce((n, p) => n + own.has(p), 0)); });
+  const cost = order => order.reduce((sum, c, i) => sum + i * pull[at.get(c)] - (i ? 20 * same[at.get(order[i - 1])][at.get(c)] : 0), 0);
+  let order = [...columns].sort((a, b) => b[b.length - 1].row - a[a.length - 1].row), best = cost(order);
+  for (let round = 0; round < 30; round++) {
+    let next = null;
+    for (let i = 0; i < order.length; i++) for (let j = i + 1; j <= Math.min(order.length, i + 6); j++) {
+      const part = order.slice(i, j), rest = [...order.slice(0, i), ...order.slice(j)];
+      for (let at = 0; at <= rest.length; at++) for (const moved of j - i > 1 ? [part, [...part].reverse()] : [part]) {
+        const tried = [...rest.slice(0, at), ...moved, ...rest.slice(at)], price = cost(tried);
+        if (price < best - 1e-9) { best = price; next = tried; }
+      }
+    }
+    if (!next) break;
+    order = next;
+  }
+  return order;
+}
+// Shares out a length in proportion, giving nobody less than its minimum.
+function share(parts, least, total) {
+  const n = parts.length, fixed = new Array(n).fill(false);
+  let rest = total, sum = 0;
+  for (let i = 0; i < n; i++) sum += parts[i];
+  for (let i = 0; i < n; i++) if (!fixed[i] && parts[i] / sum * rest < least[i]) { fixed[i] = true; rest -= least[i]; sum -= parts[i]; i = -1; }
+  return parts.map((p, i) => fixed[i] ? least[i] : p / sum * rest);
+}
+// What a place needs: a box for every task, or, when there are too many, a box for each claimed one and a list.
+function needOf(place, unit, dense) {
+  const boxed = dense ? place.tasks.filter(held) : place.tasks, rest = place.tasks.length - boxed.length;
+  return boxed.reduce((sum, t) => sum + areaFor(t, unit), 0) + (rest ? Math.max(Math.min(listArea(rest), place.tasks.filter(t => !held(t)).reduce((sum, t) => sum + small(t), 0)), unit * weight(place.tasks[boxed.length])) : 0);
+}
+// Column widths and row heights that give every task the largest possible area per task it holds up.
+function proportions(all, order, rows, W, H, dense, passes) {
+  const leastW = order.map(c => c.some(p => p.first === p.last) ? MIN_W : 40), leastH = rows.map((_, r) => all.some(p => p.at === r && p.first === p.last) ? MIN_H : 56);
+  if (leastW.reduce((a, b) => a + b) > W || leastH.reduce((a, b) => a + b) > H) return null;
+  let result = null, low = 0, high = W * H / all.reduce((sum, p) => sum + p.need, 0);
+  for (let pass = 0; pass < passes; pass++) {
+    const unit = pass ? (low + high) / 2 : 0, needs = new Map(all.map(p => [p, needOf(p, unit, dense)]));
+    let w = share(order.map(() => 1), leastW, W), t = share(rows.map(() => 1), leastH, H), best = Infinity, kept = null;
+    for (let i = 0, still = 0; i < 140 && still < 45; i++) {
+      const wx = order.map(() => 0), hx = rows.map(() => 0);
+      let worst = 0;
+      for (const p of all) {
+        let width = 0;
+        for (let c = p.first; c <= p.last; c++) width += w[c];
+        const lack = needs.get(p) / (width * t[p.at]);
+        worst = Math.max(worst, lack); hx[p.at] = Math.max(hx[p.at], lack);
+        for (let c = p.first; c <= p.last; c++) wx[c] = Math.max(wx[c], lack);
+      }
+      still = worst < best * .998 ? 0 : still + 1;
+      if (worst < best) { best = worst; kept = [w, t]; }
+      if (best <= 1) break;
+      w = share(w.map((x, c) => x * wx[c] ** .4), leastW, W); t = share(t.map((x, r) => x * hx[r] ** .4), leastH, H);
+    }
+    if (!pass) result = { w: kept[0], t: kept[1], unit: 0, tight: best };
+    if (best <= 1) { result = { w: kept[0], t: kept[1], unit, tight: best }; low = unit; } else { if (!pass) return result; high = unit; }
+  }
+  return result;
+}
+
+function plan(W, H) {
+  const open = data.tasks.filter(t => t.state !== "done");
+  const key = JSON.stringify([W, H, open.map(t => [t.id, t.title, active(t) ? 1 : t.state === "expired" ? 2 : 0, t.waiting_for])]);
+  if (planned.key === key) return planned;
+  least.clear(); rowsAt.clear();
+  brief = open.filter(canMove).length > 12 ? 2 : 3;
+  const areas = new Set(open.filter(t => !loose(t)).map(areaOf)).size, most = Math.floor(W / MIN_W), deepest = Math.max(...open.map(t => steps.get(t.id))), lowest = Math.min(deepest, Math.floor(H / MIN_H) - 1);
+  // First with every link shown, then with an area to a column, then with some of them sharing one.
+  const folds = [0];
+  for (let n = Math.max(1, areas - most + 1); n <= areas; n++) folds.push(n);
+  let spare = null;
+  const tries = [];
+  folds.forEach((fold, i) => { for (let cap = lowest; cap >= Math.min(deepest, 2, lowest); cap--) for (const dense of open.length > 60 ? [true] : [false, true]) tries.push({ fold, cap, dense, price: i * 8 + (i && 30) + (lowest - cap) * 6 }); });
+  // The layouts that fold the least come first, and the search ends once folding alone costs more than the best one.
+  for (const { fold, cap, dense, price } of tries.sort((a, b) => a.price - b.price)) {
+    if (spare && price >= spare.score) break;
+    const all = places(open, fold, cap), taken = new Map();
+    for (const p of all) p.need = p.tasks.reduce((sum, t) => sum + weight(t), 0);
+    let order = columnsOf(all);
+    for (const c of order) for (const p of c) taken.set(p, (taken.get(p) || 0) + 1);
+    if (order.reduce((sum, c) => sum + (c.some(p => taken.get(p) === 1) ? MIN_W : 40), 0) > W) continue;
+    order = arrange(order);
+    const rows = [...new Set(all.map(p => p.row))];
+    for (const p of all) {
+      p.at = rows.indexOf(p.row); p.runs = [];
+      order.forEach((c, i) => { if (c.includes(p)) { const run = p.runs[p.runs.length - 1]; if (run && run[1] === i - 1) run[1] = i; else p.runs.push([i, i]); } });
+      [p.first, p.last] = p.runs.reduce((a, b) => b[1] - b[0] > a[1] - a[0] ? b : a);
+    }
+    const sizes = proportions(all, order, rows, W, H, dense, 8);
+    if (!sizes) continue;
+    const w = p => sizes.w.slice(p.first, p.last + 1).reduce((a, b) => a + b, 0) - 3, found = { key, all, order, rows, deepest, fold, dense, ...sizes };
+    // A good layout keeps its links and its rows, hides few tasks in lists, and gives no task a smaller box than
+    // one that holds up clearly less.
+    const cuts = all.map(p => cut(p, w(p), sizes.t[p.at] - 3, sizes.unit, true));
+    const boxes = cuts.flatMap(c => c.cells.filter(x => x.item.task).map(x => [weight(x.item.task), x.w * x.h])), wrong = boxes.reduce((n, [w, a]) => n + boxes.filter(([v, b]) => w >= 1.5 * v && b > a * 1.05).length, 0);
+    found.equal = cuts.some(c => c.unfair);
+    found.score = wrong * 40 / (boxes.length || 1) + cuts.reduce((sum, c) => sum + c.listed * .5 + c.unfair * 40, 0) + price + Math.max(0, sizes.tight - 1) * 1000;
+    if (found.score < 70 && !fold && cap === deepest && !dense && sizes.tight <= 1) { spare = found; break; }
+    if (!spare || found.score < spare.score) spare = found;
+  }
+  return planned = { ...spare, ...proportions(spare.all, spare.order, spare.rows, W, H, spare.dense, 14) };
+}
+
+// Splits a rectangle by weight into boxes that are wider than tall, which suits a title.
+function split(items, x, y, w, t) {
+  if (!items.length) return [];
+  if (items.length === 1) return [{ item: items[0], x, y, w, h: t }];
+  const total = items.reduce((sum, i) => sum + i.need, 0);
+  let half = 0, n = 0;
+  while (n < items.length - 1 && (n === 0 || Math.abs(half + items[n].need - total / 2) <= Math.abs(half - total / 2))) half += items[n++].need;
+  const part = half / total, thin = Math.min(part, 1 - part), across = w * thin >= MIN_W - 2 && w > t * 1.7 || t * thin < MIN_H - 8;
+  return across ? [...split(items.slice(0, n), x, y, Math.round(w * part - GAP / 2), t), ...split(items.slice(n), x + Math.round(w * part + GAP / 2), y, Math.round(w * (1 - part) - GAP / 2), t)]
+    : [...split(items.slice(0, n), x, y, w, Math.round(t * part - GAP / 2)), ...split(items.slice(n), x, y + Math.round(t * part + GAP / 2), w, Math.round(t * (1 - part) - GAP / 2))];
+}
+
+function drawStack(node) {
+  const open = data.tasks.filter(t => t.state !== "done"), W = node.clientWidth;
+  let H = node.clientHeight;
+  if (!open.length) return [data.tasks.length ? blank("Every task is done.", `${count(data.tasks.length, "task")}. A new one will appear here as soon as it is added.`)
+    : blank(NONE.tasks.slice(0, NONE.tasks.indexOf(".") + 1), [coded(NONE.tasks.slice(NONE.tasks.indexOf(".") + 2)), data.agents.length ? null : [" ", coded(NONE.agents)]])];
+  // The caption changes with the layout, and may take a line from it.
+  plan(W - GUTTER, H);
+  if (apart() !== $("folded").textContent) { $("folded").textContent = apart(); plan(W - GUTTER, H = node.clientHeight); }
+  const p = planned, X = [GUTTER], Y = [0], out = [], spots = [];
+  p.w.forEach(w => X.push(X[X.length - 1] + w)); p.t.forEach(t => Y.push(Y[Y.length - 1] + t));
+  for (let i = 0; i < X.length; i++) X[i] = Math.round(X[i]); for (let i = 0; i < Y.length; i++) Y[i] = Math.round(Y[i]);
+  p.rows.forEach((row, r) => {
+    const next = p.rows[r + 1], last = next === undefined ? p.deepest : next - 1, n = open.filter(t => steps.get(t.id) >= row && steps.get(t.id) <= last).length;
+    out.push(h("div", { class: `level${r ? "" : " first"}`, "data-key": `level-${r}`, style: { top: Y[r] } }));
+    out.push(h("div", { class: "step", "data-key": `step-${r}`, style: { left: 0, top: Y[r] + 6, width: GUTTER - 8 } }, h("b", {}, row ? String(row) : "Now", row ? h("small", {}, last > row ? ` to ${last} steps` : row === 1 ? " step" : " steps") : null), h("span", { class: "soft" }, count(n, "task"))));
+  });
+  for (const place of p.all) {
+    const name = place.tasks[0].id, dim = !place.tasks.some(t => matches(taskText(t)));
+    // The pale ground reaches beneath everything the task waits for. Only the box on it is sized by its count.
+    for (const [a, b] of place.runs) for (let c = a; c <= b; c++) {
+      const above = p.order[c][p.order[c].indexOf(place) - 1], top = above ? Y[above.at + 1] : Y[place.at], left = c > a ? X[c] : X[c] + (c ? 2 : 0);
+      out.push(h("div", { class: `reach${dim ? " off" : ""}`, "data-key": `reach-${name}-${c}`, style: { left, top: top + 3, width: X[c + 1] - left - (c < b || c === p.order.length - 1 ? 0 : 1), height: Y[place.at + 1] - top - 3 } }));
+    }
+    for (const [a, b] of place.runs) if (a !== place.first) out.push(h("div", { class: `aside${dim ? " off" : ""}`, "data-key": `more-${name}-${a}`, style: { left: X[a] + 9, top: Y[place.at] + 9, width: X[b + 1] - X[a] - 14 } }, listed(place.tasks.map(t => ref(t, `again-${t.id}-${a}`))), " reaches here"));
+    const x = X[place.first] + (place.first ? 2 : 0), y = Y[place.at] + 3, w = X[place.last + 1] - x - (place.last === p.order.length - 1 ? 0 : 1), t = Y[place.at + 1] - y;
+    const { cells, bw, bh } = cut(place, w, t, p.unit), only = place.tasks.length === 1 ? place.tasks[0] : null;
+    spots.push({ place, x, y, w, t, bw, bh, only, right: w - bw >= SIDE, below: t - bh >= 17, cells: cells.map(c => ({ ...c, x: x + c.x, y: y + c.y })) });
+  }
+  const caps = capsOf(spots, p.unit);
+  return [...out, ...spots.flatMap(spot => drawPlace(spot, caps))];
+}
+// A command in a sentence is set as code.
+const coded = text => text.split(/(\.crew\/crew \w+(?: "[^"]*")?)/).map((part, i) => i % 2 ? h("code", {}, part) : part);
+const blank = (title, more) => h("div", { class: "blank", style: { left: 0, top: 18, "font-size": 65, "line-height": 66 } }, title, h("small", {}, more));
+
+// How far a set of boxes is from what it should be: too small to read, the wrong area, an awkward shape for
+// a title, or a title that has to be cut short.
+function faults(cells) {
+  let sum = 0;
+  for (const { item, w, h } of cells) {
+    if (w < MIN_W - 6) sum += 60 * MIN_W / w;
+    if (h < LOW - 1) sum += 60 * LOW / h;
+    sum += Math.abs(Math.log(w * h / item.need)) * 2 + Math.log(w / h / 1.8) ** 2 * .3;
+    if (item.task && w > 40 && 14 * titleRows(item.task, w - 24) + 43 > h) sum += .8;
+  }
+  return sum;
+}
+// Splits a rectangle into rows of boxes, or into columns of them, whichever way comes closest to the counts.
+function strips(items, w, t, upright) {
+  const across = upright ? t : w, along = upright ? w : t, floor = upright ? LOW : MIN_W - 4, total = items.reduce((sum, i) => sum + i.need, 0), best = [{ cost: 0, cells: [] }];
+  for (let end = 1; end <= items.length; end++) for (let start = end - 1; start >= 0; start--) {
+    const part = items.slice(start, end), deep = part.reduce((sum, i) => sum + i.need, 0) / total * along, room = across - GAP * (part.length - 1);
+    if (part.length > 1 && room < floor * part.length) break;
+    const sizes = share(part.map(i => i.need), part.map(() => Math.min(floor, room / part.length)), room), cells = [];
+    let at = 0;
+    part.forEach((item, i) => { cells.push(upright ? { item, x: 0, y: at, w: deep - GAP, h: sizes[i] } : { item, x: at, y: 0, w: sizes[i], h: deep - GAP }); at += sizes[i] + GAP; });
+    const cost = best[start].cost + faults(cells);
+    if (!best[end] || cost < best[end].cost) best[end] = { cost, start, deep, cells };
+  }
+  const parts = [], out = [];
+  for (let end = items.length; end; end = best[end].start) parts.unshift(best[end]);
+  let at = 0;
+  for (const { cells, deep } of parts) { for (const c of cells) out.push(upright ? { ...c, x: at, w: deep - (at + deep < along - 1 ? GAP : 0) } : { ...c, y: at, h: deep - (at + deep < along - 1 ? GAP : 0) }); at += deep; }
+  return out.map(c => { const x = Math.round(c.x), y = Math.round(c.y); return { item: c.item, x, y, w: Math.round(c.x + c.w) - x, h: Math.round(c.y + c.h) - y }; });
+}
+
+// Cuts one place into boxes, sized by the counts of the tasks in it. A rough cut is enough to compare layouts.
+function cut(place, w, t, unit, rough) {
+  const items = place.tasks.map(task => ({ task, need: areaFor(task, unit) })), fixed = items.filter(i => held(i.task)).length;
+  let kept = items, need = 0, bw = w, bh = t, cells;
+  // Boxes that would be too small to read go into one list instead. Claimed tasks always keep a box.
+  for (let n = items.length; n >= fixed; n--) {
+    const listing = items.slice(n);
+    kept = [...items.slice(0, n).sort((a, b) => b.need - a.need), ...listing.length ? [{ listing, need: listArea(listing.length) }] : []]; need = kept.reduce((sum, i) => sum + i.need, 0);
+    if (n > fixed && items.length > 1 && (listing.length === 1 || need > w * t * 1.04)) continue;
+    bw = w; bh = t;
+    if (need < w * t * .86 && !listing.length) [bw, bh] = kept.length === 1 ? rough ? [Math.min(w, Math.max(MIN_W, need / t)), t] : shape(kept[0], w, t) : [w, Math.max(LOW, t - need / w < 17 ? t : need / w)].map(Math.round);
+    if (kept.length === 1) { cells = [{ item: kept[0], x: 0, y: 0, w: bw, h: bh }]; break; }
+    cells = [...rough ? [] : [split(kept, 0, 0, bw, bh)], strips(kept, bw, bh, false), strips(kept, bw, bh, true)].map(cells => ({ cells, cost: faults(cells) })).sort((a, b) => a.cost - b.cost)[0].cells;
+    if (cells.every(c => c.w >= MIN_W - 6 && c.h >= LOW - 1)) break;
+  }
+  // With no room for proportions, equal boxes read better than slivers.
+  const even = kept.length > 1 && cells.some(c => c.w < MIN_W - 6 || c.h < LOW - 5);
+  if (even && kept[kept.length - 1].listing?.length === 1) kept.push(kept.pop().listing[0]);
+  if (even) {
+    const most = Math.max(1, Math.min(kept.length, Math.floor((w + GAP) / MIN_W))), fits = n => kept.length % n === 0 && (t + GAP) / (kept.length / n) >= MIN_H - 8;
+    const across = Array.from({ length: most }, (_, i) => most - i).find(fits) || most, down = Math.ceil(kept.length / across), ch = (t + GAP) / down;
+    cells = kept.map((item, i) => { const row = Math.floor(i / across), n = Math.min(across, kept.length - row * across), cw = (w + GAP) / n; return { item, x: Math.round(i % across * cw), y: Math.round(row * ch), w: Math.round(cw - GAP), h: Math.round(ch - GAP) }; });
+  }
+  // A list of one is just a box.
+  for (const c of cells) if (c.item.listing?.length === 1) c.item = kept[kept.length - 1] = c.item.listing[0];
+  const boxes = kept.filter(i => i.task).map(i => weight(i.task));
+  return { cells, bw, bh, unfair: even && Math.max(...boxes) > Math.min(...boxes) * 1.6, listed: kept[kept.length - 1].listing?.length || 0 };
+}
+// The place of a single task is often wider than its count deserves, because of what lies beneath it. This
+// finds the box of the right area in which the title stands largest.
+function shape({ task, need }, w, t) {
+  let best = null;
+  for (let bh = t; bh >= Math.min(t, LOW); bh = bh === t ? t - 31 : bh - 6) for (const more of [1, 1.12, 1.25, 1.4, 1.6, 1.8, 2]) {
+    let bw = Math.min(w, Math.max(MIN_W, need * more / bh));
+    if (w - bw < 26) bw = w;
+    const footless = !active(task) && (w - bw >= SIDE || t - bh >= 17) || bh < (canMove(task) ? 72 : 110) && bw > 200, set = fit(task.title, bw - (active(task) ? 26 : 18), bh - (footless ? 25 : 42), canMove(task), Math.sqrt(need) * .4);
+    const cost = Math.abs(Math.log(bw * bh / need)) * 3 + (set.cut ? 3 : 0) - Math.log(set.size) + (bh < t ? .12 : 0) + (w - bw < SIDE && w > bw && t - bh < 17 ? .2 : 0);
+    if (!best || cost < best.cost) best = { cost, at: [Math.round(bw), Math.round(bh)] };
+  }
+  return best.at;
+}
+
+function drawPlace({ place, x, y, w, t, bw, bh, only, right, below, cells }, caps) {
+  const out = [], outside = only && (right || below);
+  for (const b of cells) out.push(b.item.listing ? drawListing(b, place, cells.length > 1) : drawBox(b.item.task, b, { cap: caps.get(b.item.task.id), outside }));
+  if (outside) {
+    const style = right ? { left: x + bw + 9, top: y + 6, width: w - bw - 14, height: t - 8 } : { left: x + 8, top: y + bh + 3, width: w - 12, height: t - bh - 3 }, own = active(only) ? 1 : 0;
+    let left = style.height, lines = details(only, style.width - 4, right, `o-${only.id}`).slice(own);
+    if (lines[0]?.rows * 14 > left) lines = details(only, style.width - 4, false, `o-${only.id}`).slice(own);
+    out.push(h("div", { class: `aside${matches(taskText(only)) ? "" : " off"}`, "data-key": `aside-${only.id}`, style }, lines.filter(l => (left -= l.rows * 14) >= 0).map(l => h("div", {}, l.node))));
+  }
+  return out;
+}
+// The largest title each box may have. Past a size that any box of its area can carry, a title is never larger than
+// that of a box that holds up clearly more, so type does not shout louder than the count behind it.
+function capsOf(spots, unit) {
+  const boxes = spots.flatMap(s => s.cells.filter(c => c.item.task).map(c => ({ ...c, t: c.item.task, outside: s.only && (s.right || s.below) }))), caps = new Map();
+  const scale = unit || .6 * boxes.reduce((sum, b) => sum + b.w * b.h, 0) / boxes.reduce((sum, b) => sum + weight(b.t), 0);
+  for (const kind of [true, false]) {
+    const own = boxes.filter(b => canMove(b.t) === kind);
+    const heavier = [];
+    for (const w of [...new Set(own.map(b => weight(b.t)))].sort((a, b) => b - a)) {
+      const level = own.filter(b => weight(b.t) === w), due = Math.sqrt(scale * w), cap = Math.max(12, due * .17, Math.min(due * .34, ...heavier.map(x => x.size * (x.w < w * 1.5 ? 1.2 : 1))));
+      for (const b of level) caps.set(b.t.id, cap);
+      heavier.push({ w, size: Math.max(...level.map(b => compose(b.t, b, { cap, outside: b.outside }).set.size)) });
+    }
+  }
+  return caps;
+}
+
+// What a box says besides its number and title, the most useful first.
+function details(t, width, long, key, size = 12) {
+  const lines = [], left = t.lease_until - now, kids = children.get(t.id) || [], waits = t.waiting_for.map(id => tasks.get(id));
+  // `strong` is the part set in bold, which is wider.
+  const add = (text, node, strong = "", most = 2) => lines.push({ text, rows: textWidth(text, size, false) + textWidth(strong, size, true) - textWidth(strong, size, false) <= width ? 1 : Math.min(most, breakLines(text, width, size, true).length), node });
+  const ids = waits.map(x => `#${x.id}`).join(", ");
+  const fits = (text, strong) => long || textWidth(text, size, false) + textWidth(strong, size, true) - textWidth(strong, size, false) <= width;
+  if (active(t)) {
+    const halt = stopFor({ name: t.owner }) ? "stopped" : null, whole = halt ? " left, stopped" : t.state === "landing" ? " left, landing" : " left", name = `${t.owner} ${span(left)}`;
+    const after = fits(name + whole, name) ? whole : halt ? ", stopped" : t.state === "landing" ? ", landing" : "";
+    add(name + after, [who(t.owner, `${key}-who`), " ", h("b", {}, span(left)), after], name, 3);
+  }
+  if (active(t) && waits.length) {
+    const why = CrewWords.carryOn(t.owner, "it", ids);
+    if (long) add(why, why, "", 3); else add(`ahead of ${ids}`, [h("span", { "data-tip": why }, "ahead of "), listed(waits.map(x => ref(x, `${key}-${x.id}`)))], ids);
+  }
+  if (t.state === "ready") add(lower(STATE.ready), lower(STATE.ready));
+  if (t.state === "expired" && !fits(`${waits.length ? "" : "free, "}${t.owner}'s claim ${CrewWords.expiredAgo(-left)}`, `free, ${t.owner}`)) add(`expired, ${lower(LABEL.wasWith)} ${t.owner}`, [`expired, ${lower(LABEL.wasWith)} `, who(t.owner, `${key}-who`)], t.owner);
+  else if (t.state === "expired") add(`${waits.length ? "" : "free, "}${t.owner}'s claim ${CrewWords.expiredAgo(-left)}`, [waits.length ? null : [h("b", {}, "free"), ", "], who(t.owner, `${key}-who`), `'s claim ${CrewWords.expiredAgo(-left)}`], `free, ${t.owner}`);
+  if (!active(t) && t.state !== "done" && waits.length) {
+    if (long) { const named = waits.map(x => `#${x.id} ${x.title}`).join(", "); add(`${lower(LABEL.waiting)} ${named}`, [`${lower(LABEL.waiting)} `, listed(waits.map(x => taskLink(x, `${key}-${x.id}`)))], ids, 9); }
+    else {
+      // Two lines of numbers at most. The rest are counted, and named in the task's own view.
+      let some = waits.length;
+      const phrase = verb => `${verb} ${waits.slice(0, some).map(x => `#${x.id}`).join(", ")}${some < waits.length ? ` +${waits.length - some}` : ""}`;
+      while (some > 1 && breakLines(phrase("waits for"), width, size, true).length > 2) some--;
+      // The shorter form where only that keeps it on one line.
+      const verb = fits(phrase(lower(LABEL.waiting)), phrase("").slice(1)) ? lower(LABEL.waiting) : "waits for";
+      add(phrase(verb), [`${verb} `, listed(waits.slice(0, some).map(x => ref(x, `${key}-${x.id}`))), some < waits.length ? ` +${waits.length - some}` : null], phrase("").slice(1));
+    }
+  }
+  if (t.state === "done") { const landed = data.landed.find(l => l.task === t.id); add(`${landed ? "landed" : "done"} ${when(t.since)} by ${t.owner}`, [`${landed ? "landed" : "done"} ${when(t.since)} by `, who(t.owner, `${key}-who`)], t.owner); }
+  if (kids.length) { const text = `${CrewWords.share(kids.filter(k => k.state === "done").length, count(kids.length, "subtask"))} done`; add(text, text); }
+  if (long && canMove(t) && dependents.get(t.id).length) { const next = dependents.get(t.id).map(id => tasks.get(id)); add(`${lower(LABEL.neededBy)} ${next.map(x => `#${x.id} ${x.title}`).join(", ")}`, [`${lower(LABEL.neededBy)} `, listed(next.map(x => taskLink(x, `${key}-n-${x.id}`)))], next.map(x => `#${x.id}`).join(""), 6); }
+  if (t.notes) add(count(t.notes, "note"), count(t.notes, "note"));
+  return lines;
+}
+
+// The task's own page shows its description in the box when all of it fits there, and in the list below when not.
+const told = (body, width, size, rows) => body && body.split("\n").reduce((n, line) => n + Math.max(1, breakLines(line, width, size, false).length), 0) <= rows ? rows : 0;
+// Sets the type of one box: the title as large as its cap and its space allow, and the rest in proportion.
+function compose(t, { w, h: tall }, { cap, outside, heading, prefix = "k" }) {
+  const gauge = active(t) ? Math.round(Math.min(22, Math.max(6, w * .045))) : 0, inset = gauge + (w > 260 ? 12 : w < 115 ? 6 : 8), width = w - inset - (w < 115 ? 5 : 8), bold = canMove(t), hold = holds.get(t.id);
+  for (let sub = second(cap);;) {
+    while (sub > 12 && hold && textWidth(`#${t.id} holds ${hold}`, sub, true) + 8 > width) sub = second(sub);
+    const line = secondLead(sub), space = tall - 6 - line - 5, gap = Math.round(line * .2);
+    const note = t.state === "done" ? "done" : hold ? textWidth(`#${t.id} holds up ${hold}`, sub, true) + 6 < width ? `holds up ${hold}` : `holds ${hold}` : w > 150 ? "nothing waits for it" : "";
+    let most = details(t, width, !!heading, `${prefix}-${t.id}`, sub), beside = null;
+    if (outside) most = active(t) ? most.slice(0, 1) : [];
+    // A low, wide box has no height to spare, so its first detail goes on the line of the number.
+    if (most.length && tall < (bold ? 72 : 110) && textWidth(`#${t.id} ${note}`, sub, true) + 30 + textWidth(most[0].text, sub, true) < width) [beside, ...most] = most;
+    const attempt = n => { const room = space - (n ? gap : 0) - most.slice(0, n).reduce((sum, l) => sum + l.rows * line, 0); return n && room < 14 ? null : fit(t.title, width, room, bold, cap); };
+    // Who has it, or what it waits for, may cost the title some size. The rest only appears where there is room to spare.
+    let shown = Math.min(most.length, beside || !bold && !t.waiting_for.length ? 0 : active(t) && t.waiting_for.length ? 2 : 1), set = attempt(shown);
+    while (shown && (!set || set.cut && (shown > 1 || !bold && !attempt(0).cut))) set = attempt(--shown);
+    if (second(set.size) < sub) { sub = second(set.size); continue; }
+    for (let n = shown + 1; n <= most.length; n++) { const more = attempt(n); if (more && !more.cut && more.size === set.size) { shown = n; set = more; } }
+    const used = most.slice(0, shown).reduce((sum, l) => sum + l.rows * line, 0), spare = space - used - set.lines.length * set.lead - Math.round(set.size * .2), rows = t.body && !outside ? Math.floor((spare - gap) / line) : 0;
+    return { gauge, inset, width, sub, line, note, hold, most, beside, shown, set, rows: heading ? told(t.body, Math.min(width, 46 * sub), sub, rows) : rows > 1 ? rows : 0 };
+  }
+}
+function drawBox(t, { x, y, w, h: tall }, options) {
+  const { heading, outside, prefix = "k" } = options, { gauge, inset, sub, line, note, hold, most, beside, shown, set, rows } = compose(t, { w, h: tall }, options);
+  const left = Math.min(1, Math.max(0, (t.lease_until - now) / data.lease)), top = 6 + line + Math.round(set.size * .06), pull = set.size >= 26 ? -Math.round(set.size * .06) : null;
+  return h("div", { class: `box ${t.state} s${Math.min(6, steps.get(t.id) || 0)}${matches(taskText(t)) ? "" : " off"}`, "data-key": `${prefix}-${t.id}`, style: { left: x, top: y, width: w, height: tall, "--in": inset, "--sub": sub, "--line": line } },
+    active(t) ? h("div", { class: "gauge", "aria-hidden": "true", style: { width: gauge } }, h("i", { style: { height: `${left * 100}%` } }), h("u", { style: { top: "33.33%" } }), h("u", { style: { top: "66.67%" } })) : null,
+    h("div", { class: "kick" }, h("b", {}, `#${t.id}`), t.state !== "done" && hold ? h("span", { class: "one" }, note.replace(/\d+$/, ""), h("b", {}, String(hold))) : h("span", { class: "one" }, note), beside ? h("span", { class: "beside" }, beside.node) : null),
+    h(heading || "a", { class: heading ? "hit still" : "hit", href: heading ? null : taskHref(t.id), tabindex: heading ? -1 : null, "data-head": heading ? "" : null, "data-key": `${prefix}l-${t.id}`, "data-tip": set.cut || !shown && !beside && !outside && t.waiting_for.length ? `${t.title}${t.waiting_for.length ? `\n${LABEL.waiting} ${t.waiting_for.map(id => `#${id}`).join(", ")}` : ""}` : null, "aria-label": set.cut || set.lines.length > 1 ? `#${t.id} ${t.title}, ${STATE[t.state].toLowerCase()}` : null,
+      style: { top, "font-size": set.size, "line-height": set.lead, "letter-spacing": `${spacing(set.size)}em`, "margin-left": pull } }, set.lines.join("\n")),
+    rows ? h("p", { class: "body", style: { top: top + set.lines.length * set.lead + Math.round(set.size * .14), "-webkit-line-clamp": String(rows) } }, t.body) : null,
+    shown ? h("div", { class: "foot" }, most.slice(0, shown).map(l => h("div", { style: { "max-height": l.rows * line } }, l.node))) : null);
+}
+function drawListing({ item, x, y, w, h: tall }, place, more) {
+  const list = item.listing.map(i => i.task), seen = words() ? list.filter(t => matches(taskText(t))) : list, state = place.row ? "waiting" : "ready";
+  return h("div", { class: `box ${state} s${Math.min(6, place.row)}${seen.length ? "" : " off"}`, "data-key": `list-${place.key}`, style: { left: x, top: y, width: w, height: tall, "--in": 8 } },
+    h("div", { class: "many", "data-scroll": `list-${place.key}` }, h("b", {}, `${list.length}${more ? " more" : ""} ${lower(STATE[state])}`), seen.map(t => h("a", { class: "one", href: taskHref(t.id), "data-key": `kl-${t.id}`, "data-tip": `#${t.id} ${t.title}${t.waiting_for.length ? `\n${LABEL.waiting} ${t.waiting_for.map(id => `#${id}`).join(", ")}` : ""}\nHolds up ${holds.get(t.id)}` }, h("b", {}, `#${t.id}`), ` ${t.title}`))));
+}
+
+// Drawing
+
+const FILL = { stack: drawStack, section: drawSection, current: drawCurrent, line: drawLine };
+function draw() {
+  drawnAt = Date.now();
+  now = data.now;
+  tasks = new Map(data.tasks.map(t => [t.id, t]));
+  children = new Map();
+  for (const t of data.tasks) if (t.parent) children.set(t.parent, [...(children.get(t.parent) || []), t]);
+  measureTasks();
+  // A team that has just started gets the closer view until someone picks another.
+  if (!picked) range = data.claims.length && data.claims[0].start > now - 3300 ? 3600 : 14400;
+
+  const focused = document.activeElement, key = focused?.dataset?.key, where = route();
+  document.title = CrewWords.title(data.project, where.agent || where.task && `#${where.task.id}`);
+  drawTop();
+  drawNotices();
+  patchChildren($("view"), [where.view === "agent" ? drawAgent(where.agent) : where.view === "task" ? drawTask(where.task) : drawBoard(where.missing)]);
+  for (const node of document.querySelectorAll("[data-own]")) patchChildren(node, FILL[node.dataset.own](node, where));
+  for (const node of document.querySelectorAll("[data-scroll]")) {
+    if (placed.has(node)) continue;
+    placed.add(node);
+    const [left, top] = scrolls.get(node.dataset.scroll) || [0, 0];
+    node.scrollLeft = left; node.scrollTop = top;
+  }
+  if (key && !focused.isConnected) document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+}
+
+function drawTop() {
+  const states = ["done", "landing", "claimed", "expired", "ready", "waiting"], of = state => data.tasks.filter(t => t.state === state).length, total = data.tasks.length;
+  patchChildren($("figure"), [h("span", { class: "big" }, CrewWords.share(of("done"), total)), h("p", {}, h("b", {}, total === 1 ? CrewWords.one.done : FIGURE.done), h("br"), h("span", { class: "soft" }, `${data.landed.filter(l => l.at > now - 3600).length} ${LABEL.lastHour}`))]);
+  const said = data.announcements[0];
+  patchChildren($("say"), said ? [h("div", {}, h("b", {}, LABEL.everyone), " ", h("span", { class: "soft" }, when(said.at)), h("br"), said.body)] : []);
+  patchChildren($("home"), [h("b", {}, data.project), h("span", { class: "soft" }, " crew")]);
+  patchChildren($("design"), data.designs.map(d => h("option", { value: d.name, selected: d.name === DESIGN && "" }, d.label)));
+  patchChildren($("bar"), states.flatMap(state => total <= 160 ? Array.from({ length: of(state) }, () => h("i", { class: `k-${state}`, style: { flex: "1", "margin-right": "1px" } })) : of(state) ? [h("i", { class: `k-${state}`, style: { flex: String(of(state)), "margin-right": "1px" } })] : []));
+  patchChildren($("key"), states.filter(of).map(state => h("span", {}, h("i", { class: `k-${state}` }), h("b", {}, String(of(state))), ` ${state === "expired" && of(state) > 1 ? FIGURE.expired : lower(STATE[state])}`)));
+}
+
+function drawNotices() {
+  patchChildren($("notices"), data ? [
+    failure ? h("div", { class: "notice failed", "data-key": "failure" }, h("b", {}, CrewWords.offline(failure, data.now))) : "",
+    // Resume belongs at the end of this block, next to the reason.
+    ...data.stops.map(stop => stopNotice(stop, "stop")),
+  ].filter(Boolean) : [h("div", { class: "notice failed" }, h("b", {}, CrewWords.offline(failure)))]);
+}
+const stopNotice = (stop, key) => h("div", { class: "notice", "data-key": `${key}-${stop.target}` }, wording(CrewWords.stopped(stop, stopper(stop), when(stop.at), now), `${key}-${stop.target}`, true));
+
+const section = (title, more, name, body, extra) => h("section", { class: `sec${extra ? ` ${extra}` : ""}`, "aria-label": title, "data-key": `sec-${name}` }, h("div", { class: "head" }, h("h2", {}, title), more), body);
+const list = (name, ...body) => h("div", { class: "list", "data-scroll": name }, body);
+const drawRanges = () => h("div", { class: "ranges", role: "group", "aria-label": LABEL.range }, h("span", { class: "soft" }, LABEL.last), CrewWords.ranges.map(([value, label]) => h("button", { type: "button", "data-range": value, "aria-pressed": String(value === range), "data-key": `range-${value}` }, label)));
+const drawMarks = () => h("div", { class: "marks" }, [["land", lower(OUTCOME.land)], ["done", lower(OUTCOME.done)], ["live", lower(OUTCOME.live)], ["release", FIGURE.released], ["expire", lower(OUTCOME.expire)]].map(([kind, label]) => h("span", {}, h("i", { class: `o-${kind}` }), label)));
+
+function drawBoard(missing) {
+  const open = data.tasks.filter(t => t.state !== "done"), finished = data.tasks.filter(t => t.state === "done" && matches(taskText(t))).sort((a, b) => b.since - a.since || b.id - a.id), done = data.tasks.length - open.length, landed = new Set(data.landed.map(l => l.task));
+  const said = data.notes.filter(n => matches(n.agent, n.body, n.task ? taskText(tasks.get(n.task)) : ""));
+  return h("div", { class: "over", "data-key": "view-board" },
+    h("div", { class: "left" },
+      h("section", { class: "sec stackbox", "aria-label": "Tasks to do" }, h("div", { class: "head" }, h("h2", {}, `${open.length} to go`), missing ? h("span", { class: "alert" }, missing) : null, open.length ? h("span", { class: "soft", style: { flex: "1 1 400px" } },
+        "A task lies beneath everything it waits for. The more tasks it holds up, the bigger its box; waiting ones are at half scale, and none is too small to read. ",
+        `The side bar is ${LABEL.timeLeft}, out of ${span(data.lease)}.`, h("span", { id: "folded" }, apart())) : null),
+        h("div", { class: "stack", "data-own": "stack", "data-key": "stack" })),
+      h("div", { class: "low", style: { height: Math.min(16, Math.max(5, data.agents.length)) * 16 + 66 } }, drawAgents(), drawEvents())),
+    h("div", { class: "right" },
+      section(STATE.done, h("span", { class: "soft" }, `${done}, ${LABEL.newest}`), "done", list("done", finished.slice(0, DONE_LIMIT).map((t, i) => h("div", { class: `fin${i && new Date(t.since * 1000).getHours() !== new Date(finished[i - 1].since * 1000).getHours() ? " hour" : ""}`, "data-key": `f-${t.id}` }, time(t.since), h("b", { class: "r" }, `#${t.id}`),
+        h("a", { class: "one", href: taskHref(t.id), "data-key": `fl-${t.id}`, "data-tip": t.title }, t.title), h("span", {}, landed.has(t.id) ? null : h("span", { class: "soft" }, "no code, "), who(t.owner, `fw-${t.id}`)))),
+        finished.length > DONE_LIMIT ? h("p", { class: "none" }, CrewWords.hidden(finished.length - DONE_LIMIT)) : finished.length ? null : h("p", { class: "none" }, done ? NONE.match : NONE.done))),
+      section(LABEL.notes, h("span", { class: "soft" }, `${data.notes.length}, ${LABEL.newest}`), "notes", list("notes", said.slice(0, 300).map(n => noteRow(n)), said.length ? null : h("p", { class: "none" }, data.notes.length ? NONE.match : NONE.notes)))));
+}
+
+function drawAgents() {
+  const start = now - range, rank = { stopped: 0, expired: 1, landing: 2, working: 3, idle: 4, left: 5 };
+  // Beside the feed on a narrow screen, two headings take their short forms.
+  const tight = innerWidth < 1450 && innerWidth > 859 || innerWidth < 650, wordOf = state => tight && state === "expired" ? "Expired" : CrewWords.agent[state];
+  const all = data.agents.map(agent => { const task = taskOf(agent.name); return { agent, task, state: condition(agent, task) }; })
+    .sort((a, b) => rank[a.state] - rank[b.state] || (a.task?.lease_until || 0) - (b.task?.lease_until || 0) || (a.agent.name < b.agent.name ? -1 : 1));
+  const col = (width, label, right) => h("th", { scope: "col", class: right ? "r" : null, style: width ? { width } : null }, label);
+  return h("section", { class: "sec", "aria-label": LABEL.agents, "data-key": "sec-agents" }, h("div", { class: "head" }, h("h2", {}, count(data.agents.filter(a => a.active).length, "agent")), all.length ? drawRanges() : null),
+    list("agents", all.length ? h("table", { class: "agents" }, h("thead", {}, h("tr", {}, col(Math.min(120, Math.max(62, ...all.map(a => textWidth(a.agent.name, 12, true) + 14))), LABEL.agent), col(Math.max(58, ...all.map(a => textWidth(wordOf(a.state), 12, true) + 12)), LABEL.state), col(null, LABEL.workingOn), col("26%", `${LABEL.claims} since ${when(start)}`), col(38, upper(LABEL.left), true), col(48, LABEL.landed, true), tight ? col(38, "Seen", true) : col(60, LABEL.seen, true))),
+      h("tbody", {}, all.map(({ agent, task, state }) => {
+        const mine = data.claims.filter(c => c.agent === agent.name), last = mine[mine.length - 1], left = task && task.lease_until - now, area = agent.assigned && tasks.get(agent.assigned);
+        return h("tr", { class: `${agent.active ? "" : "gone"}${matches(agent.name, task ? taskText(task) : "") ? "" : " off"}`, "data-key": `a-${agent.name}` },
+          h("td", { class: "one" }, h("a", { href: agentHref(agent.name), "data-key": `al-${agent.name}`, "data-tip": `${agent.name}\n${CrewWords.member(agent, now)}${area ? `\n${LABEL.assigned} #${area.id} ${area.title}` : ""}` }, h("b", {}, agent.name))),
+          h("td", { class: state === "stopped" || state === "expired" ? "alert" : state === "landing" ? "main" : state === "idle" ? "soft" : null }, wordOf(state)),
+          h("td", { class: "one" }, task ? taskLink(task, `at-${agent.name}`) : last?.end ? h("a", { class: "soft", href: taskHref(last.task), "data-key": `at-${agent.name}`, "data-tip": `#${last.task} ${tasks.get(last.task).title}` }, CrewWords.last(last, tasks, now).map(([kind, value]) => kind === "task" ? `#${value}` : value).join("")) : h("span", { class: "soft" }, NONE.claims)),
+          h("td", {}, h("div", { class: "life" }, mine.filter(c => (c.end || now) > start).map(c => { const a = Math.max(c.start, start), b = c.end || now; return h("i", { class: `o-${c.outcome}`, "data-tip": `#${c.task} ${tasks.get(c.task).title}\n${CrewWords.took(outcomeOf(c), b - c.start, when(c.start))}`, style: { left: `${(a - start) / range * 100}%`, width: `calc(${(b - a) / range * 100}% - 1px)` } }); }))),
+          h("td", { class: `r${left !== undefined && left !== null && left <= 0 ? " alert" : ""}` }, task ? h("b", {}, left > 0 ? span(left) : `-${span(-left)}`) : null),
+          h("td", { class: "r" }, String(data.landed.filter(l => l.agent === agent.name).length)), h("td", { class: "r soft" }, span(now - agent.seen_at)));
+      }))) : h("p", { class: "none" }, coded(NONE.agents))), all.length ? drawMarks() : null);
+}
+
+const byTime = (a, b) => b[0] - a[0] || b[1] - a[1];
+function drawEvents() {
+  const feed = [...data.events.filter(e => e.action !== "note" && e.action !== "announce" && matches(e.agent, e.detail, e.task ? taskText(tasks.get(e.task)) : "")).map(e => [e.at, e.id, () => eventRow(e)]),
+    ...data.announcements.filter(a => matches(a.body)).map(a => [a.at, 1e9 + a.id, () => h("div", { class: "row", "data-key": `o-${a.id}` }, time(a.at), h("div", {}, h("b", {}, `${LABEL.everyone}: `), a.body))])].sort(byTime).slice(0, 300);
+  return section(LABEL.activity, h("span", { class: "soft" }, LABEL.newest), "events", list("events", feed.map(f => f[2]()), feed.length ? null : h("p", { class: "none" }, words() ? NONE.match : NONE.activity)));
+}
+
+// The words come from words.js, the same for every design. Here they get their looks.
+// On the ground of a notice only weight sets a word apart.
+const wording = (parts, name, notice) => parts.map(([kind, value], i) => {
+  const key = `${name}-${i}`;
+  return kind === "agent" ? who(value, key) : kind === "task" ? taskLink(tasks.get(value), key) : kind === "id" ? tasks.has(value) ? ref(tasks.get(value), key) : `#${value}`
+    : kind === "alarm" ? h(notice ? "b" : "span", { class: notice ? null : "alert" }, value) : kind === "quiet" && !notice ? h("span", { class: "soft" }, value) : value;
+});
+const eventRow = (e, about) => h("div", { class: "row", "data-key": `e-${e.id}` }, time(e.at), h("div", {}, wording(CrewWords.event(e, tasks, about), `e-${e.id}`)));
+function noteRow(n, { agent = true, task = true } = {}) {
+  const t = task && n.task && tasks.get(n.task);
+  return h("div", { class: "note", "data-key": `n-${n.id}` }, t ? [ref(t, `nl-${n.id}`), " "] : null, n.body, " ", h("span", { class: "soft", "data-tip": `${day(n.at)}, ${clock(n.at)}, ${span(now - n.at)} ago` }, agent ? [who(n.agent, `nw-${n.id}`), ", "] : null, when(n.at)));
+}
+
+// One task: what comes before it lies above, and what waits for it lies beneath.
+
+const back = () => h("a", { class: "link", href: "#board", "data-key": "back" }, LABEL.back);
+const notesSection = (key, notes, options, filter = () => true) => section(LABEL.notes, h("span", { class: "soft" }, String(notes.length)), "notes", list(`${key}-notes`, notes.filter(filter).map(n => noteRow(n, options)), notes.length ? null : h("p", { class: "none" }, NONE.notes)));
+const historySection = (key, events, error, about) => section(LABEL.history, h("span", { class: "soft" }, String(events.length)), "history", list(`${key}-history`, error ? h("p", { class: "none alert" }, CrewWords.noHistory(error)) : null,
+  events.filter(e => matches(CrewWords.eventText(e, tasks))).map(e => eventRow(e, about))));
+
+function drawTask(t) {
+  const past = record("task", t.id), landed = data.landed.find(l => l.task === t.id), claims = data.claims.filter(c => c.task === t.id).reverse(), left = t.lease_until && t.lease_until - now, waits = t.waiting_for.map(id => tasks.get(id));
+  const fact = (name, ...value) => [h("dt", {}, name), h("dd", {}, value)];
+  return h("div", { class: "page task", "data-key": `view-task-${t.id}` },
+    h("section", { class: "sec stackbox", "aria-label": `Task ${t.id}` }, h("div", { class: "head" }, h("h2", {}, `Task #${t.id}`), h("span", { class: "soft" }, "What comes before it lies above, what waits for it lies beneath."), h("span", { style: { "margin-left": "auto" } }, back())),
+      h("div", { class: "stack", "data-own": "section", "data-key": `section-${t.id}`, "data-scroll": `section-${t.id}` })),
+    h("div", { class: "under" },
+      section(LABEL.about, t.body ? null : h("span", { class: "soft" }, "It has no description."), "about", list(`task-${t.id}-about`, t.body ? h("div", { class: "pre about" }, t.body) : null, h("dl", { class: "facts" },
+        fact(LABEL.state, h("span", { class: t.state === "expired" ? "alert" : null }, STATE[t.state]), !active(t) && waits.length ? [t.state === "waiting" ? " for " : `, and ${lower(LABEL.waiting)} `, listed([...waits.filter(x => x.parent !== t.id).map(x => ref(x, `tw-${x.id}`)), waits.some(x => x.parent === t.id) ? count(waits.filter(x => x.parent === t.id).length, "subtask") : null].filter(Boolean), " and ")] : null),
+        t.owner ? fact(t.state === "expired" ? LABEL.wasWith : t.state === "done" ? LABEL.doneBy : LABEL.agent, who(t.owner, "task-owner")) : null,
+        left ? fact(LABEL.claim, left > 0 ? `${span(left)} ${LABEL.left}` : upper(CrewWords.expiredAgo(-left))) : null,
+        t.state === "done" ? null : fact("Holds up", count(holds.get(t.id), "task")),
+        fact(LABEL.addedBy, who(t.created_by, "task-by"), ` at ${when(t.created_at)}`),
+        landed ? [fact(LABEL.landed, `${when(landed.at)} from ${landed.branch}`), fact(LABEL.commit, h("code", {}, landed.commit_sha.slice(0, 12))), landed.summary === t.title ? null : fact(LABEL.summary, landed.summary)] : null))),
+      section(LABEL.claims, h("span", { class: "soft" }, String(claims.length)), "claims", list(`task-${t.id}-claims`, claims.map(c => h("div", { class: "row", "data-key": `tc-${c.start}` }, time(c.start), h("div", {}, who(c.agent, `tcw-${c.start}`), " ", h("span", { class: c.outcome === "expire" ? "alert" : null }, outcomeOf(c)), h("span", { class: "soft" }, ` ${c.end ? "after" : "for"} ${span((c.end || now) - c.start)}`)))), claims.length ? null : h("p", { class: "none" }, NONE.claims))),
+      notesSection(`task-${t.id}`, past.notes, { task: false }),
+      historySection(`task-${t.id}`, past.events.filter(e => e.action !== "note"), past.error, { task: t.id })));
+}
+
+function drawSection(node, { task: t }) {
+  const W = node.clientWidth, H = node.clientHeight, side = W > 900 ? 150 : 104, above = [], kids = children.get(t.id) || [], next = data.tasks.filter(x => x.needs.includes(t.id));
+  for (let p = t.parent; p; p = tasks.get(p).parent) above.push(tasks.get(p));
+  // What it inherits is grouped by the task above that brings it.
+  const rest = new Set(t.waiting_for.filter(id => !t.needs.includes(id) && tasks.get(id).parent !== t.id));
+  const inherited = [...above].map(p => [p, p.needs.filter(id => rest.delete(id)).map(id => tasks.get(id))]).filter(([, found]) => found.length);
+  const rows = [
+    t.needs.length ? [LABEL.after, null, t.needs.map(id => tasks.get(id))] : null,
+    ...inherited.map(([p, found]) => [LABEL.waiting, CrewWords.inherited(p, active(t) && t.owner).map(([kind, value]) => kind === "task" ? ref(p, `up-${p.id}`) : value), found]),
+    kids.length ? [LABEL.subtasks, `${CrewWords.share(kids.filter(k => k.state === "done").length, kids.length)} done`, kids] : null, null,
+    next.length ? [LABEL.neededBy, null, next] : null,
+    above.length ? [LABEL.partOf, "cannot be done without this", above] : null];
+  const around = rows.filter(Boolean), across = Math.max(1, Math.floor((W - side) / 168)), lines = around.reduce((n, r) => n + Math.ceil(r[2].length / across), 0);
+  const tall = lines ? Math.max(66, Math.min(118, Math.floor(H * .52 / lines) - 4)) : 0, own = Math.max(190, H - around.reduce((n, r) => n + Math.ceil(r[2].length / across) * (tall + GAP) + 5, 0) - (around.length ? 4 : 0)), out = [];
+  let y = 3;
+  rows.forEach((row, i) => {
+    const self = i === rows.indexOf(null, t.needs.length ? 1 : 1) && !row;
+    if (!row && !self) return;
+    if (y > 3) out.push(h("div", { class: "level", "data-key": `rule-${i}`, style: { top: y - 3 } }));
+    out.push(h("div", { class: "step", "data-key": `side-${i}`, style: { left: 0, top: y + 5, width: side - 12 } }, h("b", { style: { "font-size": 15, "line-height": 18 } }, self ? "This task" : row[0]), h("span", { class: "soft" }, self ? STATE[t.state] : row[1])));
+    if (self) { node.closest(".page").classList.toggle("told", !t.body || compose(t, { w: W - side, h: own }, { cap: 168, heading: "h1", prefix: "self" }).rows > 0); out.push(drawBox(t, { x: side, y, w: W - side, h: own }, { cap: 168, heading: "h1", prefix: "self" })); y += own + 5; return; }
+    const total = Math.ceil(row[2].length / across), per = Math.ceil(row[2].length / total), room = W - side + GAP, count = x => Math.sqrt(1 + holds.get(x.id)), most = Math.max(...row[2].map(count));
+    for (let n = 0; n < row[2].length; n += per) {
+      // The more a neighbour holds up, the wider it is and the larger its title.
+      const line = row[2].slice(n, n + per), wide = share(line.map(count), line.map(() => Math.min(168, room / per)), Math.min(room, 460 * line.length));
+      let x = side;
+      line.forEach((near, k) => { out.push(drawBox(near, { x: Math.round(x), y: y + n / per * (tall + GAP), w: Math.round(x + wide[k] - GAP) - Math.round(x), h: tall }, { cap: 30 * count(near) / most, prefix: `near-${i}` })); x += wide[k]; });
+    }
+    y += total * (tall + GAP) + 5;
+  });
+  return out;
+}
+
+// One agent
+
+function drawBoss(name) {
+  const past = record("agent", name), of = action => { const n = past.events.filter(e => e.action === action).length; return h("div", {}, h("dt", {}, n === 1 ? CrewWords.one[action] : FIGURE[action]), h("dd", {}, String(n))); };
+  return h("div", { class: "page agent boss", "data-key": `view-agent-${name}` },
+    h("header", { class: "now", style: { height: "auto" } }, drawName(name, [h("p", {}, BOSSES[name])]), h("div"), h("dl", { class: "figures" }, of("add"), of("announce"), of("stop"))),
+    h("div", { class: "under" }, notesSection(name, past.notes, { agent: false }, n => matches(n.body, `#${n.task}`)), historySection(name, past.events, past.error, { agent: name })));
+}
+const drawName = (name, body) => h("div", { class: "self" }, back(), h("h1", { class: "name", tabindex: -1, "data-head": "", style: { "font-size": Math.min(60, Math.floor(290 / (textWidth(name, 100, true) / 100))), "line-height": "1" } }, name), body);
+
+function drawAgent(name) {
+  const agent = data.agents.find(a => a.name === name);
+  if (!agent && isBoss(name)) return drawBoss(name);
+  if (!agent) return h("div", { class: "page", "data-key": "view-none" }, h("h1", { class: "state", tabindex: -1, "data-head": "" }, NONE.agent(name)), h("p", {}, back()));
+  const task = taskOf(name), stop = agent.active && stopFor(agent), state = condition(agent, task);
+  const claims = data.claims.filter(c => c.agent === name), past = record("agent", name), orders = ["lead", "person"].map(who => record("agent", who)), landed = new Map(data.landed.filter(l => l.agent === name).map(l => [l.task, l]));
+  const length = c => (c.end || now) - c.start, of = (...kinds) => claims.filter(c => kinds.includes(c.outcome));
+  const spent = of("land", "done").map(length).sort((a, b) => a - b);
+  const median = spent.length ? (spent[(spent.length - 1) >> 1] + spent[spent.length >> 1]) / 2 : null;
+  const busy = claims.reduce((sum, c) => sum + length(c), 0) / Math.max(1, (agent.active ? now : agent.seen_at) - Math.min(agent.joined_at, ...claims.map(c => c.start)));
+  // Only the lead or a person can stop, resume or assign one agent, so those entries come from their histories.
+  // Any agent can stop the team, so the latest events are searched as well.
+  const aimed = e => aim(e) === name || ["stop", "resume"].includes(e.action) && aim(e) === "team" && e.at >= agent.joined_at;
+  const events = [...new Map([...past.events, ...[...data.events.filter(e => e.action === "stop"), ...orders.flatMap(o => o.events)].filter(aimed)].map(e => [e.id, e])).values()].sort((a, b) => b.at - a.at || b.id - a.id), unread = past.error || orders.find(o => o.error)?.error;
+  const failed = past.events.filter(e => e.action === "land-failed").length, area = agent.assigned && tasks.get(agent.assigned), longest = Math.max(1, ...claims.map(length));
+  const figure = (value, label) => h("div", {}, h("dt", {}, label), h("dd", {}, value)), seen = claims.filter(c => matches(taskText(tasks.get(c.task))));
+  const col = (width, label) => h("th", { scope: "col", style: width ? { width } : null }, label);
+
+  return h("div", { class: "page agent", "data-key": `view-agent-${name}` },
+    h("header", { class: "now" },
+      // Stop and Resume belong at the end of this block, beneath the state they change.
+      drawName(name, [h("p", { class: `state${state === "stopped" || state === "expired" ? " alert" : state === "landing" ? " main" : ""}` }, CrewWords.agent[state]),
+        h("p", { class: "soft" }, `${LABEL.seen} ${span(now - agent.seen_at)} ago. ${LABEL.joined} ${when(agent.joined_at)} on ${agent.branch}.`, area ? [` ${LABEL.assigned} `, h("a", { class: "link", href: taskHref(area.id), "data-key": "agent-area" }, `#${area.id} ${area.title}`), "."] : null)]),
+      h("div", { class: "doing" }, stop ? stopNotice(stop, "agent-stop") : null,
+        h("div", { class: "stack", "data-own": "current", "data-key": "current" })),
+      h("dl", { class: "figures" }, figure(String(spent.length), spent.length === 1 ? CrewWords.one.done : FIGURE.done), figure(median === null ? NONE.median : span(median), FIGURE.median), figure(`${Math.min(100, Math.round(busy * 100))}%`, FIGURE.busy), figure(String(of("expire").length), of("expire").length === 1 ? CrewWords.one.expired : FIGURE.expired),
+        figure(String(of("release", "split").length), FIGURE.released), failed ? figure(String(failed), failed === 1 ? CrewWords.one.failed : FIGURE.failed) : null)),
+    h("section", { class: "sec line", "aria-label": LABEL.timeline }, h("div", { class: "head" }, h("h2", {}, LABEL.timeline), drawMarks(), drawRanges()), h("div", { class: "stack", "data-own": "line", "data-key": "line" })),
+    h("div", { class: "under" },
+      section(LABEL.claims, h("span", { class: "soft" }, String(seen.length)), "claims", list(`${name}-claims`, seen.length ? h("table", { class: "claims" }, h("thead", {}, h("tr", {}, col(recent(claims[0].start) ? 46 : 84, LABEL.started), col(null, LABEL.task), col(120, LABEL.outcome), col("17%", LABEL.took), col(76, LABEL.commit))),
+        h("tbody", {}, [...seen].reverse().map(c => {
+          const t = tasks.get(c.task), l = c.outcome === "land" && landed.get(c.task);
+          return h("tr", { "data-key": `tr-${c.task}-${c.start}` }, h("td", {}, when(c.start)), h("td", {}, taskLink(t, `trl-${c.task}-${c.start}`), l && l.summary !== t.title ? h("span", { class: "sum" }, l.summary) : null), h("td", { class: c.outcome === "expire" ? "alert" : null }, outcomeOf(c)),
+            h("td", {}, h("div", { class: "took" }, h("span", {}, span(length(c))), h("i", { style: { width: `${length(c) / longest * 100}%` } }))), h("td", {}, l ? h("code", { "data-tip": l.commit_sha }, l.commit_sha.slice(0, 10)) : null));
+        }))) : h("p", { class: "none" }, words() ? NONE.match : NONE.claims))),
+      notesSection(name, past.notes, { agent: false }, n => matches(n.body, `#${n.task}`)), historySection(name, events, unread, { agent: name })));
+}
+
+function drawCurrent(node, { agent: name }) {
+  const task = taskOf(name), last = data.claims.findLast(c => c.agent === name), w = node.clientWidth, tall = node.clientHeight;
+  if (task) return [drawBox(task, { x: 0, y: 0, w, h: tall }, { cap: 168, prefix: "agent" })];
+  const set = fit(NONE.held, w - 28, tall - 74, true, 120), sub = second(set.size);
+  return [h("div", { class: "reach", "data-key": "idle", style: { left: 0, top: 0, width: w, height: tall, padding: "10px 14px", overflow: "hidden", "--sub": sub, "--line": secondLead(sub) } }, h("div", { class: "big", style: { "font-size": set.size, "line-height": set.lead } }, NONE.held), h("div", { class: "last" }, last ? CrewWords.last(last, tasks, now).map(([kind, value]) => kind === "task" ? taskLink(tasks.get(value), "agent-last") : value) : NONE.claims))];
+}
+
+function drawLine(node, { agent: name }) {
+  const W = node.clientWidth, tall = node.clientHeight - 20, start = now - range, X = at => (at - start) / range * W, step = STEPS[range], offset = new Date(now * 1000).getTimezoneOffset() * 60, out = [], mine = data.claims.filter(c => c.agent === name && (c.end || now) > start);
+  for (let i = Math.ceil((start - offset) / step); i * step + offset < now; i++) { const t = i * step + offset; out.push(h("div", { class: "tick", "data-key": `tick-${t}`, style: { left: Math.round(X(t)) } }, W - X(t) > 40 ? step >= 7200 && clock(t) === "00:00" ? day(t) : clock(t) : null)); }
+  for (const c of mine) {
+    const t = tasks.get(c.task), a = Math.round(Math.max(0, X(c.start))), w = Math.max(4, Math.round(X(c.end || now)) - a - 1), text = `#${c.task} ${t.title}`, label = outcomeOf(c), short = w < 96 && c.outcome === "expire" ? "Expired" : w < 120 && label === OUTCOME.stop ? OUTCOME.release : label, set = w > 64 ? fit(t.title, w - 14, tall - 42, false, 26) : null;
+    out.push(h("div", { class: `span o-${c.outcome}${label === OUTCOME.landing ? " joining" : ""}${matches(taskText(t)) ? "" : " off"}`, "data-key": `s-${c.task}-${c.start}`, style: { left: a, width: w } }, h("a", { href: taskHref(c.task), "data-key": `sl-${c.task}-${c.start}`, "aria-label": `${text}, ${CrewWords.took(label, (c.end || now) - c.start, when(c.start))}`, "data-tip": `${text}\n${CrewWords.took(label, (c.end || now) - c.start, when(c.start))}` },
+      w > 34 ? h("b", {}, `#${c.task}`) : null, set ? h("span", { class: "t", style: { "font-size": set.size, "line-height": set.lead, "letter-spacing": `${spacing(set.size)}em` } }, set.lines.join("\n")) : null), textWidth(short, 12, false) + 12 <= w ? h("span", { class: "w" }, short) : null));
+  }
+  if (!mine.length) out.push(h("p", { class: "none", "data-key": "none", style: { top: 24 } }, NONE.inRange));
+  return out;
+}
+
+// Keeping it live
+
+async function poll() {
+  try {
+    const response = await fetch("/api/state", { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const next = await response.json(), body = JSON.stringify({ ...next, now: 0 }), back = failure;
+    data = next;
+    dispatchEvent(new CustomEvent("crewstate", { detail: next }));
+    failure = null;
+    // Redraw on change, and every 15 seconds so ages and claims stay right.
+    if (body !== lastBody || back || Date.now() - drawnAt > 15000) { lastBody = body; draw(); }
+    $("fresh").textContent = `${LABEL.live}, ${clock(Date.now() / 1000)}`;
+  } catch (error) {
+    console.error(error);
+    failure = error.message;
+    $("fresh").textContent = LABEL.notLive;
+    drawNotices();
+  }
+  setTimeout(poll, 2000);
+}
+const redraw = () => data && draw();
+$("filter").ariaLabel = LABEL.filter;
+$("design").ariaLabel = LABEL.design;
+$("fresh").textContent = CrewWords.loading;
+
+const shown = () => location.hash || "#board";
+let from = shown();
+addEventListener("hashchange", () => {
+  if (!data) return;
+  lastFocus.set(from, document.activeElement?.dataset?.key);
+  from = shown();
+  $("tip").textContent = "";
+  draw();
+  // Coming back returns focus to what was selected. Going in moves it to the new heading.
+  const key = lastFocus.get(from), known = key && document.querySelector(`[data-key="${CSS.escape(key)}"]`), target = known || document.querySelector("[data-head]");
+  target?.focus({ preventScroll: innerWidth > 1200 });
+});
+addEventListener("keydown", event => { if (event.key === "Escape" && event.target !== $("filter") && /^#(task|agent)-/.test(location.hash)) location.hash = "board"; });
+// The stack is laid out to the pixel, so it is redrawn when the window or a new notice changes its space.
+new ResizeObserver(() => requestAnimationFrame(redraw)).observe($("view"));
+$("design").addEventListener("change", event => { location.href = `/${event.target.value}${location.hash}`; });
+addEventListener("pageshow", () => { if (data) $("design").value = DESIGN; });
+$("filter").addEventListener("input", redraw);
+document.addEventListener("click", event => {
+  const button = event.target.closest?.("[data-range]");
+  if (button) { range = Number(button.dataset.range); picked = true; redraw(); }
+});
+document.addEventListener("scroll", event => {
+  const node = event.target;
+  if (node.dataset?.scroll) scrolls.set(node.dataset.scroll, [node.scrollLeft, node.scrollTop]);
+}, true);
+function tip(event) {
+  const target = event.target.closest?.("[data-tip]");
+  $("tip").textContent = target ? target.dataset.tip : "";
+  if (!target) return;
+  const box = target.getBoundingClientRect(), own = $("tip").getBoundingClientRect(), x = event.type === "focusin" ? box.left : event.clientX;
+  $("tip").style.left = `${Math.max(4, Math.min(x, innerWidth - own.width - 8))}px`;
+  $("tip").style.top = `${box.bottom + own.height + 6 > innerHeight ? box.top - own.height - 4 : box.bottom + 4}px`;
+}
+document.addEventListener("pointermove", tip);
+document.addEventListener("focusin", event => { if (event.target.matches(":focus-visible")) tip(event); });
+document.addEventListener("focusout", () => { $("tip").textContent = ""; });
+
+poll();
+</script>
+<!-- Sound only listens to the board. It loads last and on its own, so nothing that goes wrong with it can reach the board. -->
+<script>CrewTheme.mount(document.getElementById("theme"));</script>
+<script src="/sound.js" onerror="document.getElementById('sound').textContent = 'Sound unavailable'"></script>
+<script>
+CrewSound.mount("layers", document.getElementById("sound"));
+addEventListener("crewstate", event => CrewSound.update(event.detail));
+</script>
+</body>
+</html>
