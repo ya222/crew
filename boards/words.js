@@ -14,9 +14,10 @@
 //   CrewWords.stopped(stop, by, now)          Who stopped whom, and why.
 //   CrewWords.expired(task, now)              Whose claim expired, and what that means.
 //   CrewWords.failed(event, now)              Whose landing failed, and why.
+//   CrewWords.failedLanding(task, events)     The event of that, or null if nothing is wrong now.
 //   CrewWords.last(claim, tasks, now)         What an agent without a task did last.
 //   CrewWords.inherited(parent, owner)        Why a subtask waits for what its parent comes after. `owner` only if it is held.
-//   CrewWords.handover(x, task, reason, now)  A tooltip for a connection between an author, a reviewer and main: which task,
+//   CrewWords.handover(x, task, now)          A tooltip for a connection between an author, a reviewer and main: which task,
 //                                             what happened, and its PR and branch. `x` is from handovers in common.js.
 //   CrewWords.plain(words)                    A sentence as plain text, with the IDs of its tasks.
 //   CrewWords.claim(task, state)              How a claim or a review stands: what to say about it, whether that is a warning, and what
@@ -37,6 +38,7 @@ const CrewWords = (() => {
     return: "returned",
   };
   const ALARMS = ["land-failed", "stop"];
+  const ROLES = { reviewer: "Reviewer", lead: "Lead" }; // All others are helpers, which needs no word.
 
   function sentence(e, tasks, about) {
     const words = e.body ?? e.detail,
@@ -51,12 +53,7 @@ const CrewWords = (() => {
     const whom = name => (name === "team" ? ["text", "the whole team"] : ["agent", name]);
     switch (e.action) {
       case "join":
-        // Agents once joined on a branch of their own, and older histories still say which.
-        return !e.detail
-          ? ["joined"]
-          : e.detail === "reviewer"
-            ? ["joined", ["text", " as a reviewer"]]
-            : ["joined on", ["text", ` ${e.detail}`]];
+        return ["joined", ...(e.detail === "reviewer" ? [["text", " as a reviewer"]] : [])];
       case "submit":
         return ["sent", ["text", " "], task, ["text", ` to review${e.detail ? `: ${e.detail}` : ""}`]];
       case "review":
@@ -222,23 +219,26 @@ const CrewWords = (() => {
     ["quiet", `: ${e.detail}`],
   ];
 
-  // A landing that failed is a problem until its reviewer tries again or no longer has the review. A stop has a notice of its own,
-  // so a landing that it refused is left out. With more than three problems, those of one kind share a line.
+  // The event of a landing that failed, until its reviewer tries again or no longer has the review.
+  function failedLanding(task, events) {
+    const ends = ["submit", "review", "release", "land-start", "land-failed"];
+    const last =
+      task.state === "review" &&
+      events.findLast(e => e.action === "restore" || (e.task === task.id && ends.includes(e.action)));
+    return last?.action === "land-failed" ? last : null;
+  }
+
+  // A stop has a notice of its own, so a landing that it refused is left out. With more than three problems, those of one
+  // kind share a line.
   const LISTED = 6;
   function problems(state, by) {
     const now = state.now,
       team = state.stops.filter(s => s.target === "*"),
       agents = state.stops.filter(s => s.target !== "*");
-    const late = state.tasks.filter(t => t.state === "expired"),
-      tries = new Map();
-    for (const e of state.events) {
-      if (["submit", "review", "release", "land-start", "land-failed"].includes(e.action)) tries.set(e.task, e);
-      if (e.action === "restore") tries.clear();
-    }
+    const late = state.tasks.filter(t => t.state === "expired");
     const refused = state.tasks
-      .filter(t => t.state === "review")
-      .map(t => tries.get(t.id))
-      .filter(e => e?.action === "land-failed" && !/^(you are|the team is) stopped: /.test(e.detail));
+      .map(t => failedLanding(t, state.events))
+      .filter(e => e && !/^(you are|the team is) stopped: /.test(e.detail));
     const share = team.length + agents.length + late.length + refused.length > 3;
     const lines = (kind, list, key, words, title, name) =>
       !share || list.length < 2
@@ -290,66 +290,53 @@ const CrewWords = (() => {
   // This gives:
   //
   //   text, alarm   what to say about the claim, and whether it is a warning
-  //   look          "active", "expires", "quiet" or "expired", and for a review "review", "quiet" or "landing"
+  //   look          "active", "expires", "quiet" or "expired", but nothing for a review
   //   left, part    the seconds left, and which part they are of the task's own minutes, from 0 to 1
   //   time          the same in words: 24m of 45m left
   //   full          all of it in one sentence: Active 2m ago, 24m of 45m left
   //   tip           that with who can change it, for a tooltip
   //
-  // A review has no time limit. For a task in review, `left` is Infinity, `part` is 1, and `time` says for how long its
-  // reviewer has had it, or for how long it has waited for one. A person who reviews shows no sign of life here.
+  // A review has no time limit, so its `time` says how long it has taken, or how long it has waited for a reviewer. A person
+  // who reviews shows no sign of life here.
   const WARNING = 600,
     QUIET = 900;
   const active = (at, now) => (now - at < 60 ? "active now" : `active ${span(now - at)} ago`);
   const whole = seconds => (seconds % 3600 ? span(seconds) : `${seconds / 3600}h`); // How long a task may take: 45m, 1h, 1h 30m.
   const capital = text => text[0].toUpperCase() + text.slice(1);
-  function review(task, state) {
+  function claim(task, state) {
     const { now } = state,
       seen = state.agents.find(a => a.name === task.owner)?.seen_at,
-      quiet = seen !== undefined && now - seen >= QUIET;
-    const look = task.state === "landing" ? "landing" : quiet ? "quiet" : "review";
-    const text = !task.owner
-      ? "waiting for a reviewer"
-      : seen === undefined
-        ? "in review"
-        : look === "quiet"
-          ? `quiet ${span(now - seen)}`
-          : active(seen, now);
-    const time = `${task.owner ? "in review " : ""}for ${span(now - task.since)}`;
-    const full = capital(!task.owner ? `${text} ${time}` : seen === undefined ? time : `${text}, ${time}`);
-    return {
-      look,
-      text,
-      alarm: look === "quiet",
-      left: Infinity,
-      part: 1,
-      time,
-      full,
-      tip: `${full}\nA review has no time limit.`,
-    };
-  }
-  function claim(task, state) {
-    if (task.state === "review" || task.state === "landing") return review(task, state);
-    const { now } = state,
-      left = task.lease_until - now,
-      all = task.minutes * 60,
-      seen = state.agents.find(a => a.name === task.owner).seen_at;
-    const look =
-      left <= 0 ? "expired" : left <= Math.min(WARNING, all / 2) ? "expires" : now - seen >= QUIET ? "quiet" : "active";
+      quiet = now - seen >= QUIET,
+      life = quiet ? `quiet ${span(now - seen)}` : active(seen, now);
+    if (["review", "landing"].includes(task.state)) {
+      const text = !task.owner ? "waiting for a reviewer" : seen ? life : "in review",
+        time = `${task.owner ? "in review " : ""}for ${span(now - task.since)}`;
+      const full = capital(!task.owner ? `${text} ${time}` : seen ? `${text}, ${time}` : time);
+      return {
+        text,
+        alarm: quiet && task.state === "review", // A landing can take long without a sign of life.
+        left: Infinity,
+        part: 1,
+        time,
+        full,
+        tip: `${full}\nA review has no time limit.`,
+      };
+    }
+    const left = task.lease_until - now,
+      all = task.minutes * 60;
+    const look = left <= 0 ? "expired" : left <= Math.min(WARNING, all / 2) ? "expires" : quiet ? "quiet" : "active";
     const text =
       look === "expired"
         ? `claim expired ${span(-left)} ago`
         : look === "expires"
           ? `claim expires in ${span(left)}`
-          : look === "quiet"
-            ? `quiet ${span(now - seen)}`
-            : active(seen, now);
+          : life;
     const time = left > all ? `${span(left)} left` : `${span(left)} of ${whole(all)} left`;
     const full = capital(look === "expired" ? text : `${look === "expires" ? active(seen, now) : text}, ${time}`);
     return {
       look,
       text,
-      alarm: ["expires", "quiet", "expired"].includes(look),
+      alarm: look !== "active",
       left: Math.max(0, left),
       part: Math.max(0, Math.min(1, left / all)),
       time,
@@ -379,17 +366,17 @@ const CrewWords = (() => {
   };
   const lately = seconds => amount(seconds).replace(/^1 /, "");
 
-  // What a connection between an author, a reviewer and main says. It comes from handovers in common.js.
-  const handover = (x, task, reason, now) => {
-    const wait = span((x.end ?? now) - x.start);
-    const said =
-      x.kind === "land"
-        ? `Landed by ${x.from} at ${when(x.end, now)}`
-        : x.kind === "return"
-          ? `Returned to ${x.to} by ${x.from} at ${when(x.end, now)}${reason ? `: ${reason}` : ""}`
-          : `${x.before.kind === "review" ? "Released" : "Sent to review"} by ${x.from}, ${x.to ? `taken by ${x.to} after` : "waiting for a reviewer for"} ${wait}`;
-    const where = [task.pr && `PR ${task.pr}`, task.branch].filter(Boolean).join(", ");
-    return [`#${task.id} ${task.title}`, said, where].filter(Boolean).join("\n");
+  const handover = (x, task, now) => {
+    const at = `at ${when(x.start, now)}`,
+      wait = span((x.end ?? now) - x.start);
+    const said = {
+      land: `Landed by ${x.from} ${at}`,
+      return: `Returned to ${x.to} by ${x.from} ${at}${x.reason ? `: ${x.reason}` : ""}`,
+      review: `${x.before.kind === "review" ? "Released" : "Sent to review"} by ${x.from}, ${x.to ? `taken by ${x.to} after` : "waiting for a reviewer for"} ${wait}`,
+    }[x.kind];
+    return [`#${task.id} ${task.title}`, said, [task.pr && `PR ${task.pr}`, task.branch].filter(Boolean).join(", ")]
+      .filter(Boolean)
+      .join("\n");
   };
 
   const last = (claim, tasks, now) => [
@@ -422,6 +409,7 @@ const CrewWords = (() => {
     stopped,
     expired,
     failed,
+    failedLanding,
     last,
     inherited,
     handover,
@@ -465,10 +453,8 @@ const CrewWords = (() => {
     allowed: "Allowed to work", // An agent that nobody has stopped.
     noReviewer: "Waiting for a reviewer", // A task in review that nobody has taken.
     reviewing: "Reads what others wrote, and lands or returns it.", // What a reviewer does.
-    // What an agent is on the team, by its role in the state, and a person who reviews.
-    roles: { helper: "Helper", reviewer: "Reviewer", lead: "Lead", person: "Person" },
+    roles: ROLES,
     times: n => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`), // How often a task was returned.
-    pr: number => `PR ${number}`, // Never with a #, which means a task.
     // An agent's figures.
     figure: {
       done: "tasks done",
@@ -482,6 +468,12 @@ const CrewWords = (() => {
       add: "tasks added",
       announce: "announcements made",
       stop: "stops given", // Of the lead or a person.
+    },
+    // What some of them count, for a tooltip.
+    figureTip: {
+      median: "From claiming a task until it was done, without its reviews",
+      expired: "Claims that expired before the task was done",
+      released: "Tasks it released or split, including any released by a stop",
     },
     one: {
       // For a count of one.
@@ -604,8 +596,8 @@ const CrewWords = (() => {
     title: (project, page) => `${page ? `${page}, ` : ""}${project} crew`,
     member: (agent, now) =>
       [
-        { reviewer: "Reviewer", lead: "Lead" }[agent.role],
-        agent.branch ? `Branch ${agent.branch}` : "",
+        ROLES[agent.role],
+        agent.branch && `Branch ${agent.branch}`,
         `${agent.role === "lead" ? "Last" : `Joined ${span(now - agent.joined_at)} ago, last`} seen ${span(now - agent.seen_at)} ago`,
       ]
         .filter(Boolean)
