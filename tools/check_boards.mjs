@@ -15,9 +15,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE = dirname(dirname(fileURLToPath(import.meta.url)));
-const LOOKS = {  // The dark looks that each control must offer, in this order. Light comes last.
-  transit: ["bone", "black"], lineage: ["watch", "negative"], layers: ["dial", "blue", "sheets"],
-  headquarters: ["dark"], tower: ["dark"], classic: ["dark"],
+const LOOKS = {
+  // The dark looks that each control must offer, in this order. Light comes last.
+  transit: ["bone", "black"],
+  lineage: ["watch", "negative"],
+  layers: ["dial", "blue", "sheets"],
+  headquarters: ["dark"],
+  tower: ["dark"],
+  classic: ["dark"],
 };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
@@ -62,82 +67,213 @@ for ago, who, *words in story:
 `;
 const HOSTILE = '<img src=x onerror="window.hacked=1"> & <b>bold</b>';
 const TITLES = {
-  csv: "Import customer orders from CSV", parse: "Parse the CSV files", rows: "Validate every row before it is saved", twice: "Skip duplicates by external id",
-  pdf: "Invoices as PDF, with the logo and the tax rules of the customer's own country", html: `Show ${HOSTILE} in titles as text`, search: "Search across all orders",
-  load: "Load test at twice the peak", keys: "Rename the old config keys", rates: "Cache the exchange rates for an hour", books: "Check the totals with accounting",
-  size: "Warn when an upload is too large", stock: "Sync stock levels with the warehouse", docs: "Write the release notes",
+  csv: "Import customer orders from CSV",
+  parse: "Parse the CSV files",
+  rows: "Validate every row before it is saved",
+  twice: "Skip duplicates by external id",
+  pdf: "Invoices as PDF, with the logo and the tax rules of the customer's own country",
+  html: `Show ${HOSTILE} in titles as text`,
+  search: "Search across all orders",
+  load: "Load test at twice the peak",
+  keys: "Rename the old config keys",
+  rates: "Cache the exchange rates for an hour",
+  books: "Check the totals with accounting",
+  size: "Warn when an upload is too large",
+  stock: "Sync stock levels with the warehouse",
+  docs: "Write the release notes",
 };
-const T = Object.fromEntries(Object.keys(TITLES).map((name, i) => [name, i + 1]));  // The IDs, in the order they are added.
-const add = (ago, name, minutes, ...rest) => [ago, "lead", "add", TITLES[name], "--minutes", String(minutes), ...rest.map(String)];
+const T = Object.fromEntries(Object.keys(TITLES).map((name, i) => [name, i + 1])); // The IDs, in the order they are added.
+const add = (ago, name, minutes, ...rest) => [
+  ago,
+  "lead",
+  "add",
+  TITLES[name],
+  "--minutes",
+  String(minutes),
+  ...rest.map(String),
+];
 const join_ = (ago, name) => [ago, "lead", "join", name];
 const file = (ago, who, name, text = "ok\n") => [ago, who, "write", `${name}.txt`, text];
 // [minutes ago, who, command and arguments]. Oldest first.
 const STORY = [
   [200, "lead", "announce", "Keep the public API as it is. <b>Read</b> the notes of #999 first."],
-  add(199, "csv", 45, "--body", "Orders arrive as CSV files.\n\n- One file for each shop\n- <script>window.hacked = 1</script> stays text\n- #999 does not exist, and #2 does"),
-  add(199, "parse", 30, "--parent", 1), add(198, "rows", 45, "--parent", 1, "--after", 2), add(198, "twice", 45, "--parent", 1),
-  add(198, "pdf", 60), add(197, "html", 60, "--body", HOSTILE), add(197, "search", 50, "--after", 1), add(197, "load", 90, "--after", 5, 7), add(196, "keys", 15), add(196, "rates", 40),
-  [195, "person", "add", TITLES.books, "--minutes", "30"], add(195, "size", 45), add(195, "stock", 60), add(195, "docs", 30, "--after", 8),
-  ...["ada", "grace", "alan", "hedy", "katherine", "edsger", "radia", "dennis"].map((name, i) => join_(194 - i / 10, name)),
+  add(
+    199,
+    "csv",
+    45,
+    "--body",
+    "Orders arrive as CSV files.\n\n- One file for each shop\n- <script>window.hacked = 1</script> stays text\n- #999 does not exist, and #2 does",
+  ),
+  add(199, "parse", 30, "--parent", 1),
+  add(198, "rows", 45, "--parent", 1, "--after", 2),
+  add(198, "twice", 45, "--parent", 1),
+  add(198, "pdf", 60),
+  add(197, "html", 60, "--body", HOSTILE),
+  add(197, "search", 50, "--after", 1),
+  add(197, "load", 90, "--after", 5, 7),
+  add(196, "keys", 15),
+  add(196, "rates", 40),
+  [195, "person", "add", TITLES.books, "--minutes", "30"],
+  add(195, "size", 45),
+  add(195, "stock", 60),
+  add(195, "docs", 30, "--after", 8),
+  ...["ada", "grace", "alan", "hedy", "katherine", "edsger", "radia", "dennis"].map((name, i) =>
+    join_(194 - i / 10, name),
+  ),
   [193, "lead", "assign", "1", "ada", "grace"],
-  [190, "ada", "claim", "2"], [185, "grace", "claim", "4"], [180, "ada", "note", `Quotes inside quotes work. ${HOSTILE}`], file(171, "ada", "parse"), [170, "ada", "land", "Parses all 214 sample files"],
-  [165, "grace", "release", "Needs the external id, which #999 was to add"], [160, "dennis", "claim", "9"], [150, "dennis", "done", "The old keys were already gone"], [149, "dennis", "leave"],
-  [140, "hedy", "claim", String(T.stock)], [130, "hedy", "split", "Read the stock feed", "Write the stock table", "Alert when a count is negative"],
-  [125, "lead", "stop", "Wrong branch", "--agent", "grace"], [122, "person", "resume", "grace"],
-  [118, "katherine", "claim", "15"], file(101, "katherine", "stock"), [100, "katherine", "land", "Reads the feed every 5 minutes"],
-  [70, "alan", "claim", String(T.pdf)], [60, "hedy", "claim", String(T.rates)], [55, "hedy", "note", "Two sources disagree. I am comparing them."],
-  [48, "edsger", "claim", String(T.html)], [40, "grace", "claim", "3"], [30, "lead", "stop", "Rewriting the page from scratch", "--agent", "edsger"], [29, "lead", "note", "Start again from main, and keep the change small.", "--task", String(T.html)],
-  [22, "radia", "claim", "--any", "16"], [20, "ada", "claim", "--any", String(T.size)], [18, "lead", "renew", String(T.pdf), "45"], [15, "katherine", "claim", "--any", "4"],
+  [190, "ada", "claim", "2"],
+  [185, "grace", "claim", "4"],
+  [180, "ada", "note", `Quotes inside quotes work. ${HOSTILE}`],
+  file(171, "ada", "parse"),
+  [170, "ada", "land", "Parses all 214 sample files"],
+  [165, "grace", "release", "Needs the external id, which #999 was to add"],
+  [160, "dennis", "claim", "9"],
+  [150, "dennis", "done", "The old keys were already gone"],
+  [149, "dennis", "leave"],
+  [140, "hedy", "claim", String(T.stock)],
+  [130, "hedy", "split", "Read the stock feed", "Write the stock table", "Alert when a count is negative"],
+  [125, "lead", "stop", "Wrong branch", "--agent", "grace"],
+  [122, "person", "resume", "grace"],
+  [118, "katherine", "claim", "15"],
+  file(101, "katherine", "stock"),
+  [100, "katherine", "land", "Reads the feed every 5 minutes"],
+  [70, "alan", "claim", String(T.pdf)],
+  [60, "hedy", "claim", String(T.rates)],
+  [55, "hedy", "note", "Two sources disagree. I am comparing them."],
+  [48, "edsger", "claim", String(T.html)],
+  [40, "grace", "claim", "3"],
+  [30, "lead", "stop", "Rewriting the page from scratch", "--agent", "edsger"],
+  [29, "lead", "note", "Start again from main, and keep the change small.", "--task", String(T.html)],
+  [22, "radia", "claim", "--any", "16"],
+  [20, "ada", "claim", "--any", String(T.size)],
+  [18, "lead", "renew", String(T.pdf), "45"],
+  [15, "katherine", "claim", "--any", "4"],
   [10, "person", "note", "Accounting is back on Monday.", "--task", String(T.books)],
-  file(5, "ada", "FAILS"), [4, "ada", "refused", "land", "Limit is 20 MB"], [2, "alan", "status"], [1, "grace", "status"], file(1, "katherine", "twice"),
+  file(5, "ada", "FAILS"),
+  [4, "ada", "refused", "land", "Limit is 20 MB"],
+  [2, "alan", "status"],
+  [1, "grace", "status"],
+  file(1, "katherine", "twice"),
 ];
 
 export async function startProject() {
-  const root = mkdtempSync("/var/tmp/crew-check-boards-"), project = join(root, "shop"), hold = join(root, "hold"), running = [];
-  const env = { ...process.env, HOLD: hold, GIT_CONFIG_GLOBAL: "/dev/null", ...Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap(role => [[`GIT_${role}_NAME`, "t"], [`GIT_${role}_EMAIL`, "t@example.invalid"]])) };
+  const root = mkdtempSync("/var/tmp/crew-check-boards-"),
+    project = join(root, "shop"),
+    hold = join(root, "hold"),
+    running = [];
+  const env = {
+    ...process.env,
+    HOLD: hold,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    ...Object.fromEntries(
+      ["AUTHOR", "COMMITTER"].flatMap(role => [
+        [`GIT_${role}_NAME`, "t"],
+        [`GIT_${role}_EMAIL`, "t@example.invalid"],
+      ]),
+    ),
+  };
   for (const name of ["CLAUDECODE", "AI_AGENT"]) delete env[name];
   const run = (cwd, command, args, more = {}) => {
-    const { status, stdout, stderr, error } = spawnSync(command, args, { cwd, env: { ...env, ...more.env }, input: more.input, encoding: "utf8" });
-    if (error || status) throw new Error(`${command} ${args.slice(0, 6).join(" ")} failed: ${error?.message || stdout + stderr}`);
+    const { status, stdout, stderr, error } = spawnSync(command, args, {
+      cwd,
+      env: { ...env, ...more.env },
+      input: more.input,
+      encoding: "utf8",
+    });
+    if (error || status)
+      throw new Error(`${command} ${args.slice(0, 6).join(" ")} failed: ${error?.message || stdout + stderr}`);
     return stdout;
   };
   const stop = async () => {
-    rmSync(hold, { force: true });  // Lets the landing end.
-    for (const child of running) { child.kill(); if (child.exitCode === null && !child.signalCode) await new Promise(done => child.once("exit", done)); }
+    rmSync(hold, { force: true }); // Lets the landing end.
+    for (const child of running) {
+      child.kill();
+      if (child.exitCode === null && !child.signalCode) await new Promise(done => child.once("exit", done));
+    }
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   };
   try {
     mkdirSync(project);
     run(project, "git", ["init", "-qb", "main"]);
     // A landing fails if there is a file that says so, and takes as long as the file "hold" is there.
-    run(SOURCE, "python3", ["crew", "install", project, "--check", 'test ! -e FAILS.txt && while test -e "$HOLD"; do sleep .1; done']);
+    run(SOURCE, "python3", [
+      "crew",
+      "install",
+      project,
+      "--check",
+      'test ! -e FAILS.txt && while test -e "$HOLD"; do sleep .1; done',
+    ]);
     run(project, "git", ["add", "-A"]);
     run(project, "git", ["commit", "-qm", "Start"]);
     run(project, "python3", ["-c", DRIVER, project], { input: JSON.stringify(STORY) });
     writeFileSync(hold, "");
-    const crew = join(project, ".crew/crew"), port = await freePort();
-    running.push(spawn(crew, ["land", "Skips 1,204 duplicates"], { cwd: join(project, ".crew/worktrees/katherine"), env: { ...env, AI_AGENT: "1" }, stdio: "ignore" }));
-    const board = spawn(crew, ["board", "--port", String(port)], { cwd: project, env, stdio: ["ignore", "pipe", "inherit"] });
+    const crew = join(project, ".crew/crew"),
+      port = await freePort();
+    running.push(
+      spawn(crew, ["land", "Skips 1,204 duplicates"], {
+        cwd: join(project, ".crew/worktrees/katherine"),
+        env: { ...env, AI_AGENT: "1" },
+        stdio: "ignore",
+      }),
+    );
+    const board = spawn(crew, ["board", "--port", String(port)], {
+      cwd: project,
+      env,
+      stdio: ["ignore", "pipe", "inherit"],
+    });
     running.push(board);
-    await new Promise((done, fail) => { board.stdout.once("data", done); board.once("exit", () => fail(new Error("crew board did not start"))); });
-    const url = `http://127.0.0.1:${port}`, state = async () => (await fetch(`${url}/api/state`)).json();
-    for (const end = Date.now() + 10000; !(await state()).tasks.some(t => t.state === "landing"); await sleep(50)) if (Date.now() > end) throw new Error("the landing did not start");
-    return { url, state, stop, project, act: (who, ...args) => run(project, crew, args, who === "lead" ? { env: { AI_AGENT: "1" } } : {}) };
+    await new Promise((done, fail) => {
+      board.stdout.once("data", done);
+      board.once("exit", () => fail(new Error("crew board did not start")));
+    });
+    const url = `http://127.0.0.1:${port}`,
+      state = async () => (await fetch(`${url}/api/state`)).json();
+    for (const end = Date.now() + 10000; !(await state()).tasks.some(t => t.state === "landing"); await sleep(50))
+      if (Date.now() > end) throw new Error("the landing did not start");
+    return {
+      url,
+      state,
+      stop,
+      project,
+      act: (who, ...args) => run(project, crew, args, who === "lead" ? { env: { AI_AGENT: "1" } } : {}),
+    };
   } catch (error) {
     await stop();
     throw error;
   }
 }
-const freePort = () => new Promise((done, fail) => {
-  const server = createServer().once("error", fail).listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => done(port)); });
-});
+const freePort = () =>
+  new Promise((done, fail) => {
+    const server = createServer()
+      .once("error", fail)
+      .listen(0, "127.0.0.1", () => {
+        const { port } = server.address();
+        server.close(() => done(port));
+      });
+  });
 
 // The browser
 
 export async function startBrowser() {
   const profile = mkdtempSync("/var/tmp/crew-check-chrome-");
-  const chrome = spawn(process.env.CHROME || "google-chrome", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "--mute-audio", "--disable-background-networking",
-    "--disable-component-update", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const chrome = spawn(
+    process.env.CHROME || "google-chrome",
+    [
+      "--headless=new",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`,
+      "--no-first-run",
+      "--disable-gpu",
+      "--mute-audio",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-backgrounding-occluded-windows",
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
   const stop = async () => {
     chrome.kill();
     if (chrome.exitCode === null && !chrome.signalCode) await new Promise(done => chrome.once("exit", done));
@@ -151,23 +287,36 @@ export async function startBrowser() {
   try {
     const address = await new Promise((done, fail) => {
       let said = "";
-      chrome.stderr.on("data", text => { const found = (said += text).match(/listening on (ws:\S+)/); if (found) done(found[1]); });
+      chrome.stderr.on("data", text => {
+        const found = (said += text).match(/listening on (ws:\S+)/);
+        if (found) done(found[1]);
+      });
       chrome.once("error", fail).once("exit", () => fail(new Error(`Chrome did not start: ${said}`)));
     });
-    const socket = new WebSocket(address), waiting = new Map(), pages = new Map();
-    await new Promise((done, fail) => { socket.onopen = done; socket.onerror = () => fail(new Error("cannot talk to Chrome")); });
+    const socket = new WebSocket(address),
+      waiting = new Map(),
+      pages = new Map();
+    await new Promise((done, fail) => {
+      socket.onopen = done;
+      socket.onerror = () => fail(new Error("cannot talk to Chrome"));
+    });
     let last = 0;
     socket.onmessage = ({ data }) => {
       const { id, result, error, method, params, sessionId } = JSON.parse(data);
-      if (!id) { pages.get(sessionId)?.(method, params); return; }
+      if (!id) {
+        pages.get(sessionId)?.(method, params);
+        return;
+      }
       const { done, fail, what } = waiting.get(id);
       waiting.delete(id);
-      if (error) fail(new Error(`${what}: ${error.message}`)); else done(result);
+      if (error) fail(new Error(`${what}: ${error.message}`));
+      else done(result);
     };
-    const send = (method, params = {}, sessionId) => new Promise((done, fail) => {
-      waiting.set(++last, { done, fail, what: method });
-      socket.send(JSON.stringify({ id: last, method, params, sessionId }));
-    });
+    const send = (method, params = {}, sessionId) =>
+      new Promise((done, fail) => {
+        waiting.set(++last, { done, fail, what: method });
+        socket.send(JSON.stringify({ id: last, method, params, sessionId }));
+      });
     return { stop, openPage: () => openPage(send, pages) };
   } catch (error) {
     await stop();
@@ -176,26 +325,41 @@ export async function startBrowser() {
 }
 
 async function openPage(send, pages) {
-  const { browserContextId } = await send("Target.createBrowserContext");  // With its own localStorage, so designs can be checked at the same time.
-  const { targetId } = await send("Target.createTarget", { url: "about:blank", newWindow: true, browserContextId }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const errors = [], call = (method, params) => send(method, params, sessionId);
+  const { browserContextId } = await send("Target.createBrowserContext"); // With its own localStorage, so designs can be checked at the same time.
+  const { targetId } = await send("Target.createTarget", { url: "about:blank", newWindow: true, browserContextId }),
+    { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  const errors = [],
+    call = (method, params) => send(method, params, sessionId);
   let loaded = null;
   pages.set(sessionId, (method, params) => {
     if (method === "Page.loadEventFired") loaded?.();
-    if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.exception?.description || params.exceptionDetails.text);
-    if (method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(params.type)) errors.push(params.args.map(arg => arg.description || arg.value).join(" "));
-    if (method === "Log.entryAdded" && params.entry.level === "error") errors.push(`${params.entry.text} ${params.entry.url || ""}`);
+    if (method === "Runtime.exceptionThrown")
+      errors.push(params.exceptionDetails.exception?.description || params.exceptionDetails.text);
+    if (method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(params.type))
+      errors.push(params.args.map(arg => arg.description || arg.value).join(" "));
+    if (method === "Log.entryAdded" && params.entry.level === "error")
+      errors.push(`${params.entry.text} ${params.entry.url || ""}`);
   });
   for (const domain of ["Page", "Runtime", "Log", "Network"]) await call(`${domain}.enable`);
   const page = {
-    errors, call,
+    errors,
+    call,
     async js(expression) {
-      const { result, exceptionDetails } = await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-      if (exceptionDetails) throw new Error(`${exceptionDetails.exception?.description || exceptionDetails.text}\nin ${expression.slice(0, 200)}`);
+      const { result, exceptionDetails } = await call("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      });
+      if (exceptionDetails)
+        throw new Error(
+          `${exceptionDetails.exception?.description || exceptionDetails.text}\nin ${expression.slice(0, 200)}`,
+        );
       return result.value;
     },
     async open(url) {
-      const done = new Promise(done => { loaded = done; });
+      const done = new Promise(done => {
+        loaded = done;
+      });
       await call("Page.navigate", { url });
       await done;
     },
@@ -205,13 +369,23 @@ async function openPage(send, pages) {
         if (Date.now() > end) throw new Error(`waited in vain for ${what}`);
       }
     },
-    size: (width, height) => call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),
+    size: (width, height) =>
+      call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),
     async system(dark) {
-      await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }, { name: "prefers-reduced-motion", value: "reduce" }] });
-      await sleep(60);  // The page hears of it a moment later.
+      await call("Emulation.setEmulatedMedia", {
+        features: [
+          { name: "prefers-color-scheme", value: dark ? "dark" : "light" },
+          { name: "prefers-reduced-motion", value: "reduce" },
+        ],
+      });
+      await sleep(60); // The page hears of it a moment later.
     },
-    picture: async (format = "png") => (await call("Page.captureScreenshot", { format, ...format === "webp" ? { quality: 90 } : {} })).data,
-    async key(key, code = key, windowsVirtualKeyCode = 0) { for (const type of ["keyDown", "keyUp"]) await call("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode }); },
+    picture: async (format = "png") =>
+      (await call("Page.captureScreenshot", { format, ...(format === "webp" ? { quality: 90 } : {}) })).data,
+    async key(key, code = key, windowsVirtualKeyCode = 0) {
+      for (const type of ["keyDown", "keyUp"])
+        await call("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode });
+    },
   };
   return page;
 }
@@ -219,19 +393,37 @@ async function openPage(send, pages) {
 // The checks
 
 const PAGES = { overview: "", task: "#task-3", agent: "#agent-ada" };
-const SAID = {  // What each page must say, without spaces and in any case. Minutes may pass while this runs.
+const SAID = {
+  // What each page must say, without spaces and in any case. Minutes may pass while this runs.
   "": [
-    /edsgerstoppedbyleadat\d\d:\d\d,3\dmago:rewritingthepagefromscratch/, /hedy'sclaimon#10expired2\dmago\.anyonecanclaimit\./, /adafailedtoland#12\dmago:checkfailedwithexitcode1;nothingwasmerged/,
-    /active[234]mago/, /claimexpiresin[2345]m/, /quiet2\dm/, /keepthepublicapiasitis\.<b>read<\/b>thenotesof#999first\./, /accountingisbackonmonday/],
+    /edsgerstoppedbyleadat\d\d:\d\d,3\dmago:rewritingthepagefromscratch/,
+    /hedy'sclaimon#10expired2\dmago\.anyonecanclaimit\./,
+    /adafailedtoland#12\dmago:checkfailedwithexitcode1;nothingwasmerged/,
+    /active[234]mago/,
+    /claimexpiresin[2345]m/,
+    /quiet2\dm/,
+    /keepthepublicapiasitis\.<b>read<\/b>thenotesof#999first\./,
+    /accountingisbackonmonday/,
+  ],
   "#task-1": [/-<script>window\.hacked=1<\/script>staystext/, /#999doesnotexist,and#2does/, /1of3/],
-  "#task-2": [/quotesinsidequoteswork\.<imgsrc=xonerror="window\.hacked=1">&<b>bold<\/b>/, /parsesall214samplefiles/, /landed/],
+  "#task-2": [
+    /quotesinsidequoteswork\.<imgsrc=xonerror="window\.hacked=1">&<b>bold<\/b>/,
+    /parsesall214samplefiles/,
+    /landed/,
+  ],
   "#task-3": [/active[123]mago,[2345]mof45mleft/, /inprogress/, /parsethecsvfiles/],
   "#task-4": [/claimhelduntillandingends/, /released/],
   "#task-5": [/active[234]mago,2\dmof1hleft/, /leadgavealan45moreminutesforthistask/, /loadtestattwicethepeak/],
   "#task-6": [/startagainfrommain,andkeepthechangesmall/],
   "#task-10": [/expired2\dmago/, /hedy/, /twosourcesdisagree/],
   "#task-9999": [/thereisnotask#9999\./],
-  "#agent-ada": [/crew\/ada/, /1taskdone|taskdone1|tasksdone1/, /failedlanding|failedtoland/, /active\dmago/, /2\dmof45mleft/],
+  "#agent-ada": [
+    /crew\/ada/,
+    /1taskdone|taskdone1|tasksdone1/,
+    /failedlanding|failedtoland/,
+    /active\dmago/,
+    /2\dmof45mleft/,
+  ],
   "#agent-alan": [/leadgavealan45moreminutesfor#5/, /2\dmof1hleft/],
   "#agent-edsger": [/stoppedbylead/, /rewritingthepagefromscratch/],
   "#agent-dennis": [/left/, /theoldkeyswerealreadygone/],
@@ -239,7 +431,18 @@ const SAID = {  // What each page must say, without spaces and in any case. Minu
   "#agent-nobody": [/noagentiscallednobody\./],
 };
 // Every event of these must read as words.js says it.
-const HISTORIES = ["task=1", "task=3", "task=4", "task=5", "task=6", "task=12", "task=13", "agent=ada", "agent=grace", "agent=lead"];
+const HISTORIES = [
+  "task=1",
+  "task=3",
+  "task=4",
+  "task=5",
+  "task=6",
+  "task=12",
+  "task=13",
+  "agent=ada",
+  "agent=grace",
+  "agent=lead",
+];
 
 // Runs in the page. What can be read, and what only shows in a tooltip or to a screen reader.
 const TEXT = `(document.body.innerText + document.querySelector("main").textContent).replace(/\\s+/g, "").toLowerCase()`;
@@ -266,19 +469,43 @@ const TINTED = `async picture => {
 }`;
 
 async function checkDesign(name, { board, browser, folder }) {
-  const page = await browser.openPage(), wrong = [], looks = LOOKS[name], url = `${board.url}/${name}`;
+  const page = await browser.openPage(),
+    wrong = [],
+    looks = LOOKS[name],
+    url = `${board.url}/${name}`;
   let made = 0;
-  const check = (what, right, detail = "") => { made++; if (!right) wrong.push(detail ? `${what}: ${detail}` : what); };
-  const attempt = async (what, work) => { try { await work(); check(what, true); } catch (error) { check(what, false, error.message.split("\n")[0]); } };
-  const ready = () => page.until(`typeof data === "object" && data && document.querySelector("select#design").options.length === 6`, "the board");
-  const open = async (hash = "", design = name) => { await page.open("about:blank"); await page.open(`${board.url}/${design}${hash}`); await ready(); };
+  const check = (what, right, detail = "") => {
+    made++;
+    if (!right) wrong.push(detail ? `${what}: ${detail}` : what);
+  };
+  const attempt = async (what, work) => {
+    try {
+      await work();
+      check(what, true);
+    } catch (error) {
+      check(what, false, error.message.split("\n")[0]);
+    }
+  };
+  const ready = () =>
+    page.until(
+      `typeof data === "object" && data && document.querySelector("select#design").options.length === 6`,
+      "the board",
+    );
+  const open = async (hash = "", design = name) => {
+    await page.open("about:blank");
+    await page.open(`${board.url}/${design}${hash}`);
+    await ready();
+  };
   const look = () => page.js(`document.documentElement.dataset.theme + " " + document.documentElement.dataset.look`);
   const expected = wanted => `${wanted === "light" ? "light" : "dark"} ${wanted}`;
-  const choose = wanted => page.js(`(() => {
+  const choose = wanted =>
+    page.js(`(() => {
     const control = document.querySelector("#theme .crew-theme"), option = control.querySelector('input[value="${wanted}"]');
     if (option) option.click(); else if (document.documentElement.dataset.look !== "${wanted}") control.click();
   })()`);
-  const quiet = where => { check(`no errors in the console, ${where}`, !page.errors.length, page.errors.splice(0).join(" | ")); };
+  const quiet = where => {
+    check(`no errors in the console, ${where}`, !page.errors.length, page.errors.splice(0).join(" | "));
+  };
 
   await page.system(false);
   await page.size(1600, 950);
@@ -295,19 +522,33 @@ async function checkDesign(name, { board, browser, folder }) {
   await page.js(`void (location.hash = "board")`);
   await sleep(60);
   const all = await page.js(`document.body.textContent + "\\n" + ${NAMES}`);
-  for (const task of state.tasks) check(`the overview has task #${task.id}`, all.includes(task.title) || all.includes(`#${task.id}`) && all.replace(/\s/g, "").includes(task.title.replace(/\s/g, "").slice(0, 12)));
+  for (const task of state.tasks)
+    check(
+      `the overview has task #${task.id}`,
+      all.includes(task.title) ||
+        (all.includes(`#${task.id}`) && all.replace(/\s/g, "").includes(task.title.replace(/\s/g, "").slice(0, 12))),
+    );
   for (const agent of state.agents) check(`the overview has ${agent.name}`, all.includes(agent.name));
-  check("text with HTML in it stays text", await page.js(`window.hacked === undefined && !document.querySelector("main :is(img, script)")`));
+  check(
+    "text with HTML in it stays text",
+    await page.js(`window.hacked === undefined && !document.querySelector("main :is(img, script)")`),
+  );
 
   // Every design takes its sentences from words.js, so all six say the same if each says exactly that.
   for (const which of HISTORIES) {
     const [kind, value] = which.split("=");
     await page.js(`void (location.hash = "${kind}-${value}")`);
-    await attempt(`the events of ${kind} ${value} read as in words.js`, () => page.until(`(async () => {
+    await attempt(`the events of ${kind} ${value} read as in words.js`, () =>
+      page.until(
+        `(async () => {
       const { events } = await (await fetch("/api/history?${which}")).json(), tasks = new Map(data.tasks.map(t => [t.id, t])), text = ${TEXT};
       return events.length && events.filter(e => e.action !== "note").every(e => text.includes(CrewWords.event(e, tasks, { ${kind}: ${kind === "task" ? value : `"${value}"`} })
         .map(([kind, value]) => kind === "task" ? "#" + value + tasks.get(value).title : kind === "id" ? "#" + value : value).join("").replace(/\\s+/g, "").toLowerCase()));
-    })()`, "every sentence", 4000));
+    })()`,
+        "every sentence",
+        4000,
+      ),
+    );
   }
 
   // Getting around
@@ -321,7 +562,32 @@ async function checkDesign(name, { board, browser, folder }) {
     await page.js("history.back()");
     await page.until(`location.hash === "#agent-ada" && /crew\\/ada/.test(${TEXT})`, "the page of ada again");
     await page.js("history.back()");
-    await page.until(`!/^#(task|agent)-/.test(location.hash) && !/back to the board/i.test(document.body.innerText)`, "the overview again");
+    await page.until(
+      `!/^#(task|agent)-/.test(location.hash) && !/back to the board/i.test(document.body.innerText)`,
+      "the overview again",
+    );
+  });
+  await attempt("opening something focuses its heading each time, and Escape goes back to the link", async () => {
+    await open();
+    for (const link of ["#agent-ada", "#agent-ada", "#task-12"]) {
+      const key = await page.js(`(() => {
+        const node = [...document.querySelectorAll('a[href="${link}"][data-key]')].find(x => x.checkVisibility());
+        node.focus();
+        node.click();
+        return node.dataset.key;
+      })()`);
+      await page.until(
+        `location.hash === "${link}" && "head" in document.activeElement.dataset`,
+        `the heading of ${link}`,
+      );
+      // Not even the control of the looks, which keeps the focus after a click, gets in the way.
+      await page.js(`document.querySelector("#theme input:checked, #theme button").focus()`);
+      await page.key("Escape", "Escape", 27);
+      await page.until(
+        `location.hash === "#board" && document.activeElement.dataset.key === "${key}"`,
+        `the link to ${link}`,
+      );
+    }
   });
   await attempt("shows news without a reload", async () => {
     await page.js(`void (location.hash = "board")`);
@@ -331,18 +597,26 @@ async function checkDesign(name, { board, browser, folder }) {
   const other = Object.keys(LOOKS)[(Object.keys(LOOKS).indexOf(name) + 1) % 6];
   await attempt("the design picker opens another design at the same place", async () => {
     await open("#task-3");
-    check("the design picker shows this design", await page.js(`document.querySelector("#design").value`) === name);
-    await page.js(`(() => { const list = document.querySelector("#design"); list.value = "${other}"; list.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    check("the design picker shows this design", (await page.js(`document.querySelector("#design").value`)) === name);
+    await page.js(
+      `(() => { const list = document.querySelector("#design"); list.value = "${other}"; list.dispatchEvent(new Event("change", { bubbles: true })); })()`,
+    );
     await page.until(`location.pathname === "/${other}" && location.hash === "#task-3"`, other);
   });
   quiet("while reading");
 
   // How much time it shows
   const opener = `document.querySelector('[data-range="other"], [data-range="pick"]')`;
-  const counted = (seconds, text) => page.until(`${TEXT}.includes(data.landed.filter(l => l.at > data.now - ${seconds}).length + "${text}") || ${TEXT}.includes(data.landed.filter(l => l.at > data.now - ${seconds}).length + "landed${text}")`, `the landings ${text}`);
+  const counted = (seconds, text) =>
+    page.until(
+      `${TEXT}.includes(data.landed.filter(l => l.at > data.now - ${seconds}).length + "${text}") || ${TEXT}.includes(data.landed.filter(l => l.at > data.now - ${seconds}).length + "landed${text}")`,
+      `the landings ${text}`,
+    );
   const typed = async (number, unit) => {
     await page.js(`${opener}.click()`);
-    await page.js(`(() => { const panel = document.querySelector(".crew-time"); panel.querySelector("input").value = "${number}"; panel.querySelector("select").value = "${unit}"; panel.querySelector("form button").click(); })()`);
+    await page.js(
+      `(() => { const panel = document.querySelector(".crew-time"); panel.querySelector("input").value = "${number}"; panel.querySelector("select").value = "${unit}"; panel.querySelector("form button").click(); })()`,
+    );
   };
   await attempt("shows any length of time, and counts the landings in it", async () => {
     await open();
@@ -359,18 +633,26 @@ async function checkDesign(name, { board, browser, folder }) {
     await counted(86400, "inthelastday");
     await open();
     await page.js(`(document.querySelector('[data-range="all"]') || ${opener}).click()`);
-    await page.js(`localStorage.getItem("crew-time") === "all" || document.querySelector('.crew-time [data-range="all"]').click()`);
+    await page.js(
+      `localStorage.getItem("crew-time") === "all" || document.querySelector('.crew-time [data-range="all"]').click()`,
+    );
     await counted("Infinity", "intotal");
   });
   await attempt("the panel for the time closes with Escape and gives the focus back", async () => {
     await page.js(`${opener}.click()`);
-    await page.until(`document.querySelector(".crew-time").matches(":popover-open") && document.activeElement.type === "number"`, "the panel");
+    await page.until(
+      `document.querySelector(".crew-time").matches(":popover-open") && document.activeElement.type === "number"`,
+      "the panel",
+    );
     await page.key("Escape", "Escape", 27);
-    await page.until(`!document.querySelector(".crew-time").matches(":popover-open") && document.activeElement === ${opener}`, "the button");
+    await page.until(
+      `!document.querySelector(".crew-time").matches(":popover-open") && document.activeElement === ${opener}`,
+      "the button",
+    );
   });
   await attempt("refuses a length of time that is not one", async () => {
     await typed("", "hours");
-    check("an empty field changes nothing", await page.js(`localStorage.getItem("crew-time")`) === "all");
+    check("an empty field changes nothing", (await page.js(`localStorage.getItem("crew-time")`)) === "all");
     await page.key("Escape", "Escape", 27);
   });
   await page.js(`localStorage.removeItem("crew-time")`);
@@ -379,58 +661,100 @@ async function checkDesign(name, { board, browser, folder }) {
   // Looks
   await page.system(true);
   await open();
-  check("follows a dark system", await look() === expected(looks[0]), await look());
+  check("follows a dark system", (await look()) === expected(looks[0]), await look());
   await page.system(false);
   await page.until(`document.documentElement.dataset.look === "light"`, "the light look");
-  check("the design picker is next to the looks", await page.js(`document.getElementById("design").nextElementSibling.id === "theme"`));
+  check(
+    "the design picker is next to the looks",
+    await page.js(`document.getElementById("design").nextElementSibling.id === "theme"`),
+  );
   const control = await page.js(`(() => {
     const node = document.querySelector("#theme .crew-theme"), options = [...node.querySelectorAll("input")];
     return { role: node.getAttribute("role"), label: node.getAttribute("aria-label"), values: options.map(x => x.value), names: options.map(x => x.getAttribute("aria-label")), tips: [...node.querySelectorAll("label")].map(x => x.title), tip: node.title };
   })()`);
-  if (looks.length === 1) check("the control is a switch with a name and a tooltip", control.role === "switch" && control.label && control.tip, JSON.stringify(control));
+  if (looks.length === 1)
+    check(
+      "the control is a switch with a name and a tooltip",
+      control.role === "switch" && control.label && control.tip,
+      JSON.stringify(control),
+    );
   else {
-    check("the control offers the looks in order", control.values.join() === [...looks, "light"].join(), control.values.join());
-    check("the control is a group of named radio buttons", control.role === "radiogroup" && control.label && control.names.every(Boolean) && control.tips.every(Boolean), JSON.stringify(control));
+    check(
+      "the control offers the looks in order",
+      control.values.join() === [...looks, "light"].join(),
+      control.values.join(),
+    );
+    check(
+      "the control is a group of named radio buttons",
+      control.role === "radiogroup" && control.label && control.names.every(Boolean) && control.tips.every(Boolean),
+      JSON.stringify(control),
+    );
   }
   for (const wanted of [...looks, "light"]) {
-    for (const dark of [false, true]) {  // Once against the system, and once with it.
+    for (const dark of [false, true]) {
+      // Once against the system, and once with it.
       await page.system(dark);
       await choose(wanted);
-      check(`${wanted} can be chosen`, await look() === expected(wanted), await look());
+      check(`${wanted} can be chosen`, (await look()) === expected(wanted), await look());
       if (dark !== (wanted !== "light")) {
         await open();
-        check(`${wanted} is remembered and beats the system`, await look() === expected(wanted), await look());
+        check(`${wanted} is remembered and beats the system`, (await look()) === expected(wanted), await look());
       }
     }
   }
   await page.system(true);
   await choose(looks[0]);
-  check("choosing what the system uses follows it again", await page.js(`localStorage.getItem("crew-theme-${name}") === null`));
+  check(
+    "choosing what the system uses follows it again",
+    await page.js(`localStorage.getItem("crew-theme-${name}") === null`),
+  );
   await choose("light");
   await page.js(`document.querySelector("#theme input:checked, #theme button").focus()`);
   if (looks.length > 1) await page.key("ArrowRight", "ArrowRight", 39);
-  else { await page.call("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " }); await page.call("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32 }); }
-  check("the control works by keyboard", await look() === expected(looks[0]), await look());
+  else {
+    await page.call("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: " ",
+      code: "Space",
+      windowsVirtualKeyCode: 32,
+      text: " ",
+    });
+    await page.call("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+  }
+  check("the control works by keyboard", (await look()) === expected(looks[0]), await look());
   await choose("light");
   await open("", other);
-  check("the choice is only for this design", await look() === expected(LOOKS[other][0]), `${other} has ${await look()}`);
+  check(
+    "the choice is only for this design",
+    (await look()) === expected(LOOKS[other][0]),
+    `${other} has ${await look()}`,
+  );
   await page.system(false);
 
   // Sizes, with a length of time of one's own, which has the longest words.
   await page.js(`localStorage.setItem("crew-time", "5400")`);
-  for (const [width, height] of [[1600, 950], [1300, 950], [700, 950]]) {
+  for (const [width, height] of [
+    [1600, 950],
+    [1300, 950],
+    [700, 950],
+  ]) {
     await page.size(width, height);
     for (const [what, hash] of Object.entries(PAGES)) {
       await open(hash);
       await sleep(120);
-      const [across, down] = await page.js(`[document.documentElement.scrollWidth - document.documentElement.clientWidth, document.documentElement.scrollHeight - innerHeight]`);
+      const [across, down] = await page.js(
+        `[document.documentElement.scrollWidth - document.documentElement.clientWidth, document.documentElement.scrollHeight - innerHeight]`,
+      );
       check(`no sideways scroll at ${width}, ${what}`, across <= 0, `${across}px`);
       if (width === 1600) check(`fits the window at ${width}x${height}, ${what}`, down <= 0, `${down}px`);
       if (!folder) continue;
       for (const wanted of ["light", ...looks]) {
         await choose(wanted);
         await sleep(60);
-        writeFileSync(join(folder, `${name}-${wanted}-${what}-${width}.webp`), Buffer.from(await page.picture("webp"), "base64"));
+        writeFileSync(
+          join(folder, `${name}-${wanted}-${what}-${width}.webp`),
+          Buffer.from(await page.picture("webp"), "base64"),
+        );
       }
       await choose("light");
     }
@@ -444,61 +768,109 @@ async function checkDesign(name, { board, browser, folder }) {
     if (name === "headquarters") return;
     for (const wanted of looks) {
       await choose(wanted);
-      await sleep(180);  // Longer than any transition.
+      await sleep(180); // Longer than any transition.
       const share = await page.js(`(${TINTED})("${await page.picture()}")`);
-      check(`the ground of ${wanted} has no tint, ${where}`, share < .5, `${share.toFixed(2)}% of it has`);
+      check(`the ground of ${wanted} has no tint, ${where}`, share < 0.5, `${share.toFixed(2)}% of it has`);
     }
   };
-  for (const [what, hash] of Object.entries(PAGES)) { await open(hash); await sleep(120); await neutral(what); }
+  for (const [what, hash] of Object.entries(PAGES)) {
+    await open(hash);
+    await sleep(120);
+    await neutral(what);
+  }
   await open();
   await page.js(`document.querySelector(".crew-sound-more").click()`);
   await neutral("with the sound panel");
-  await page.js(`(() => { document.querySelector(".crew-sound-more").click(); const field = document.querySelector("#filter"); field.value = "ada"; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await page.js(
+    `(() => { document.querySelector(".crew-sound-more").click(); const field = document.querySelector("#filter"); field.value = "ada"; field.dispatchEvent(new Event("input", { bubbles: true })); })()`,
+  );
   await neutral("with a filter");
-  await page.call("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await attempt("says when it is out of date", () => page.until(`/notupdating/.test(${TEXT}) && /iscrewboardstillrunning/.test(${TEXT})`, "a warning", 6000));
+  await page.call("Network.emulateNetworkConditions", {
+    offline: true,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await attempt("says when it is out of date", () =>
+    page.until(`/notupdating/.test(${TEXT}) && /iscrewboardstillrunning/.test(${TEXT})`, "a warning", 6000),
+  );
   await neutral("while out of date");
-  await page.call("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await attempt("carries on when the server is back", () => page.until(`!/iscrewboardstillrunning/.test(${TEXT})`, "the board", 6000));
+  await page.call("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await attempt("carries on when the server is back", () =>
+    page.until(`!/iscrewboardstillrunning/.test(${TEXT})`, "the board", 6000),
+  );
   return { page, check, attempt, open, wrong, count: () => made };
 }
 
 async function main() {
-  const words = process.argv.slice(2), at = words.indexOf("--screenshots"), folder = at < 0 ? null : resolve(words.splice(at, 2)[1] || "");
-  const unknown = words.filter(name => !LOOKS[name]), names = words.length ? words : Object.keys(LOOKS);
-  if (unknown.length || at >= 0 && folder === resolve("")) throw new Error(`usage: check_boards.mjs [--screenshots FOLDER] [${Object.keys(LOOKS).join("|")}]...`);
+  const words = process.argv.slice(2),
+    at = words.indexOf("--screenshots"),
+    folder = at < 0 ? null : resolve(words.splice(at, 2)[1] || "");
+  const unknown = words.filter(name => !LOOKS[name]),
+    names = words.length ? words : Object.keys(LOOKS);
+  if (unknown.length || (at >= 0 && folder === resolve("")))
+    throw new Error(`usage: check_boards.mjs [--screenshots FOLDER] [${Object.keys(LOOKS).join("|")}]...`);
   if (folder) mkdirSync(folder, { recursive: true });
-  const start = Date.now(), closing = [];
-  const close = async () => { while (closing.length) await closing.pop()(); };
+  const start = Date.now(),
+    closing = [];
+  const close = async () => {
+    while (closing.length) await closing.pop()();
+  };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => close().finally(() => process.exit(1)));
   try {
     const board = await startProject();
     closing.push(board.stop);
     const browser = await startBrowser();
     closing.push(browser.stop);
-    const queue = [...names], done = new Map();
-    await Promise.all([1, 2, 3].map(async () => { for (let name; name = queue.shift();) done.set(name, await checkDesign(name, { board, browser, folder })); }));
+    const queue = [...names],
+      done = new Map();
+    await Promise.all(
+      [1, 2, 3].map(async () => {
+        for (let name; (name = queue.shift());) done.set(name, await checkDesign(name, { board, browser, folder }));
+      }),
+    );
 
     // Many problems share lines, and the page still fits.
     for (const name of ["radia", "alan"]) board.act("lead", "stop", "Going in circles", "--agent", name);
     for (const name of names) {
       const { page, check, attempt, open } = done.get(name);
       await open();
-      await attempt("many problems share a line", () => page.until(`/3agentsstopped:(edsger|radia|alan),(edsger|radia|alan),(edsger|radia|alan)/.test(${TEXT})`, "3 agents stopped"));
-      check("fits the window with many problems", await page.js("document.documentElement.scrollHeight <= innerHeight"));
+      await attempt("many problems share a line", () =>
+        page.until(
+          `/3agentsstopped:(edsger|radia|alan),(edsger|radia|alan),(edsger|radia|alan)/.test(${TEXT})`,
+          "3 agents stopped",
+        ),
+      );
+      check(
+        "fits the window with many problems",
+        await page.js("document.documentElement.scrollHeight <= innerHeight"),
+      );
     }
     let failed = 0;
     for (const name of names) {
       const { wrong, count } = done.get(name);
       failed += wrong.length;
-      console.log(`${wrong.length ? "FAIL" : "ok  "} ${name.padEnd(12)} ${count()} checks${wrong.length ? `, ${wrong.length} failed` : ""}`);
+      console.log(
+        `${wrong.length ? "FAIL" : "ok  "} ${name.padEnd(12)} ${count()} checks${wrong.length ? `, ${wrong.length} failed` : ""}`,
+      );
       for (const line of wrong) console.log(`       ${line}`);
     }
-    console.log(`${failed ? `${failed} checks failed` : "All checks passed"} in ${Math.round((Date.now() - start) / 1000)} s.${folder ? ` The pictures are in ${folder}.` : ""}`);
+    console.log(
+      `${failed ? `${failed} checks failed` : "All checks passed"} in ${Math.round((Date.now() - start) / 1000)} s.${folder ? ` The pictures are in ${folder}.` : ""}`,
+    );
     if (failed) process.exitCode = 1;
   } finally {
     await close();
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(error => { console.error(error.stack); process.exitCode = 1; });
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  main().catch(error => {
+    console.error(error.stack);
+    process.exitCode = 1;
+  });

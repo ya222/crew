@@ -28,6 +28,9 @@ the rest of this repo.
 ## Boards
 
 - All designs have the same features and use the same words. A feature is done when every design has it.
+- `boards/common.js` does everything that isn't drawing: it asks the server for news, works out facts about the team,
+  updates the page, and handles links, focus, tooltips, and the filter. A design only draws. If two designs need the
+  same code, move it there.
 - Labels and sentences come from `boards/words.js`. A design styles them and never uses other words for the same
   thing. If you need a new word, add it there.
 - `board_state` in `crew` works out each task's state. Pages show it and don't decide it again.
@@ -41,7 +44,9 @@ the rest of this repo.
   grounds have no visible tint, except in Headquarters.
 - `boards/time.js` decides how much time a board shows, for timelines and for the count of landed tasks. Don't
   hard-code a length of time in a page.
-- `tools/build_demo.py` replaces exact lines of the pages. If it reports a missing line, update its `SWAPS` list.
+- `tools/build_demo.py` replaces exact text in the pages and in `common.js`. If it reports missing text, update its
+  `SWAPS` or `COMMON_SWAPS` list.
+- After you change a page or a script, format it: `npx prettier@3 --write boards tools/check_boards.mjs`.
 
 ## Tests
 

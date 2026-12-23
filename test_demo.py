@@ -110,9 +110,11 @@ class DemoTest(unittest.TestCase):
 class PagesTest(unittest.TestCase):
     def test_every_board_fits_a_static_site(self):
         for name in build_demo.DESIGNS:  # Raises if a board has changed in a way that the build does not know.
-            page = build_demo.board_page(name)
+            page = build_demo.for_static_site(f"{name}.html", build_demo.SWAPS)
             self.assertIn('src="../board.js"', page)
-            self.assertIn("top.location", page)
+        common = build_demo.for_static_site("common.js", build_demo.COMMON_SWAPS)
+        self.assertIn("top.location", common)
+        self.assertIn("crewDemo.next", common)
 
 
 if __name__ == "__main__":

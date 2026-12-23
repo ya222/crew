@@ -50,22 +50,17 @@ DESIGNS = {  # What the front page says about each, and its line colour on the m
     "classic": ("A plain board, with a timeline of every claim and a column for each state.", 7),
 }
 
-# Exchanges that a static site needs: (text in the board, its replacement, the boards that have it).
-OPEN_PICKED = "location.href = `/${%s}${location.hash}`", "top.location.href = `../${%s}/${location.hash}`"
-PICKED, TARGET = '$("design").value', "event.target.value"
+# Exchanges that a static site needs, as (text in the file, its replacement). First those for every page.
 SWAPS = [
     # The script goes first in the page, so that it is there before the board asks for anything.
-    ('<meta charset="utf-8">', '<meta charset="utf-8">\n<script src="../replay.js"></script>\n<script src="../board.js"></script>', DESIGNS),
-    ('<script src="/sound.js"', '<script src="../sound.js"', DESIGNS),
-    ('<script src="/theme.js"', '<script src="../theme.js"', DESIGNS),
-    ('<script src="/time.js"', '<script src="../time.js"', DESIGNS),
-    ('<script src="/words.js"', '<script src="../words.js"', DESIGNS),
+    ('<meta charset="utf-8" />', '<meta charset="utf-8" />\n<script src="../replay.js"></script>\n<script src="../board.js"></script>'),
+    *((f'<script src="/{name}.js"', f'<script src="../{name}.js"') for name in ("theme", "words", "time", "common", "sound")),
+]
+COMMON_SWAPS = [
     # Boards ask for news every two seconds. The replay runs faster than real time, so they ask more often.
-    ("setTimeout(poll, 2000)", "crewDemo.next(poll)", DESIGNS),
+    ("setTimeout(poll, 2000)", "crewDemo.next(poll)"),
     # Every board has its own folder, and the picker must change the page around the frame.
-    (OPEN_PICKED[0] % PICKED, OPEN_PICKED[1] % PICKED, ("classic", "headquarters")),
-    (OPEN_PICKED[0] % TARGET, OPEN_PICKED[1] % TARGET, ("transit", "lineage", "layers")),
-    ("location.assign(`/${event.target.value}${location.hash}`)", "top.location.assign(`../${event.target.value}/${location.hash}`)", ("tower",)),
+    ("location.href = `/${event.target.value}${location.hash}`", "top.location.href = `../${event.target.value}/${location.hash}`"),
 ]
 
 HEARD = "crew-sound-heard"  # Where sound.js writes down what was played, which board.js has to clear.
@@ -713,19 +708,18 @@ def fill(template, **values):
     return template
 
 
-def board_page(name):
-    page = (ROOT / "boards" / f"{name}.html").read_text()
-    for old, new, designs in SWAPS:
-        if name not in designs:
-            continue
-        if old not in page:
-            raise SystemExit(f"boards/{name}.html no longer contains {old!r}. Update SWAPS in {Path(__file__).name}.")
-        page = page.replace(old, new)
-    # Anything else that asks the server for something would fail quietly on a static site.
+def for_static_site(name, swaps):
+    """One of the board's files, changed so that it works without the board's server."""
+    text = (ROOT / "boards" / name).read_text()
+    for old, new in swaps:
+        if old not in text:
+            raise SystemExit(f"boards/{name} no longer contains {old!r}. Update the swaps in {Path(__file__).name}.")
+        text = text.replace(old, new)
+    # Anything else that asks the server for something would fail quietly.
     for left in ('src="/', 'href="/', "location.href = `/", "location.assign(`/", 'location.href = "/', "setTimeout(poll"):
-        if left in page:
-            raise SystemExit(f"boards/{name}.html has {left!r}, which does not work on a static site. Add it to SWAPS.")
-    return page
+        if left in text:
+            raise SystemExit(f"boards/{name} has {left!r}, which does not work on a static site. Add it to the swaps.")
+    return text
 
 
 def write_pages(run):
@@ -739,6 +733,7 @@ def write_pages(run):
         raise SystemExit(f"boards/sound.js no longer keeps {HEARD!r}. Update HEARD in {Path(__file__).name}.")
     (SITE / "sound.js").write_text(sound)
     shutil.copytree(ROOT / "boards/sounds", SITE / "sounds")
+    (SITE / "common.js").write_text(for_static_site("common.js", COMMON_SWAPS))
     for name in ("theme.js", "time.js", "words.js"):
         shutil.copy(ROOT / "boards" / name, SITE / name)
     (SITE / "board.js").write_text(fill(BOARD_JS.lstrip(), heard=HEARD))
@@ -747,7 +742,7 @@ def write_pages(run):
     for name, (about, line) in DESIGNS.items():
         folder = SITE / name
         folder.mkdir()
-        (folder / "board.html").write_text(board_page(name))
+        (folder / "board.html").write_text(for_static_site(f"{name}.html", SWAPS))
         (folder / "index.html").write_text(fill(
             PLAYER_HTML, **common, range=RANGE, name=name, label=labels[name], about=about, address=f"{URL}{name}/",
             title=f"{labels[name]}, crew live demo", description=f"{about} One of the six live boards of crew, which coordinates a team of coding agents in one Git repo.",

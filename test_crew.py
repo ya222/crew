@@ -635,9 +635,11 @@ class CrewTest(unittest.TestCase):
 
     def test_boards_take_their_words_from_words_js(self):
         words = (SOURCE / "boards/words.js").read_text()
-        shared = {text for text in script_strings(words.split("\nreturn ")[1].split("\n})();")[0]) if re.fullmatch(r"[\w ,.]+", text)}
+        shared = {text for text in script_strings(words.split("\n  return {")[1].split("\n  };\n})();")[0]) if re.fullmatch(r"[\w ,.]+", text)}
         self.assertLessEqual({"Claim expired", "tasks done", "Last seen", "No claims yet.", "State"}, shared)
         self.assertEqual([text for text in script_strings(words) if RETIRED.search(text)], [])
+        common = (SOURCE / "boards/common.js").read_text()
+        self.assertEqual(wrong_words(f"<script>{common}</script>", shared), [])
         boards = [path for path in (SOURCE / "boards").glob("*.html")]
         self.assertEqual(len(boards), 6)
         for board in boards:
@@ -676,13 +678,13 @@ class CrewTest(unittest.TestCase):
         self.assertEqual(designs[0], "transit")
         self.assertEqual(len({page(f"/{name}") for name in designs}), 6)
         self.assertEqual(page("/"), page("/transit"))
-        events = re.findall(r'^  (\w+): \["(?:problems|progress|activity)"', page("/sound.js").decode(), re.M)
+        events = re.findall(r'^ +(\w+): \["(?:problems|progress|activity)"', page("/sound.js").decode(), re.M)
         self.assertEqual(len(events), 14)
         for name in designs:
             for event in events:
                 self.assertGreater(len(page(f"/sounds/{name}/{event}.mp3")), 1000)
-        for script in ("/sound.js", "/theme.js", "/time.js", "/words.js"):
-            self.assertIn(b"const Crew", page(script))
+        for script in ("/common.js", "/sound.js", "/theme.js", "/time.js", "/words.js"):
+            self.assertTrue(page(script).startswith(b'"use strict";'))
             self.assertTrue(all(f'src="{script}"'.encode() in page(f"/{name}") for name in designs))
         self.assertEqual([t["state"] for t in state()["tasks"]],
                          ["waiting", "claimed", "waiting", "ready"])
