@@ -33,6 +33,7 @@ CREATE TABLE subtasks (
     title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
     state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'claimed', 'done')),
     owner TEXT REFERENCES agents(name), lease_until INTEGER,
+    minutes INTEGER NOT NULL DEFAULT 30,
     created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
     CHECK ((state = 'claimed') = (lease_until IS NOT NULL)));
 CREATE TABLE assign (
@@ -52,10 +53,12 @@ CREATE TRIGGER events_no_update BEFORE UPDATE ON events
     BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
 CREATE TRIGGER events_no_delete BEFORE DELETE ON events
     BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 """ + DEPENDS
-SCHEMA_VERSION = 2
-MIGRATIONS = {1: DEPENDS}  # Statement that takes a database from this version to the next.
+SCHEMA_VERSION = 3
+MIGRATIONS = {  # The statement that takes a database from this version to the next.
+    1: DEPENDS,
+    2: "ALTER TABLE subtasks ADD COLUMN minutes INTEGER NOT NULL DEFAULT 30"}
 
 # The tasks that {task} waits for: its subtasks, and what it or any task above it needs.
 BLOCKERS = """WITH RECURSIVE up(id) AS (
@@ -107,15 +110,22 @@ HOOKS = {
     "pre-push": GUARD,
 }
 
-# Claude Code runs these around every tool an agent uses, and when an agent is about to finish. The folder only exists
-# while a team is active, so other sessions don't wait for Python to start.
-PULSE = '[ ! -d "$CLAUDE_PROJECT_DIR"/.crew/runs ] || python3 "$CLAUDE_PROJECT_DIR"/.crew/crew pulse'
+# Claude Code runs these after every tool an agent uses, and when an agent is about to finish. The folder only exists
+# while there is a team, and the file only while someone is stopped, so other sessions don't wait for Python to start.
+RUNS = '"$CLAUDE_PROJECT_DIR"/.crew/runs'
+PULSE = 'exec python3 "$CLAUDE_PROJECT_DIR"/.crew/crew pulse'  # exec, so that Claude Code itself is the parent.
 AGENT_HOOKS = {
-    "PreToolUse": {"type": "command", "command": PULSE, "async": True},
-    "PostToolUse": {"type": "command", "command": PULSE, "timeout": 30},
-    "Stop": {"type": "command", "command": PULSE, "timeout": 30},
-    "SubagentStop": {"type": "command", "command": PULSE, "timeout": 30},
+    "PreToolUse": {"type": "command", "command": f"[ ! -f {RUNS}/stops ] || {PULSE}", "timeout": 30},
+    "PostToolUse": {"type": "command", "command": f"[ ! -d {RUNS} ] || {PULSE}", "timeout": 30},
+    # For the lead, this one waits until there is something to decide, and then wakes it.
+    "Stop": {"type": "command", "command": f"[ ! -d {RUNS} ] || {PULSE}", "timeout": 86400, "asyncRewake": True},
+    "SubagentStop": {"type": "command", "command": f"[ ! -d {RUNS} ] || {PULSE}", "timeout": 86400},
 }
+WARNING = 10 * 60  # The lead hears this long before a claim expires, or halfway through a claim under 20 minutes.
+QUIET = 15 * 60  # The lead hears when an agent with a task has shown no sign of life for this long.
+# Commands that only a lead runs, and tools that a stopped agent still needs to report back.
+LEAD_COMMANDS = r"\.crew/crew\s+(add|announce|assign|edit|renew|stop|watch)\b"
+REPORTING = ("SubagentHandback", "StructuredOutput", "SendMessage")
 
 
 class CrewError(Exception):
@@ -176,10 +186,13 @@ def log(db, agent, action, task=None, detail="", at=None):
                (at or int(time.time()), agent, action, task, detail))
 
 
-def renew_claims(db, name, now, lease):
-    db.execute("UPDATE agents SET seen_at = ? WHERE name = ?", (now, name))
-    db.execute("UPDATE subtasks SET lease_until = ? WHERE owner = ? AND state = 'claimed'"
-               " AND lease_until > ?", (now + lease, name, now))
+def clock(at):
+    return time.strftime("%H:%M", time.localtime(at))
+
+
+def saw(db, name):
+    """Notes a sign of life. It never gives an agent more time: only the lead does that."""
+    db.execute("UPDATE agents SET seen_at = ? WHERE name = ?", (int(time.time()), name))
 
 
 def find_blockers(db, task_id):
@@ -200,7 +213,6 @@ class Crew:
         config = json.loads((self.dir / "config.json").read_text())
         self.main = config["main"]
         self.check = config["check"]
-        self.lease = config["lease_minutes"] * 60
         self.board = config.get("board", DEFAULT_DESIGN)
         self.names = config.get("names", DEFAULT_NAMES)
         self.db = open_db(self.live)
@@ -210,7 +222,7 @@ class Crew:
         by_agent = any(os.environ.get(name) for name in AGENT_ENV)
         self.actor = PERSON if self.name == LEAD and not by_agent else self.name
         if self.name not in (None, LEAD):
-            self.renew()
+            saw(self.db, self.name)
             for stop in self.stops():
                 print(f"crew: STOPPED: {stop['reason']}. Stop working until a person resumes you.",
                       file=sys.stderr)
@@ -236,9 +248,6 @@ class Crew:
     def lead(self):
         if self.name != LEAD:
             raise CrewError(f"only the lead can do this, from {self.root}")
-
-    def renew(self, db=None):
-        renew_claims(db or self.db, self.name, int(time.time()), self.lease)
 
     def task(self, task_id):
         row = self.db.execute("SELECT * FROM subtasks WHERE id = ?", (task_id,)).fetchone()
@@ -298,12 +307,13 @@ class Crew:
             self.db.execute("INSERT INTO depends VALUES (?, ?)", (task_id, need))
         self.require_no_deadlock(task_id)
 
-    def add_task(self, title, body, parent, needs=()):
+    def add_task(self, title, body, parent, minutes, needs=()):
         if not title.strip():
             raise CrewError("a task needs a title")
         cursor = self.db.execute(
-            "INSERT INTO subtasks (parent, title, body, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?)", (parent, title, body, self.actor, int(time.time())))
+            "INSERT INTO subtasks (parent, title, body, minutes, created_by, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (parent, title, body, minutes, self.actor, int(time.time())))
         self.set_needs(cursor.lastrowid, needs)
         log(self.db, self.actor, "add", cursor.lastrowid, title)
         print(f"#{cursor.lastrowid} {title}")
@@ -355,8 +365,8 @@ def add_agent_hooks(root):
     hooks = settings.setdefault("hooks", {})
     for event, hook in AGENT_HOOKS.items():
         groups = hooks.setdefault(event, [])
-        if not any(PULSE == old.get("command") for group in groups for old in group["hooks"]):
-            groups.append({"hooks": [hook]})
+        ours = [group for group in groups if any("/.crew/crew pulse" in old.get("command", "") for old in group["hooks"])]
+        groups[:] = [group for group in groups if group not in ours] + [{"hooks": [hook]}]
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(settings, indent=2) + "\n")
 
@@ -393,7 +403,7 @@ def cmd_install(args):
     copy_program(folder)
     ignore_local_files(folder)
     (folder / "config.json").write_text(json.dumps({
-        "main": main, "check": args.check, "lease_minutes": args.lease_minutes,
+        "main": main, "check": args.check,
         "board": args.board, "names": args.names}, indent=2) + "\n")
 
     agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
@@ -501,6 +511,7 @@ def cmd_join(crew, args):
         log(crew.db, name, "join", detail=branch)
         for folder in (crew.dir, path / ".crew"):  # Turns the agent hooks on, wherever the session started.
             (folder / "runs").mkdir(parents=True, exist_ok=True)
+        flag_stops(crew)
     print(f"Joined as {name} on branch {branch}. Run every command from:\n{path}")
 
 
@@ -576,7 +587,17 @@ def cmd_stop(crew, args):
                         " DO UPDATE SET reason = excluded.reason, at = excluded.at",
                         (target, args.reason, int(time.time())))
         log(crew.db, crew.actor, "stop", detail=f"{args.agent or 'team'}: {args.reason}")
+    flag_stops(crew)
     print(f"Stopped {args.agent or 'the team'}. Claims and landings fail until a person resumes.")
+
+
+def flag_stops(crew):
+    """Leaves a file wherever a session may have started, so that the hooks know when to check for a stop."""
+    stopped = crew.db.execute("SELECT 1 FROM stops").fetchone()
+    for row in crew.db.execute("SELECT '.' AS worktree UNION SELECT worktree FROM agents WHERE active").fetchall():
+        runs = crew.root / row["worktree"] / ".crew/runs"
+        if runs.is_dir():
+            (runs / "stops").touch() if stopped else (runs / "stops").unlink(missing_ok=True)
 
 
 def stop_target(crew, agent):
@@ -597,6 +618,7 @@ def cmd_resume(crew, args):
         if not crew.db.execute("DELETE FROM stops WHERE target = ?", (target,)).rowcount:
             raise CrewError(f"{args.agent or 'the team'} is not stopped")
         log(crew.db, crew.actor, "resume", detail=args.agent or "team")
+    flag_stops(crew)
     print("Resumed.")
 
 
@@ -606,9 +628,14 @@ def cmd_resume(crew, args):
 def cmd_add(crew, args):
     crew.member()
     with transaction(crew.db):
-        if args.parent and crew.task(args.parent)["state"] == "done":
+        parent = crew.task(args.parent) if args.parent else None
+        if parent and parent["state"] == "done":
             raise CrewError(f"#{args.parent} is already done")
-        crew.add_task(args.title, args.body, args.parent, args.after)
+        if not args.minutes and not parent:
+            raise CrewError("say how long an agent may take, such as --minutes 45")
+        crew.add_task(args.title, args.body, args.parent, args.minutes or parent["minutes"], args.after)
+        if crew.name == LEAD:
+            (crew.dir / "runs").mkdir(exist_ok=True)  # Lets the hooks find out which session leads.
 
 
 def cmd_after(crew, args):
@@ -641,11 +668,11 @@ def cmd_claim(crew, args):
                 "SELECT 1 FROM subtasks WHERE state <> 'done'").fetchone():
             raise CrewError(problem)
         time.sleep(2)
-        crew.renew()  # Shows the lead that this agent is still here.
+        saw(crew.db, crew.name)
     print(f"Claimed #{row['id']} {row['title']}")
     show_details(crew, row)
-    print(f"The claim lasts {crew.lease // 60} minutes. Every crew command renews it, and in Claude Code"
-          " so does every tool you use.")
+    print(f"You have {row['minutes']} minutes, until {clock(time.time() + row['minutes'] * 60)}. Only the lead can"
+          " give you more.")
 
 
 def try_claim(crew, args):
@@ -666,10 +693,14 @@ def try_claim(crew, args):
                 SELECT id FROM tree)"""
         else:
             scope = "1"
+        # An agent whose time ran out cannot give itself more by claiming the task again. The lead decides that.
         row = crew.db.execute(
-            f"SELECT t.* FROM subtasks t WHERE {READY} AND {scope} ORDER BY t.id LIMIT 1",
+            f"SELECT t.* FROM subtasks t WHERE {READY} AND {scope}"
+            " AND NOT (t.state = 'claimed' AND t.owner = :agent) ORDER BY t.id LIMIT 1",
             {"now": now, "task": args.task, "agent": crew.name}).fetchone()
         if row is None:
+            if args.task and crew.task(args.task)["owner"] == crew.name and crew.task(args.task)["state"] == "claimed":
+                return None, f"your time for #{args.task} is over; only the lead can give you more"
             if args.task:
                 return None, f"#{args.task} is not ready: {describe(crew, crew.task(args.task))}"
             left = crew.db.execute("SELECT COUNT(*) FROM subtasks WHERE state <> 'done'").fetchone()[0]
@@ -681,7 +712,7 @@ def try_claim(crew, args):
         if row["state"] == "claimed":
             log(crew.db, row["owner"], "expire", row["id"], at=row["lease_until"])
         crew.db.execute("UPDATE subtasks SET state = 'claimed', owner = ?, lease_until = ?"
-                        " WHERE id = ?", (crew.name, now + crew.lease, row["id"]))
+                        " WHERE id = ?", (crew.name, now + row["minutes"] * 60, row["id"]))
         log(crew.db, crew.actor, "claim", row["id"])
     return row, None
 
@@ -709,9 +740,9 @@ def give_up(crew, task_id, action, detail):
 
 def cmd_edit(crew, args):
     crew.lead()
-    new = {key: value for key in ("title", "body") if (value := getattr(args, key)) is not None}
+    new = {key: value for key in ("title", "body", "minutes") if (value := getattr(args, key)) is not None}
     if not new:
-        raise CrewError("say what to change with --title or --body")
+        raise CrewError("say what to change with --title, --body or --minutes")
     if not new.get("title", "x").strip():
         raise CrewError("a task needs a title")
     with transaction(crew.db):
@@ -719,7 +750,7 @@ def cmd_edit(crew, args):
         if task["state"] == "done":
             raise CrewError(f"#{task['id']} is already done")
         old = [f"the {word} was {json.dumps(task[key], ensure_ascii=False) if task[key] else 'empty'}"
-               for key, word in (("title", "title"), ("body", "description"))
+               for key, word in (("title", "title"), ("body", "description"), ("minutes", "time"))
                if key in new and new[key] != task[key]]
         if not old:
             raise CrewError("that is what the task already says")
@@ -740,7 +771,7 @@ def cmd_split(crew, args):
     with transaction(crew.db):
         task = crew.current()
         for title, body in itertools.zip_longest(args.titles, args.body, fillvalue=""):
-            crew.add_task(title, body, task["id"])
+            crew.add_task(title, body, task["id"], task["minutes"])
         give_up(crew, task["id"], "split", f"into {len(args.titles)}")
     print(f"#{task['id']} is released and becomes ready again when these are done.")
 
@@ -754,8 +785,22 @@ def cmd_release(crew, args):
 
 
 def cmd_renew(crew, args):
-    task = crew.current()  # Any command renews the claim, so checking it is enough.
-    print(f"#{task['id']} is yours for another {crew.lease // 60} minutes")
+    crew.lead()
+    with transaction(crew.db):
+        task = crew.task(args.task)
+        if task["state"] != "claimed":
+            raise CrewError(f"nobody holds #{task['id']}")
+        until = int(time.time()) + args.minutes * 60
+        crew.db.execute("UPDATE subtasks SET lease_until = ? WHERE id = ?", (until, task["id"]))
+        log(crew.db, crew.actor, "renew", task["id"], f"{task['owner']}: {args.minutes}")
+    print(f"{task['owner']} has #{task['id']} for {args.minutes} more minutes, until {clock(until)}")
+
+
+def cmd_watch(crew, args):
+    crew.lead()
+    (crew.dir / "runs").mkdir(exist_ok=True)
+    news = wait_for_news(crew.db, crew.dir, lambda: not team_is_done(crew.db))
+    print("\n".join(news) if news else "Every task is done.")
 
 
 def cmd_done(crew, args):
@@ -793,17 +838,22 @@ def cmd_note(crew, args):
 
 
 @contextlib.contextmanager
-def heartbeat(crew):
-    """Keep the claim alive while a long check runs."""
+def hold_claim(crew):
+    """Landing may take longer than what is left of the claim. Hold it until landing ends, and not longer."""
     finished = threading.Event()
 
-    def beat():
+    def hold():
         db = open_db(crew.live)
-        while not finished.wait(crew.lease / 3):
-            crew.renew(db)
+        while True:
+            now = int(time.time())
+            saw(db, crew.name)
+            db.execute("UPDATE subtasks SET lease_until = MAX(lease_until, ?) WHERE owner = ?"
+                       " AND state = 'claimed' AND lease_until > ?", (now + 60, crew.name, now))
+            if finished.wait(20):
+                break
         db.close()
 
-    thread = threading.Thread(target=beat)
+    thread = threading.Thread(target=hold)
     thread.start()
     try:
         yield
@@ -814,7 +864,7 @@ def heartbeat(crew):
 
 def cmd_land(crew, args):
     crew.current()
-    with open(crew.dir / "land.lock", "w") as lock, heartbeat(crew):
+    with open(crew.dir / "land.lock", "w") as lock, hold_claim(crew):
         fcntl.flock(lock, fcntl.LOCK_EX)
         task = crew.current()["id"]
         log(crew.db, crew.actor, "land-start", task)
@@ -908,46 +958,62 @@ def cmd_guard(crew, args):
 
 
 def cmd_pulse(args):
-    """Called by Claude Code's hooks. Using any tool renews an agent's claim, so only a dead one expires."""
+    """Called by Claude Code's hooks. A message on stderr and exit code 2 reach the agent."""
     call = json.load(sys.stdin)
     root = Path(os.environ["CLAUDE_PROJECT_DIR"]).resolve()
     if not (root / ".git").is_dir():  # Asking Git takes longer than all the rest, so only when needed.
         root = main_checkout(root)
-    live = root / ".crew/live.db"
-    if not live.exists():
+    folder, event = root / ".crew", call["hook_event_name"]
+    if not (folder / "live.db").exists():
         return  # A fresh clone, where nobody has set up a team.
-    db = open_db(live)
+    db = open_db(folder / "live.db")
+    migrate(db)
     # Claude Code gives each subagent an ID. Without one, the call is from the session itself.
-    run = root / ".crew/runs" / re.sub(r"[^\w-]", "", call.get("agent_id") or call["session_id"])
-    known = json.loads(run.read_text()) if run.exists() else {"agent": None, "told": []}
-    name = caller(db, root, call)
-    if name and name != known["agent"]:
-        known = {"agent": name, "told": []}
-        save_run(run, known)
-    name = known["agent"]
-    if not name or not db.execute("SELECT 1 FROM agents WHERE name = ? AND active",
-                                  (name,)).fetchone():
+    run = folder / "runs" / re.sub(r"[^\w-]", "", call.get("agent_id") or call["session_id"])
+    known = run.read_text() if run.exists() else None
+    name = caller(db, root, call) or known
+    if name == LEAD and known:
+        name = known  # A helper stays a helper, whatever it runs.
+    if name != known:
+        run.parent.mkdir(exist_ok=True)
+        run.write_text(name)
+    if not name:
         return
-    now = int(time.time())
-    lease = json.loads((root / ".crew/config.json").read_text())["lease_minutes"] * 60
-    renew_claims(db, name, now, lease)
-    if call["hook_event_name"] != "PreToolUse":
-        news = pulse_news(db, name, now, finishing="Stop" in call["hook_event_name"])
-        news = [(key, text) for key, text in news if key not in known["told"]]
-        if news:
-            known["told"] += [key for key, _ in news]
-            save_run(run, known)
-            print("\n".join(f"crew: {text}" for _, text in news), file=sys.stderr)
-            sys.exit(2)  # Shows the message to the agent. When it is finishing, it carries on instead.
+    finishing = event in ("Stop", "SubagentStop")
+    if name == LEAD:
+        if event == "PreToolUse":
+            return
+        news = [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)]
+        if not news and finishing:
+            # A subagent can only wait inside this hook, so it waits only while someone holds a task.
+            busy = (lambda: not team_is_done(db)) if event == "Stop" else (lambda: claims(db))
+            news = wait_for_news(db, folder, busy)
+    else:
+        if not db.execute("SELECT 1 FROM agents WHERE name = ? AND active", (name,)).fetchone():
+            return
+        saw(db, name)
+        if event == "PreToolUse":
+            end_if_stopped(db, folder, name, call["tool_name"])
+            return
+        news = [text for key, text in agent_news(db, name, finishing) if first_to_tell(folder, name, key)]
+    if news:
+        print("\n".join(f"crew: {text}" for text in news), file=sys.stderr)
+        sys.exit(2)
 
 
-def save_run(path, known):
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps(known))
+def first_to_tell(folder, name, key):
+    """True for the one process that gets to tell someone this. A file per message works across processes."""
+    told = folder / "runs/told"
+    told.mkdir(parents=True, exist_ok=True)
+    try:
+        (told / re.sub(r"[^\w-]", "_", f"{name} {key}")).open("x").close()
+    except FileExistsError:
+        return False
+    return True
 
 
 def caller(db, root, call):
-    """The agent that made a tool call, if the call shows it: by joining, or by using crew from its worktree."""
+    """The agent that made a tool call, if the call shows it: by joining, by using crew from its worktree, or by leading."""
     response, command = call.get("tool_response"), (call.get("tool_input") or {}).get("command", "")
     output = response.get("stdout", "") if isinstance(response, dict) else ""
     if ".crew/crew" in command and (joined := re.search(r"^Joined as (\S+) on branch", output, re.M)):
@@ -957,31 +1023,110 @@ def caller(db, root, call):
         inside = f"{call.get('cwd', '')}/".startswith(f"{worktree}/")
         if inside or ".crew/crew" in command and re.search(re.escape(worktree) + r"(?![\w-])", command):
             return agent["name"]
-    return None
+    return LEAD if re.search(LEAD_COMMANDS, command) else None
 
 
-def pulse_news(db, name, now, finishing):
-    """What an agent has to know now, as (key, text) pairs. It is told each one once."""
-    news = []
+def end_if_stopped(db, folder, name, tool):
+    """A stopped agent has been told so once. If it goes on instead of reporting, Claude Code ends it."""
     for stop in db.execute("SELECT * FROM stops WHERE target IN (?, ?)", (TEAM, name)):
-        who = "the whole team is" if stop["target"] == TEAM else "you are"
-        news.append((f"stop {stop['target']} {stop['at']}", f"STOPPED: {who} stopped: {stop['reason']}."
-                     " Leave your work as it is, stop, and report to your user."))
+        key = f"stop {stop['target']} {stop['at']}"
+        if first_to_tell(folder, name, key):
+            print(f"crew: {stopped_message(stop)}", file=sys.stderr)
+            sys.exit(2)
+        if tool not in REPORTING:
+            if first_to_tell(folder, name, f"ended {key}"):
+                log(db, name, "end", detail=stop["reason"])
+            reason = f"crew ended {name}, which was stopped: {stop['reason']}"
+            print(json.dumps({"continue": False, "stopReason": reason, "hookSpecificOutput": {
+                "hookEventName": "PreToolUse", "permissionDecision": "deny",
+                "permissionDecisionReason": reason}}))
+            return
+
+
+def stopped_message(stop):
+    who = "the whole team is" if stop["target"] == TEAM else "you are"
+    return (f"STOPPED: {who} stopped: {stop['reason']}. Leave your work as it is and report to your user now, without"
+            " using any other tool. If you go on, you will be ended.")
+
+
+def agent_news(db, name, finishing):
+    """What an agent has to know now, as (key, text) pairs. It is told each one once."""
+    news, now = [], int(time.time())
+    for stop in db.execute("SELECT * FROM stops WHERE target IN (?, ?)", (TEAM, name)):
+        news.append((f"stop {stop['target']} {stop['at']}", stopped_message(stop)))
     for task in db.execute("SELECT * FROM subtasks WHERE owner = ? AND state = 'claimed'", (name,)):
         title = f"#{task['id']} {task['title']}"
         if task["lease_until"] <= now:
-            news.append((f"expired {task['id']} {task['lease_until']}", f"your claim on {title} expired."
-                         f" To continue, run `.crew/crew claim {task['id']}` first."))
+            news.append((f"expired {task['id']} {task['lease_until']}", f"your time for {title} is over. Stop working on"
+                         " it. If it needs more, post a note that says what is left and why. The lead decides."))
         elif finishing:
-            news.append((f"holding {task['id']}", f"you still hold {title}. Before you finish, `land` it, mark"
-                         " it `done`, or `release` it with a reason, so that it does not wait for you."))
+            news.append((f"holding {task['id']} {task['lease_until']}", f"you still hold {title}. Before you finish,"
+                         " `land` it, mark it `done`, or `release` it with a reason, so that it does not wait for you."))
     last = db.execute("SELECT * FROM events WHERE agent = ? AND action IN ('claim', 'expire', 'release',"
                       " 'done', 'land', 'split') ORDER BY id DESC", (name,)).fetchone()
     if last and last["action"] == "expire":
         owner = db.execute("SELECT owner FROM subtasks WHERE id = ?", (last["task"],)).fetchone()["owner"]
         news.append((f"taken {last['id']}", f"your claim on #{last['task']} expired, and {owner or 'nobody'}"
                      " has the task now. Stop working on it, and claim another."))
+    renewed = db.execute("SELECT e.id, e.task, s.lease_until FROM events e JOIN subtasks s ON s.id = e.task"
+                         " WHERE e.action = 'renew' AND s.owner = ? AND s.state = 'claimed'"
+                         " ORDER BY e.id DESC", (name,)).fetchone()
+    if renewed and renewed["lease_until"] > now:
+        news.append((f"renewed {renewed['id']}", f"the lead gave you more time for #{renewed['task']}, until"
+                     f" {clock(renewed['lease_until'])}. Carry on."))
     return news
+
+
+def claims(db):
+    return db.execute("SELECT s.*, a.seen_at, (SELECT e.action FROM events e WHERE e.agent = a.name"
+                      " AND e.action LIKE 'land%' ORDER BY e.id DESC LIMIT 1) AS landing"
+                      " FROM subtasks s JOIN agents a ON a.name = s.owner WHERE s.state = 'claimed'"
+                      " ORDER BY s.lease_until").fetchall()
+
+
+def team_is_done(db):
+    return not db.execute("SELECT 1 FROM subtasks WHERE state <> 'done'").fetchone()
+
+
+def lead_news(db):
+    """What the lead has to decide now, as (key, text) pairs."""
+    news, now = [], int(time.time())
+    for stop in db.execute("SELECT * FROM stops WHERE target = ?", (TEAM,)):
+        news.append((f"stop {stop['at']}", f"the whole team was stopped: {stop['reason']}. Tell your user where things"
+                     " stand. Only a person can resume."))
+    for task in claims(db):
+        if task["landing"] == "land-start":
+            continue  # Its work is done, and landing holds the claim.
+        name, left, quiet = task["owner"], task["lease_until"] - now, now - task["seen_at"]
+        work = f"#{task['id']} {task['title']}"
+        choice = (f" Decide: `.crew/crew renew {task['id']} MINUTES` to give it more time, or"
+                  f" `.crew/crew stop \"REASON\" --agent {name}` to end it.")
+        if left <= 0:
+            news.append((f"over {task['id']} {task['lease_until']}", f"{name}'s claim on {work} expired, and anyone can"
+                         f" claim the task. {name} was last active {quiet // 60} minutes ago.{choice}"))
+        elif left <= min(WARNING, task["minutes"] * 30):
+            news.append((f"due {task['id']} {task['lease_until']}", f"{name} has {max(1, round(left / 60))} minutes left"
+                         f" on {work}, and was last active {quiet // 60} minutes ago. See `.crew/crew show {task['id']}`"
+                         f" for its notes.{choice} If you do nothing, the claim expires at {clock(task['lease_until'])}."))
+        elif quiet >= QUIET:
+            news.append((f"quiet {name} {task['seen_at']}", f"{name} has shown no sign of life for {quiet // 60} minutes."
+                         f" It holds {work} until {clock(task['lease_until'])}. Check on it.{choice}"))
+    return news
+
+
+def wait_for_news(db, folder, busy):
+    """Waits until the lead has something to decide. Returns nothing if the work ends, its session ends, or a later
+    call takes over."""
+    mine, watch, parent = str(os.getpid()), folder / "runs/watch", os.getppid()
+    watch.write_text(mine)
+    while busy():
+        if not watch.exists() or watch.read_text() != mine or os.getppid() != parent:
+            return []
+        news = [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)]
+        if news:
+            return news
+        time.sleep(5)
+    return []
 
 
 # Reading
@@ -1139,7 +1284,9 @@ def board_state(crew):
 
     state = {
         "designs": [{"name": name, "label": label} for name, label in DESIGNS.items()],
-        "project": crew.root.name, "main": crew.main, "now": now, "lease": crew.lease,
+        "project": crew.root.name, "main": crew.main, "now": now,
+        "lease": max([task["minutes"] * 60 for task in tasks if task["state"] in ("claimed", "landing")],
+                     default=1800),  # The longest claim, for scales.
         "tasks": tasks, "claims": claims, "events": events[-300:],
         "stops": rows("SELECT * FROM stops"),
         "agents": rows("SELECT a.name, a.branch, a.active, a.joined_at, a.seen_at,"
@@ -1238,7 +1385,6 @@ def parse(argv):
     sub = command("install", cmd_install, "copy crew into a project (run from the crew repo)")
     sub.add_argument("target")
     sub.add_argument("--check", required=True, help="shell command that must pass before landing")
-    sub.add_argument("--lease-minutes", type=int, default=30)
     sub.add_argument("--board", choices=list(DESIGNS), default=DEFAULT_DESIGN, help="design of the live board")
     sub.add_argument("--names", choices=list(NAMES), default=DEFAULT_NAMES,
                      help="names for agents that join without one")
@@ -1265,6 +1411,7 @@ def parse(argv):
     sub.add_argument("title")
     sub.add_argument("--body", default="")
     sub.add_argument("--parent", type=int)
+    sub.add_argument("--minutes", type=int, help="how long an agent may take; a subtask gets its parent's by default")
     sub.add_argument("--after", type=int, nargs="+", default=[], metavar="TASK",
                      help="tasks that must be done before this one can start")
     sub = command("after", cmd_after, "change what a task comes after, replacing the current list")
@@ -1281,13 +1428,17 @@ def parse(argv):
     sub.add_argument("task", type=int)
     sub.add_argument("--title")
     sub.add_argument("--body", help="the new description, replacing the old one")
+    sub.add_argument("--minutes", type=int, help="how long the next agent to claim it may take")
     sub = command("split", cmd_split, "break your task into subtasks and release it")
     sub.add_argument("titles", nargs="+")
     sub.add_argument("--body", action="append", default=[], metavar="DESCRIPTION",
                      help="description of a subtask: one for each title, in the same order")
     sub = command("release", cmd_release, "release your task, so that anyone can claim it")
     sub.add_argument("reason")
-    command("renew", cmd_renew, "extend your claim (every other command does this too)")
+    sub = command("renew", cmd_renew, "lead: give the agent on a task more minutes, from now")
+    sub.add_argument("task", type=int)
+    sub.add_argument("minutes", type=int)
+    command("watch", cmd_watch, "lead: wait until there is something to decide about an agent")
     sub = command("done", cmd_done, "mark a task done that needed no code")
     sub.add_argument("result")
     sub = command("land", cmd_land, "check your branch, merge it into main and mark the task done")

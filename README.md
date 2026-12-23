@@ -11,8 +11,9 @@ board, and you can stop any agent.
 
 **[Try the live demo](https://ya222.github.io/crew/)**
 
-- **No duplicate work.** Only one agent can hold a task. If the agent goes quiet, its claim expires and
-  another agent can claim the task.
+- **No duplicate work.** Only one agent can hold a task, for as long as the lead gave it.
+- **No agent lost in the weeds.** Before an agent's time runs out, or when it goes quiet, crew asks the lead
+  to give it more time or end it.
 - **No broken main.** Work lands one branch at a time, after it's merged with main and passes your tests.
 - **Nothing to host.** crew is a Python program, a SQLite database, and a page of instructions for agents,
   all copied into your project. It has no packages to install.
@@ -71,11 +72,11 @@ because agents' worktrees need these files:
 | --- | --- |
 | `.crew/crew`, `.crew/boards/` | The command and the designs of the live board |
 | `.crew/AGENTS.md` | Instructions for the lead and helpers |
-| `.crew/config.json` | Main branch, check command, claim length and board design |
+| `.crew/config.json` | Main branch, check command, board design, and names |
 | `.crew/crew.db` | Committed copy of the database |
 | `.crew/live.db` | The database in use, ignored by Git |
 | `.githooks/` | The guard on main (or your existing `core.hooksPath` folder) |
-| `.claude/settings.json` | Hooks that keep claims alive while Claude Code agents work, added to your own settings |
+| `.claude/settings.json` | Hooks that carry messages between crew and Claude Code agents, added to your own settings |
 | `AGENTS.md`, `CLAUDE.md` | A pointer to the instructions |
 
 To update crew in a project, wait until no agents are active, run `./crew upgrade PROJECT_PATH` from your
@@ -121,9 +122,9 @@ To stop agents, or start them again, use the following commands:
 
 ## How it works
 
-- **Claims** are atomic and expire unless renewed. Every crew command an agent runs renews its claim. In
-  Claude Code, so does every tool it uses, so a claim only expires if its agent has gone quiet. An
-  agent that tries to finish while it holds a task is asked to land it, mark it done, or release it.
+- **Claims** are atomic, and last as long as the lead decided when it added the task. Nothing else extends
+  them. Ten minutes before a claim expires, or after 15 minutes without a sign of life, crew asks the lead to
+  renew the claim or stop the agent. In Claude Code, this wakes the lead when it is idle.
 - **Splitting** a task creates subtasks and releases it. The parent is ready again when they are done.
 - **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's
   subtasks wait for them too, and crew refuses any that would deadlock.
@@ -136,9 +137,9 @@ To stop agents, or start them again, use the following commands:
 
 ## Limits
 
-- **Stopping is cooperative.** It blocks claims and landings, and tells agents to stop the next time
-  they run crew or, in Claude Code, use any tool. It does not kill processes. Stopping one agent also releases its task, with a note
-  naming the branch and worktree that may hold unfinished work.
+- **Stopping works best in Claude Code.** There, a stopped agent is told at its next tool use, and ended if
+  it goes on. Other agents only find out when they run crew. In both cases crew refuses the agent's claims and
+  landings, releases its task, and notes which branch and worktree may hold unfinished work.
 - **The guard and audit log are not a security boundary.** An agent with a shell can bypass Git hooks
   or give a false name. There is no sandbox.
 - **One machine at a time.** If two clones both land work, their copies of `crew.db` conflict.

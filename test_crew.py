@@ -110,6 +110,8 @@ class CrewTest(unittest.TestCase):
 
     def crew(self, *args, cwd=None, **kwargs):
         cwd = cwd or self.root
+        if args[0] == "add" and not {"--minutes", "--parent"} & set(args):
+            args += "--minutes", "30"
         return run(cwd, str(cwd / ".crew/crew"), *args, **kwargs)
 
     def join(self, name):
@@ -118,10 +120,6 @@ class CrewTest(unittest.TestCase):
 
     def sql(self, query):
         return self.crew("sql", query).splitlines()[1:]
-
-    def expire(self):
-        config = self.root / ".crew/config.json"
-        config.write_text(config.read_text().replace('"lease_minutes": 30', '"lease_minutes": 0.02'))
 
     def commit(self, worktree, name, text="x\n"):
         (worktree / name).write_text(text)
@@ -340,7 +338,7 @@ class CrewTest(unittest.TestCase):
         import sqlite3
         self.crew("add", "kept")
         db = sqlite3.connect(self.root / ".crew/live.db")
-        db.executescript("DROP TABLE depends; PRAGMA user_version = 1;")
+        db.executescript("DROP TABLE depends; ALTER TABLE subtasks DROP COLUMN minutes; PRAGMA user_version = 1;")
         db.close()
         (self.root / ".crew/crew").write_text("old")
         (self.root / ".crew/board.html").write_text("old")
@@ -355,19 +353,6 @@ class CrewTest(unittest.TestCase):
         self.join("ada")
         self.assertIn("agents are active", run(SOURCE, "./crew", "upgrade", str(self.root), ok=False))
 
-    def test_expired_claim_moves_and_the_old_owner_is_refused(self):
-        self.crew("add", "one")
-        ada, grace = self.join("ada"), self.join("grace")
-        self.expire()
-        self.crew("claim", cwd=ada)
-        time.sleep(2.5)
-        self.assertIn("no live claim", self.crew("done", "late", cwd=ada, ok=False))
-        self.crew("add", "two")
-        self.crew("claim", "2", cwd=ada)
-        self.assertIn("ada: #2", self.crew("status"))
-        self.crew("claim", cwd=grace)
-        self.assertEqual(self.sql("SELECT agent FROM events WHERE action = 'expire'"), ["ada"])
-
     def pulse(self, event, run="r1", ok=True, **call):
         """Sends what Claude Code sends its hooks. An agent sees the output when the hook does not exit with 0."""
         call = {"hook_event_name": event, "session_id": "s", "agent_id": run, "cwd": str(self.root), **call}
@@ -379,49 +364,126 @@ class CrewTest(unittest.TestCase):
     def left(self, task):
         return int(self.sql(f"SELECT lease_until - strftime('%s', 'now') FROM subtasks WHERE id = {task}")[0])
 
-    def age(self, task, seconds):
+    def change(self, statement, *values):
+        """Turns the clock: what the database would say if time had passed."""
         import sqlite3
         db = sqlite3.connect(self.root / ".crew/live.db")
-        db.execute("UPDATE subtasks SET lease_until = strftime('%s', 'now') + ? WHERE id = ?", (seconds, task))
+        db.execute(statement.replace("NOW", "CAST(strftime('%s', 'now') AS INTEGER)"), values)
         db.commit()
         db.close()
 
-    def test_using_any_tool_renews_the_claim_of_that_agent_only(self):
-        self.crew("add", "one")
-        self.crew("add", "two")
-        joined = self.crew("join", "ada")
-        ada, grace = self.root / ".crew/worktrees/ada", self.join("grace")
-        self.crew("claim", cwd=ada)
-        self.crew("claim", cwd=grace)
-        self.pulse("PostToolUse", "r-ada", **self.bash(".crew/crew join", joined))
-        self.pulse("PostToolUse", "r-grace", **self.bash(f"cd {grace} && .crew/crew note hi"))
-        self.age(1, 60)
-        self.age(2, 60)
-        self.pulse("PreToolUse", "r-ada", tool_name="WebSearch", tool_input={"query": "x"})
-        self.assertGreater(self.left(1), 1700)
-        self.assertLess(self.left(2), 61)
-        # The lead reading a helper's files, or a subagent that is not on the team, renews nothing.
-        self.pulse("PreToolUse", None, tool_name="Read", tool_input={"file_path": f"{grace}/app.txt"})
-        self.pulse("PreToolUse", "r-other", tool_name="Bash", tool_input={"command": f"ls {grace}"})
-        self.assertLess(self.left(2), 61)
-        self.pulse("PreToolUse", "r-own", cwd=str(grace), tool_name="Edit", tool_input={})
-        self.assertGreater(self.left(2), 1700)
+    def set_left(self, task, seconds):
+        self.change("UPDATE subtasks SET lease_until = NOW + ? WHERE id = ?", seconds, task)
 
-    def test_an_agent_is_told_once_that_it_was_stopped_or_lost_its_claim(self):
+    def lead_hears(self, event="PostToolUse", ok=False, **call):
+        return self.pulse(event, "r-lead", ok=ok, **(call or self.bash(".crew/crew renew --help")))
+
+    def test_the_lead_sets_the_time_and_nothing_else_extends_it(self):
+        self.assertIn("say how long", run(self.root, ".crew/crew", "add", "one", ok=False))
+        self.crew("add", "one", "--minutes", "45")
+        ada = self.join("ada")
+        self.assertIn("You have 45 minutes", self.crew("claim", cwd=ada))
+        self.set_left(1, 1200)
+        self.pulse("PostToolUse", cwd=str(ada))
+        self.crew("note", "busy", cwd=ada)
+        self.assertLessEqual(self.left(1), 1200)
+        self.assertIn("only the lead", self.crew("renew", "1", "60", cwd=ada, ok=False))
+        self.assertIn("ada has #1 for 20 more minutes", self.crew("renew", "1", "20"))
+        self.assertIn("gave you more time for #1", self.pulse("PostToolUse", ok=False))
+        self.assertEqual(self.sql("SELECT detail FROM events WHERE action = 'renew'"), ["ada: 20"])
+        self.crew("split", "part", "--body", "x", cwd=ada)
+        self.crew("add", "other part", "--parent", "1")
+        self.assertEqual(self.sql("SELECT minutes FROM subtasks WHERE parent = 1"), ["45", "45"])
+        self.crew("edit", "2", "--minutes", "15")
+        self.assertIn("You have 15 minutes", self.crew("claim", "2", cwd=ada))
+
+    def test_the_lead_hears_once_before_time_runs_out_and_when_an_agent_goes_quiet(self):
+        self.crew("add", "one", "--minutes", "45")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.set_left(1, 590)
+        heard = self.lead_hears()
+        self.assertIn("ada has 10 minutes left on #1 one", heard)
+        self.assertIn("renew 1 MINUTES", heard)
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.crew("renew", "1", "40")
+        self.change("UPDATE agents SET seen_at = NOW - 960")
+        self.assertIn("ada has shown no sign of life for 16 minutes", self.lead_hears())
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.set_left(1, -5)
+        self.assertIn("ada's claim on #1 one expired", self.lead_hears())
+
+    def test_an_idle_lead_is_woken_and_a_newer_wait_takes_over(self):
+        self.crew("add", "one", "--minutes", "45")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.lead_hears(ok=True)
+        with ThreadPoolExecutor() as pool:
+            old = pool.submit(self.pulse, "Stop", "r-lead", tool_name=None)
+            time.sleep(2)
+            new = pool.submit(self.pulse, "Stop", "r-lead", ok=False, tool_name=None)
+            time.sleep(2)
+            self.set_left(1, 300)
+            self.assertIn("ada has 5 minutes left", new.result())
+            self.assertEqual(old.result(), "")
+        # The wait ends with the session that started it.
+        hook = json.loads((self.root / ".claude/settings.json").read_text())["hooks"]["Stop"][0]["hooks"][0]["command"]
+        call = json.dumps({"hook_event_name": "Stop", "session_id": "s", "agent_id": "r-lead", "cwd": str(self.root)})
+        session = subprocess.Popen([sys.executable, "-c", "import subprocess, sys, time\n"
+                                    "p = subprocess.Popen(sys.argv[1], shell=True, stdin=subprocess.PIPE, text=True)\n"
+                                    "p.stdin.write(sys.argv[2]); p.stdin.close(); print(p.pid, flush=True); time.sleep(60)",
+                                    hook, call], env={**ENV, "CLAUDE_PROJECT_DIR": str(self.root)}, stdout=subprocess.PIPE,
+                                   text=True)
+        waiting = int(session.stdout.readline())
+        time.sleep(2)
+        os.kill(waiting, 0)
+        session.kill()
+        session.wait()
+        session.stdout.close()
+        for _ in range(40):
+            try:
+                os.kill(waiting, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(.25)
+        else:
+            self.fail("the wait outlived its session")
+        self.crew("done", "ok", cwd=ada)
+        self.assertEqual(self.pulse("Stop", "r-lead", tool_name=None), "")
+        self.assertIn("Every task is done", self.crew("watch"))
+
+    def test_an_agent_cannot_take_back_a_task_it_ran_out_of_time_for(self):
         self.crew("add", "one")
         ada, grace = self.join("ada"), self.join("grace")
         self.crew("claim", cwd=ada)
         self.pulse("PostToolUse", cwd=str(ada))
-        self.age(1, -5)
-        self.assertIn("your claim on #1 one expired", self.pulse("PostToolUse", ok=False))
+        self.set_left(1, -5)
+        self.assertIn("your time for #1 one is over", self.pulse("PostToolUse", ok=False))
         self.assertEqual(self.pulse("PostToolUse"), "")
-        self.assertLess(self.left(1), 0)
-        self.crew("claim", cwd=grace)
-        self.assertIn("grace has the task now", self.pulse("PostToolUse", ok=False))
+        self.assertIn("no live claim", self.crew("done", "late", cwd=ada, ok=False))
+        self.assertIn("only the lead can give you more", self.crew("claim", "1", cwd=ada, ok=False))
+        self.crew("add", "two")
+        self.crew("claim", cwd=ada)
+        self.assertIn("ada: #2", self.crew("status"))
+        self.crew("claim", "1", cwd=grace)
+        self.assertEqual(self.sql("SELECT agent FROM events WHERE action = 'expire'"), ["ada"])
+
+    def test_a_stopped_agent_is_told_first_and_ended_if_it_goes_on(self):
+        self.crew("add", "one")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.pulse("PostToolUse", cwd=str(ada))
         self.crew("stop", "off task", "--agent", "ada")
-        self.assertEqual(self.pulse("PreToolUse"), "")
-        self.assertIn("STOPPED: you are stopped: off task", self.pulse("PostToolUse", ok=False))
-        self.assertEqual(self.pulse("PostToolUse"), "")
+        self.assertTrue((self.root / ".crew/runs/stops").exists())
+        self.assertIn("STOPPED: you are stopped: off task", self.pulse("PreToolUse", tool_name="Edit", ok=False))
+        self.assertEqual(self.pulse("PreToolUse", tool_name="SubagentHandback"), "")
+        ended = json.loads(self.pulse("PreToolUse", tool_name="Edit"))
+        self.assertFalse(ended["continue"])
+        self.assertEqual(ended["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE action = 'end'"), ["1"])
+        self.crew("stop", "all of you")
+        self.assertIn("the whole team was stopped", self.lead_hears())
 
     def test_an_agent_that_finishes_while_holding_a_task_is_asked_to_settle_it(self):
         self.crew("add", "one")
@@ -450,7 +512,8 @@ class CrewTest(unittest.TestCase):
         merged = json.loads(settings.read_text())
         self.assertEqual(merged["model"], "opus")
         self.assertEqual([h["command"] for g in merged["hooks"]["Stop"] for h in g["hooks"]][0], "say hi")
-        self.assertEqual([len(groups) for groups in merged["hooks"].values()], [2, 1, 1, 1])
+        self.assertEqual({event: len(groups) for event, groups in merged["hooks"].items()},
+                         {"Stop": 2, "PreToolUse": 1, "PostToolUse": 1, "SubagentStop": 1})
         settings.write_text("{ // a comment")
         self.assertIn("not valid JSON", run(SOURCE, "./crew", "upgrade", str(self.root), ok=False))
 

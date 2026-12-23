@@ -115,6 +115,7 @@ class Replay {
     if (this.done && this.steps[this.done - 1][0] > at) this.rewind();
     for (; this.done < this.steps.length && this.steps[this.done][0] <= at; this.done++) {
       for (const [name, rows] of Object.entries(this.steps[this.done][1])) {
+        if (name === "lease") { this.lease = rows; continue; }
         if (name === "stops") { this.stops = rows.map(row => this.local(row)); continue; }
         const table = this.tables[name];
         for (const [key, fields] of Object.entries(rows)) table.set(key, { ...table.get(key), ...this.local(fields) });
@@ -130,7 +131,7 @@ class Replay {
     this.go(at);
     const rows = name => [...this.tables[name].values()], newest = name => rows(name).reverse();
     return {
-      ...this.base, now: this.start + Math.floor(at), tasks: rows("tasks"), claims: rows("claims"), events: rows("events").slice(-300), stops: this.stops,
+      ...this.base, lease: this.lease, now: this.start + Math.floor(at), tasks: rows("tasks"), claims: rows("claims"), events: rows("events").slice(-300), stops: this.stops,
       agents: rows("agents").sort((a, b) => a.order - b.order).map(({ order, ...agent }) => agent),
       announcements: newest("announcements"), notes: newest("notes"), landed: newest("landed"),
     };

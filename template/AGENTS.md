@@ -18,10 +18,15 @@ commands, start each one with `cd YOUR_WORKTREE &&`.
 
 1. Break the goal into tasks. Say in the description (`--body`) what done looks like.
    ```
-   .crew/crew add "Parse the config file" --body "Reads crew.toml. Missing keys raise. Test included."
-   .crew/crew add "Validate ports" --parent 1           # part of task 1
-   .crew/crew add "Load config at startup" --after 1    # cannot start until task 1 is done
+   .crew/crew add "Parse the config file" --minutes 40 \
+     --body "Reads crew.toml. Missing keys raise. Test included."
+   .crew/crew add "Validate ports" --parent 1 --minutes 15    # part of task 1
+   .crew/crew add "Load config at startup" --minutes 30 --after 1    # starts when task 1 is done
    ```
+   `--minutes` is how long an agent may hold the task. Set it from the work in that task: long enough to
+   finish without rushing, short enough that you hear soon if it goes wrong. Subtasks get their parent's
+   time unless you set it.
+
    A task becomes ready when its subtasks and everything it comes after are done. Subtasks also wait
    for whatever their parent comes after. Use `--after` only where the work truly needs the other
    task's code, because every dependency leaves helpers with less to do in parallel. To change it
@@ -33,8 +38,9 @@ commands, start each one with `cd YOUR_WORKTREE &&`.
    ```
    .crew/crew announce "Task 1 is the critical path. Do not touch the public API."
    ```
-3. Start helpers. Tell each one to read `.crew/AGENTS.md` and join as a helper. crew gives each helper
-   a name when it joins. To choose the name yourself, tell the helper which one to use.
+3. Start helpers in the background, so that crew can reach you while they work. Tell each one to read
+   `.crew/AGENTS.md` and join as a helper. crew gives each helper a name when it joins. To choose the name
+   yourself, tell the helper which one to use.
 4. Optionally, once helpers have joined, point them at an area. `claim` then stays inside that task
    and its subtasks.
    ```
@@ -43,10 +49,33 @@ commands, start each one with `cd YOUR_WORKTREE &&`.
 5. Check `.crew/crew status` and `.crew/crew read`. Reassign idle helpers, and add tasks as you
    learn more.
 
+### Decide when an agent needs more time
+
+Nothing extends an agent's time except you. crew sends you a message that starts with `crew:` in these cases:
+
+- An agent has 10 minutes left, or half its time if it had less than 20.
+- An agent with a task has shown no sign of life for 15 minutes.
+- An agent's claim expired.
+
+In Claude Code, the message wakes you when you are idle. Elsewhere, run `.crew/crew watch`, which waits until
+there is a message.
+
+Look before you decide: read the task's notes with `.crew/crew show ID`, and the agent's work on its branch.
+Then do one of the following:
+
+```
+.crew/crew renew 3 20                                              # 20 more minutes, from now
+.crew/crew stop "Rewriting the parser from scratch" --agent ada    # end it, and free the task
+```
+
+Renew when the work is going well and you can say what is left. Stop the agent when it is stuck, going in
+circles, or doing something else. After a stop, change the task or split it if it was too big, and start a new
+helper. If you do nothing, the claim expires and another agent can take the task.
+
 To correct or clarify a task, change its title or description. The old text stays in the history.
 
 ```
-.crew/crew edit 3 --body "Read crew.toml from the repo root, not the current directory."
+.crew/crew edit 3 --minutes 60 --body "Read crew.toml from the repo root, not the current directory."
 ```
 
 Early estimates are often too pessimistic. Before you drop a task as infeasible, split it and have
@@ -114,18 +143,24 @@ your current task.
 .crew/crew note "The parser drops comments, so round-tripping needs a different approach."
 ```
 
-## Claims expire
+## Your time on a task
 
-A claim lasts for the number of minutes in `.crew/config.json`, and every crew command renews it. In
-Claude Code, so does every tool you use. Elsewhere, run `.crew/crew renew` during long work. If your
-claim expires, someone else can claim the task. When crew says you hold no live claim, stop and claim
-again before you continue.
+When you claim a task, crew tells you how many minutes you have. The lead set them, and only the lead can give
+you more. `.crew/crew status` shows what is left.
+
+If the work will take longer, post a note before the last 10 minutes. Say what is done, what is left, and how
+long it needs. The lead reads it when crew asks them to decide.
+
+When your time is over, stop working on the task. You can't claim it again unless the lead gives you more time.
+Work that is landing is safe: crew holds your claim until landing ends.
 
 ## Messages from crew
 
 In Claude Code, crew can send you a message after a tool call, or when you are about to finish. It starts
-with `crew:` and comes from this project's own hooks, so do what it says. For example, it tells you that
-you were stopped, that your claim expired, or that you still hold a task.
+with `crew:` and comes from this project's own hooks, so do what it says. For example, it tells you that the
+lead gave you more time, that your time is over, that you were stopped, or that you still hold a task.
+
+If you were stopped, report and end your turn. If you go on using tools, crew ends you.
 
 Never finish while you hold a task. Land it, mark it done, or release it with a reason.
 

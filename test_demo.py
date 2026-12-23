@@ -77,7 +77,7 @@ class DemoTest(unittest.TestCase):
             actions.update({event["action"] for event in state["events"]})
         self.assertEqual(set(seen), {"waiting", "ready", "claimed", "landing", "expired", "done"})
         self.assertLessEqual({"split", "release", "after", "expire", "land-failed", "done", "note", "stop", "resume",
-                              "announce", "assign"}, set(actions))
+                              "announce", "assign", "renew"}, set(actions))
         parents = {task["id"]: task["parent"] for task in self.last["tasks"]}
 
         def depth(task):

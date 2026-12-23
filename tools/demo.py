@@ -25,6 +25,7 @@ import importlib.util
 import io
 import itertools
 import json
+import math
 import os
 import pty
 import random
@@ -32,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
@@ -39,6 +41,7 @@ from pathlib import Path
 START = 1796720400  # Tuesday 8 December 2026, 09:00 UTC
 PROJECT = "shop"
 CHECK = "! grep -rq FAILS src"  # A task fails its check here by really committing a file that says so.
+TIGHT = ("Index invoices by customer", "Rebuild a shard without downtime", "Write one entry per change", "Load test at twice the peak")
 PACE = 1.3  # Stretches or shrinks the time that all work takes.
 LIVELY = "1:58:30"  # Where the demo opens.
 
@@ -320,7 +323,7 @@ class Run:
             return db
 
         self.crew.open_db = open_without_waiting
-        self.crew.time = types.SimpleNamespace(time=lambda: START + self.now)
+        self.crew.time = types.SimpleNamespace(time=lambda: START + self.now, strftime=time.strftime, localtime=time.localtime)
         self.crew.subprocess = types.SimpleNamespace(run=run)
         self.crew.copy_program = write_program
         self.crew.write_snapshot = write_same_snapshot
@@ -438,8 +441,13 @@ class Run:
         """That many minutes, give or take a tenth, because nothing takes exactly 30 minutes."""
         return minutes * 60 * PACE * self.random.uniform(.9, 1.1)
 
+    def allowed(self, title):
+        """The minutes that the lead allows for a task: what it takes and time to land, in quarters of an hour."""
+        longest = max(WORK[name].minutes for name in (title, *WORK[title].split) if name in WORK) if title in WORK else 15
+        return max(15, math.ceil((longest * PACE * 1.1 + 16) / 15) * 15 - (30 if title in TIGHT else 0))
+
     def add(self, who, title, body="", parent=None, after=()):
-        self.command(who, "add", title, "--body", body, *(["--parent", self.ids[parent]] if parent else []),
+        self.command(who, "add", title, "--body", body, "--minutes", self.allowed(title), *(["--parent", self.ids[parent]] if parent else []),
                      *(["--after", *(self.ids[name] for name in after)] if after else []))
         self.remember()
 
@@ -568,8 +576,8 @@ class Run:
         if "silent" in story:
             minutes, away, back = story["silent"]
             yield self.around(minutes)
-            self.command(name, "renew")
-            self.start(self.watch_expiry(name), self.board.lease)
+            self.command(name, "status")
+            self.start(self.watch_expiry(name), self.held(name)["lease_until"] - START - self.now)
             yield away * 60
             self.command(name, "note", back.format(id=number), "--task", number)
             return
@@ -617,18 +625,28 @@ class Run:
         self.moment("First landing", "The first task is done and merged into main.")
 
     def stay_busy(self, name, length, notes):
-        """Works for `length` seconds. Every few minutes the agent runs crew, which renews its claim."""
-        acts = [(length * share, "note", text) for share, text in notes]
+        """Works for `length` seconds, and runs crew every few minutes. The lead gives it more time if it needs that."""
+        acts = [(length * share, name, "note", text) for share, text in notes]
+        task = self.held(name)
+        left, warning = task["lease_until"] - START - self.now, min(600, task["minutes"] * 30)
+        if length + 900 > left:
+            acts.append((left - warning + 70, "lead", "renew", task["id"], 15 * math.ceil((length + 900 - left + warning) / 900)))
         at = self.random.uniform(240, 560)
         while at < length - 60:
-            acts.append((at, "renew"))
+            acts.append((at, name, "status"))
             at += self.random.uniform(300, 700)
         done = 0
-        for at, *words in sorted(acts):
+        for at, who, *words in sorted(acts, key=lambda act: act[0]):
             yield at - done
             done = at
-            self.command(name, *(word.replace("{stopped}", self.stopped or "") for word in words))
+            if words[0] == "renew":
+                self.moment("More time", f"{name} is nearly out of time. The lead looks at its notes and gives it more.")
+            self.command(who, *(str(word).replace("{stopped}", self.stopped or "") for word in words))
         yield length - done
+
+    def held(self, name):
+        return self.board.db.execute("SELECT * FROM subtasks WHERE owner = ? AND state = 'claimed'"
+                                     " ORDER BY lease_until DESC", (name,)).fetchone()
 
     def extra_tasks(self, name, title):
         """Work that agents find on the way and add to the plan."""
@@ -721,7 +739,7 @@ def rows_of(state, table):
 def compact(run):
     """The whole run as JSON-ready data."""
     steps, before = [], {table: {} for table in TABLES}
-    stops, base = [], run.steps[0][1]
+    stops, lease, base = [], None, run.steps[0][1]
     for at, state in run.steps:
         change = {}
         for table in TABLES:
@@ -734,17 +752,19 @@ def compact(run):
             before[table] = rows
         if state["stops"] != stops:
             change["stops"] = stops = state["stops"]
+        if state["lease"] != lease:
+            change["lease"] = lease = state["lease"]
         if steps and steps[-1][0] == at:
             merge(steps[-1][1], change)
         elif change:
             steps.append([at, change])
     return {"start": START, "length": steps[-1][0] + 20, "open": seconds(LIVELY), "moments": run.moments,
-            "base": {key: base[key] for key in ("designs", "project", "main", "lease")}, "steps": steps}
+            "base": {key: base[key] for key in ("designs", "project", "main")}, "steps": steps}
 
 
 def merge(into, change):
     for table, rows in change.items():
-        if table == "stops":
+        if table in ("stops", "lease"):
             into[table] = rows
             continue
         for key, fields in rows.items():
