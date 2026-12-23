@@ -337,6 +337,45 @@ async function checkDesign(name, { board, browser, folder }) {
   });
   quiet("while reading");
 
+  // How much time it shows
+  const opener = `document.querySelector('[data-range="other"], [data-range="pick"]')`;
+  const counted = (seconds, text) => page.until(`${TEXT}.includes(data.landed.filter(l => l.at > data.now - ${seconds}).length + "${text}") || ${TEXT}.includes(data.landed.filter(l => l.at > data.now - ${seconds}).length + "landed${text}")`, `the landings ${text}`);
+  const typed = async (number, unit) => {
+    await page.js(`${opener}.click()`);
+    await page.js(`(() => { const panel = document.querySelector(".crew-time"); panel.querySelector("input").value = "${number}"; panel.querySelector("select").value = "${unit}"; panel.querySelector("form button").click(); })()`);
+  };
+  await attempt("shows any length of time, and counts the landings in it", async () => {
+    await open();
+    await counted(14400, "inthelast4hours");
+    await typed(90, "minutes");
+    await counted(5400, "inthelast90minutes");
+    await typed(2.5, "hours");
+    await counted(9000, "inthelast150minutes");
+    await typed(1, "days");
+    await counted(86400, "inthelastday");
+    await open();
+    await counted(86400, "inthelastday");
+    await open("", other);
+    await counted(86400, "inthelastday");
+    await open();
+    await page.js(`(document.querySelector('[data-range="all"]') || ${opener}).click()`);
+    await page.js(`localStorage.getItem("crew-time") === "all" || document.querySelector('.crew-time [data-range="all"]').click()`);
+    await counted("Infinity", "intotal");
+  });
+  await attempt("the panel for the time closes with Escape and gives the focus back", async () => {
+    await page.js(`${opener}.click()`);
+    await page.until(`document.querySelector(".crew-time").matches(":popover-open") && document.activeElement.type === "number"`, "the panel");
+    await page.key("Escape", "Escape", 27);
+    await page.until(`!document.querySelector(".crew-time").matches(":popover-open") && document.activeElement === ${opener}`, "the button");
+  });
+  await attempt("refuses a length of time that is not one", async () => {
+    await typed("", "hours");
+    check("an empty field changes nothing", await page.js(`localStorage.getItem("crew-time")`) === "all");
+    await page.key("Escape", "Escape", 27);
+  });
+  await page.js(`localStorage.removeItem("crew-time")`);
+  quiet("while changing the time shown");
+
   // Looks
   await page.system(true);
   await open();
@@ -377,7 +416,8 @@ async function checkDesign(name, { board, browser, folder }) {
   check("the choice is only for this design", await look() === expected(LOOKS[other][0]), `${other} has ${await look()}`);
   await page.system(false);
 
-  // Sizes
+  // Sizes, with a length of time of one's own, which has the longest words.
+  await page.js(`localStorage.setItem("crew-time", "5400")`);
   for (const [width, height] of [[1600, 950], [1300, 950], [700, 950]]) {
     await page.size(width, height);
     for (const [what, hash] of Object.entries(PAGES)) {
@@ -396,6 +436,7 @@ async function checkDesign(name, { board, browser, folder }) {
     }
   }
   await page.size(1600, 950);
+  await page.js(`localStorage.removeItem("crew-time")`);
   quiet("in every look and size");
 
   // Dark grounds

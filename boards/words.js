@@ -139,6 +139,10 @@ function claim(task, state) {
 // How far a timeline of this many seconds looks ahead: to the end of the longest claim, but never for most of its width.
 const ahead = (state, range) => Math.max(range * .06, Math.min(range * .35, Math.max(0, ...state.tasks.filter(t => t.state === "claimed" || t.state === "landing").map(t => t.lease_until - state.now))));
 
+// A length of time that someone chose: 1 hour, 90 minutes, 5 days. After "last", one of them needs no number: the last hour.
+const amount = seconds => { const [size, unit] = [[86400, "day"], [3600, "hour"], [60, "minute"]].find(([size]) => seconds % size === 0); return `${seconds / size} ${unit}${seconds === size ? "" : "s"}`; };
+const lately = seconds => amount(seconds).replace(/^1 /, "");
+
 const last = (claim, tasks, now) => [...event({ action: claim.outcome, agent: claim.agent, task: claim.task, detail: "" }, tasks, { agent: claim.agent }), ["text", `${claim.outcome === "expire" ? "" : ","} ${span(now - claim.end)} ago`]];
 const inherited = (parent, owner) => [["text", "This is part of "], ["task", parent.id],
   ["text", owner ? `, which now comes after these. ${owner} had already claimed this task and can carry on.` : ", which comes after these."]];
@@ -168,11 +172,12 @@ return {
     back: "Back to the board", activity: "Activity", notes: "Notes", history: "History", timeline: "Timeline", claims: "Claims",
     landed: "Landed", everyone: "To everyone", agents: "Agents", description: "Description", subtasks: "Subtasks",
     partOf: "Part of", after: "Comes after", neededBy: "Needed by", waiting: "Waiting for", assigned: "Assigned to",
-    seen: "Last seen", joined: "Joined", branch: "Branch", addedBy: "Added by", left: "left", lastHour: "landed in the last hour",
+    seen: "Last seen", joined: "Joined", branch: "Branch", addedBy: "Added by", left: "left",
     task: "Task", state: "State", claim: "Claim", workingOn: "Working on", started: "Started", outcome: "Outcome", took: "Took",
     commit: "Commit", summary: "Summary", about: "About this task", newest: "newest first", live: "Live", notLive: "Not updating",
     life: "Sign of life", timeLeft: "time left on a claim", onTasks: "Time on tasks",
-    filter: "Filter tasks and agents", design: "Board design", range: "Time shown", last: "Last", theme: "Theme",
+    filter: "Filter tasks and agents", design: "Board design", theme: "Theme",
+    range: "Time shown", last: "Last", allTime: "All time", otherTime: "Other", howMany: "How many", unit: "Unit of time", show: "Show",
     agent: "Agent", doneBy: "Done by", wasWith: "Was with",  // Who has a task, by its state.
   },
   // What to say when there is nothing to show.
@@ -195,7 +200,11 @@ return {
     dial: "Yellow dial", blue: "Blue signs", sheets: "White sheets",
   },
   switchTo: look => `Switch to ${look}`,
-  ranges: [[3600, "1 hour"], [14400, "4 hours"], [43200, "12 hours"], [172800, "2 days"]],
+  // How much time a board shows: a number of seconds, or "all". A board offers these, all of it, and any other.
+  ranges: [3600, 14400, 43200, 172800], unit: { minutes: "minutes", hours: "hours", days: "days" },
+  amount,
+  lastTime: range => range === "all" ? "All time" : `Last ${lately(range)}`,
+  within: range => range === "all" ? "in total" : `in the last ${lately(range)}`,
   title: (project, page) => `${page ? `${page}, ` : ""}${project} crew`,
   member: (agent, now) => `Branch ${agent.branch}\nJoined ${span(now - agent.joined_at)} ago, last seen ${span(now - agent.seen_at)} ago`,
   took: (outcome, seconds, from) => `${outcome}, ${span(seconds)} from ${from}`,

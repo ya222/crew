@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <script src="/theme.js" data-design="headquarters" data-looks="dark"></script>
 <script src="/words.js"></script>
+<script src="/time.js"></script>
 <style>
 /* A small pixel typeface for names, numbers and timeline labels. One pixel is a tenth of the font size, so use 10, 20, 30 or 40px. */
 @font-face { font-family: "Crew Pixel"; src: url(data:font/woff;base64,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) format("woff"); }
@@ -90,8 +91,8 @@ ul { list-style: none; }
 #progress .landing { background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 4px); }
 .pace { display: flex; align-items: flex-end; gap: 1px; height: 20px; border-bottom: 2px solid var(--desk-ink); }
 .pace i { width: 5px; background: #f7cb45; }
-input, select { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--edge); border-radius: 0; padding: 2px 6px; height: 26px; }
-select { appearance: none; height: 20px; padding: 0 20px 0 6px; font-size: 11px; cursor: pointer; background-repeat: no-repeat; background-size: 10px 2px, 6px 2px, 2px 2px;
+input, select, #range { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--edge); border-radius: 0; padding: 2px 6px; height: 26px; }
+select, #range { appearance: none; height: 20px; padding: 0 20px 0 6px; font-size: 11px; cursor: pointer; background-repeat: no-repeat; background-size: 10px 2px, 6px 2px, 2px 2px;
   background-image: linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink));
   background-position: right 5px top calc(50% - 2px), right 7px top 50%, right 9px top calc(50% + 2px); }
 #design { height: 26px; font-size: 12px; font-weight: 600; background-color: var(--plate); color: var(--plate-ink); --ink: var(--plate-ink); } #design option { background: var(--card); color: CanvasText; }
@@ -277,7 +278,7 @@ th, td { padding: 2px 8px; border-bottom: 1px solid var(--line); vertical-align:
 
 /* Sound */
 #theme { --crew-theme-border: 2px; --crew-theme-line: var(--edge); --crew-theme-ink: var(--plate-ink); --crew-theme-paper: var(--plate); --crew-theme-on: var(--landing); --crew-theme-on-ink: #0c191c; --crew-theme-radius: 0; display: flex; } #theme svg { shape-rendering: crispEdges; }
-#sound { --crew-sound-paper: var(--panel); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--ink-2); --crew-sound-line: var(--edge); --crew-sound-hover: var(--hover); --crew-sound-accent: var(--ink); --crew-sound-radius: 0; --frame: var(--edge);
+#sound, .crew-time { --crew-sound-paper: var(--panel); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--ink-2); --crew-sound-line: var(--edge); --crew-sound-hover: var(--hover); --crew-sound-accent: var(--ink); --crew-sound-radius: 0; --frame: var(--edge);
   --speaker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM6 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM7 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM7 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM7 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM6 6h1v1h-1zM3 7h1v1h-1z'/%3E%3C/svg%3E"); }
 #sound[data-state=off], #sound[data-state=unavailable] { --speaker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM7 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM3 7h1v1h-1z'/%3E%3C/svg%3E"); }
 #sound > button { height: 26px; padding: 0 8px; border: 2px solid var(--edge); background: var(--plate); color: var(--plate-ink); font-weight: 600; } #sound > .crew-sound-more { border-left: 0; padding: 0 6px; } #sound > button:hover, #sound > button[aria-expanded=true] { background: var(--edge); }
@@ -293,7 +294,8 @@ th, td { padding: 2px 8px; border-bottom: 1px solid var(--line); vertical-align:
 #sound input[type=range]::-webkit-slider-runnable-track { height: 8px; background: var(--card); border: 2px solid var(--frame); } #sound input[type=range]::-moz-range-track { height: 8px; background: var(--card); border: 2px solid var(--frame); box-sizing: border-box; }
 #sound input[type=range]::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; margin-top: -7px; background: var(--landing); border: 2px solid var(--frame); } #sound input[type=range]::-moz-range-thumb { width: 10px; height: 18px; box-sizing: border-box; border-radius: 0; background: var(--landing); border: 2px solid var(--frame); }
 #sound input[type=radio] { width: 10px; height: 10px; margin: 2px; flex: none; background: var(--card); box-shadow: 0 -2px var(--frame), 0 2px var(--frame), -2px 0 var(--frame), 2px 0 var(--frame); } #sound input[type=radio]:checked { background: var(--landing); border: 2px solid var(--card); } #sound input[type=radio]:focus-visible { outline-offset: 3px; }
-:where([data-theme="dark"]) #sound { --frame: var(--quiet); }
+:where([data-theme="dark"]) #sound { --frame: var(--quiet); } [data-theme="dark"] .crew-time { --crew-sound-line: var(--quiet); }
+.crew-time { border-width: 2px; } .crew-time form > :not(span) { border-width: 2px; } .crew-time form > select { padding-right: 20px; }
 @media (forced-colors: active) { #sound input { appearance: auto; } #sound .crew-sound-icon { forced-color-adjust: none; } }
 @media (max-width: 1420px) {
   .crew-sound-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -322,7 +324,7 @@ th, td { padding: 2px 8px; border-bottom: 1px solid var(--line); vertical-align:
     <section id="crew" class="panel">
       <div class="bar">
         <h2 id="crew-count" style="font-size:12px"></h2>
-        <select id="range"></select>
+        <button type="button" id="range" data-range="pick"></button>
       </div>
       <div class="axis tiny" id="axis" aria-hidden="true"></div>
       <ul id="roster" class="scroll"></ul>
@@ -727,13 +729,14 @@ function drawTop() {
   patch($("progress"), ["done", "landing", "claimed", "expired", "ready", "waiting"].map(s => h("i", { class: LOOK[s], style: { flex: `${count(s)} 0 0px`, display: count(s) ? "block" : "none" } })));
   $("progress").setAttribute("aria-label", `${CrewWords.share(done, total)} ${FIGURE.done}`);
 
-  const range = Number($("range").value), size = range / 16, finished = data.claims.filter(c => c.outcome === "land" || c.outcome === "done");
+  const range = CrewTime.shown(data), size = range / 16, finished = data.claims.filter(c => c.outcome === "land" || c.outcome === "done");
   const pace = Array.from({ length: 16 }, (_, i) => finished.filter(c => Math.floor((data.now - c.end) / size) === 15 - i).length), most = Math.max(...pace, 1);
-  const hour = data.landed.filter(l => l.at > data.now - 3600).length;
+  const landed = data.landed.filter(l => l.at > data.now - range).length;
+  patch($("range"), [CrewTime.last(data)]);
   patch($("figures"), [
     h("span", {}, h("span", { class: "pixel" }, CrewWords.share(done, total)), ` ${lower(STATE.done)}`),
-    h("span", { style: { display: "flex", "align-items": "center", gap: "6px" }, "data-tip": `Tasks done per ${span(size)}, ${$("range").selectedOptions[0].text.toLowerCase()}. Most: ${most}.` },
-      h("span", { class: "pace" }, pace.map(n => h("i", { style: { height: `${n / most * 18}px` } }))), `${hour} ${LABEL.lastHour}`)]);
+    h("span", { style: { display: "flex", "align-items": "center", gap: "6px" }, "data-tip": `Tasks done per ${span(size)}, ${CrewTime.within(data)}. Most: ${most}.` },
+      h("span", { class: "pace" }, pace.map(n => h("i", { style: { height: `${n / most * 18}px` } }))), `${landed} ${CrewTime.landed(data)}`)]);
 
   patch($("counts"), [h("h2", { style: { "font-size": "12px" } }, "Task tree"),
     ...["done", "landing", "claimed", "expired", "ready", "waiting"].map(state =>
@@ -755,11 +758,10 @@ const whoStopped = s => stoppers.get(`${s.target} ${s.at}`);
 const stopped = s => wording(CrewWords.stopped(s, whoStopped(s), data.now), true);
 
 function ruler(start, end, most) {
-  const steps = [300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400], step = steps.find(s => (end - start) / s <= most) || Math.ceil((end - start) / most / 86400) * 86400;
-  const offset = new Date(data.now * 1000).getTimezoneOffset() * 60, ticks = [];
+  const step = CrewTime.step(end - start, most), offset = new Date(data.now * 1000).getTimezoneOffset() * 60, ticks = [];
   for (let t = Math.ceil((start - offset) / step) * step + offset; t < end; t += step) ticks.push(t);
   const at = t => (Math.min(Math.max(t, start), end) - start) / (end - start) * 100;
-  const label = t => step >= 86400 ? CrewWords.day(t) : end - start > 129600 ? `${CrewWords.day(t)} ${time(t)}` : time(t);
+  const label = t => step >= 86400 ? CrewTime.mark(t, step) : end - start > 129600 ? `${CrewWords.day(t)} ${time(t)}` : time(t);
   return { at, start, end, ticks,
     axis: [...ticks.filter(t => at(t) > 2 && at(t) < 97 && (end < data.now || Math.abs(at(t) - at(data.now)) > 8)).map(t => h("span", { style: { left: `${at(t)}%` } }, label(t))),
       end >= data.now && h("span", { class: "here", style: { left: `${at(data.now)}%` } }, "Now")] };
@@ -783,7 +785,7 @@ function track(agent, r, long) {
 }
 
 function drawRoster(view) {
-  const range = Number($("range").value), r = ruler(data.now - range, data.now + CrewWords.ahead(data, range), 9);
+  const range = CrewTime.shown(data), r = ruler(data.now - range, data.now + CrewWords.ahead(data, range), 9);
   const team = data.agents.filter(a => a.active || data.claims.some(c => c.agent === a.name && (c.end || data.now) > r.start));
   const shown = team.filter(a => { const { task } = status(a); return matches(a.name) || !!task && taskMatches(task); });
   $("crew").classList.toggle("many", shown.length > 12);
@@ -1135,7 +1137,7 @@ $("design").addEventListener("change", () => { location.href = `/${$("design").v
 addEventListener("pageshow", () => { if (data) $("design").value = DESIGN; });
 addEventListener("resize", () => data && draw());
 $("filter").addEventListener("input", () => data && draw());
-$("range").addEventListener("change", () => data && draw());
+CrewTime.mount(() => data && draw());
 
 function tip(event) {
   const target = event.target.closest?.("[data-tip]");
@@ -1151,12 +1153,11 @@ document.addEventListener("focusout", () => { $("tip").textContent = ""; });
 
 $("filter").placeholder = $("filter").ariaLabel = LABEL.filter;
 $("design").ariaLabel = LABEL.design;
-$("range").ariaLabel = LABEL.range;
+$("range").dataset.tip = LABEL.range;
 $("crew").ariaLabel = LABEL.agents;
 $("fresh").textContent = CrewWords.loading;
 const legend = (look, words, extra = "") => h("span", { class: `key${extra}` }, h("span", { class: `span ${look}` }), h("span", {}, words));
 $("range").before(legend("land", lower(STATE.done), " push"), legend("release", FIGURE.released), legend("expire", [more("claim "), "expired"]), legend("live", lower(STATE.claimed), " legend"));
-$("range").append(...CrewWords.ranges.map(([seconds, words]) => h("option", { value: seconds, selected: seconds === 14400 && "" }, `${LABEL.last} ${words}`)));
 poll();
 </script>
 <!-- Sound only listens to the board. It loads last and on its own, so nothing that goes wrong with it can reach the board. -->

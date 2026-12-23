@@ -58,6 +58,7 @@ SWAPS = [
     ('<meta charset="utf-8">', '<meta charset="utf-8">\n<script src="../replay.js"></script>\n<script src="../board.js"></script>', DESIGNS),
     ('<script src="/sound.js"', '<script src="../sound.js"', DESIGNS),
     ('<script src="/theme.js"', '<script src="../theme.js"', DESIGNS),
+    ('<script src="/time.js"', '<script src="../time.js"', DESIGNS),
     ('<script src="/words.js"', '<script src="../words.js"', DESIGNS),
     # Boards ask for news every two seconds. The replay runs faster than real time, so they ask more often.
     ("setTimeout(poll, 2000)", "crewDemo.next(poll)", DESIGNS),
@@ -170,7 +171,9 @@ const crewDemo = (() => {
     : Replay.load("../replay.json").then(run => new Player(run, { at: query.has("at") ? Replay.seconds(query.get("at")) : run.open, speed: speed || 30, playing: speed > 0 }));
   // This script runs before theme.js, which then finds the look as if someone had chosen it.
   if (query.has("look")) localStorage.setItem(`crew-theme-${location.pathname.split("/").at(-2)}`, query.get("look"));
-  let player = null, timer = 0, ask = null, again = false, moved = false, shown = [], range = Number(query.get("range") || 0);
+  // In the same way time.js finds how much time to show. With the bar around it, what a visitor chose earlier wins.
+  if (query.has("range") && !(query.has("bar") && localStorage.getItem("crew-time"))) localStorage.setItem("crew-time", query.get("range"));
+  let player = null, timer = 0, ask = null, again = false, moved = false, shown = [];
 
   ready.then(found => {
     player = found;
@@ -198,20 +201,12 @@ const crewDemo = (() => {
   // enough for smooth movement, and close enough together that the sounds count it as one stretch of time.
   function next(poll) {
     ask = poll;
-    if (range) press(range);
-    range = 0;
     clearTimeout(timer);
     if (!again) { const done = shown; shown = []; requestAnimationFrame(() => requestAnimationFrame(() => done.forEach(tell => tell()))); }
     timer = setTimeout(go, again ? 0 : player?.playing ? Math.max(100, Math.min(2000, 15000 / player.speed)) : 2000);
     again = false;
   }
   function go() { timer = 0; ask(); }
-  // Uses the board's own control for how much time it shows, once. The overview of the lineage board has none.
-  function press(range) {
-    document.querySelector(`button[data-range="${range}"], input[name="range"][value="${range}"]`)?.click();
-    const list = document.querySelector("select#range");
-    if (list) { list.value = range; list.dispatchEvent(new Event("change", { bubbles: true })); }
-  }
   function hurry() {
     if (!timer) { again = true; return; }
     clearTimeout(timer);
@@ -726,8 +721,6 @@ def board_page(name):
         if old not in page:
             raise SystemExit(f"boards/{name}.html no longer contains {old!r}. Update SWAPS in {Path(__file__).name}.")
         page = page.replace(old, new)
-    if 'data-range' not in page and 'id="range"' not in page:
-        raise SystemExit(f"boards/{name}.html has no control for the time shown that press() in BOARD_JS knows.")
     # Anything else that asks the server for something would fail quietly on a static site.
     for left in ('src="/', 'href="/', "location.href = `/", "location.assign(`/", 'location.href = "/', "setTimeout(poll"):
         if left in page:
@@ -746,7 +739,7 @@ def write_pages(run):
         raise SystemExit(f"boards/sound.js no longer keeps {HEARD!r}. Update HEARD in {Path(__file__).name}.")
     (SITE / "sound.js").write_text(sound)
     shutil.copytree(ROOT / "boards/sounds", SITE / "sounds")
-    for name in ("theme.js", "words.js"):
+    for name in ("theme.js", "time.js", "words.js"):
         shutil.copy(ROOT / "boards" / name, SITE / name)
     (SITE / "board.js").write_text(fill(BOARD_JS.lstrip(), heard=HEARD))
     common = {"repo": REPO, "url": URL}

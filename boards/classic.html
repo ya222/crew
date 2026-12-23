@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <script src="/theme.js" data-design="classic" data-looks="dark"></script>
 <script src="/words.js"></script>
+<script src="/time.js"></script>
 <style>
 :root {
   color-scheme: light;
@@ -70,7 +71,8 @@ a:hover { text-decoration: underline; }
 #stops { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 4px; }
 #stops:empty { display: none; }
 #stops > * { flex: 1 1 auto; max-width: 100%; padding: 2px 8px; border: 1px solid var(--alarm); border-radius: 3px; color: var(--late); } #stops > .stopped { background: var(--alarm); color: #fff; } #stops .id { color: inherit; }
-#top input, #top select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; }
+#top input, #top select, #range { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; }
+#range { cursor: pointer; white-space: nowrap; } #range:hover { background: var(--hover); } #range::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 3px 3px 9px; border: solid currentColor; border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
 #top input { width: 100px; }
 #fresh.bad { color: var(--late); font-weight: 600; }
 
@@ -218,7 +220,7 @@ code { font: 11px var(--mono); color: var(--ink-2); }
 
 /* Sound */
 #theme { --crew-theme-line: var(--line); --crew-theme-paper: var(--card); --crew-theme-on: var(--ink-2); --crew-theme-on-ink: var(--card); --crew-theme-radius: 3px; display: flex; } #theme > button:hover { background: var(--hover); }
-#sound { --crew-sound-paper: var(--panel); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--ink-2); --crew-sound-line: var(--line); --crew-sound-hover: var(--hover); --crew-sound-accent: var(--live); --crew-sound-radius: 3px; }
+#sound, .crew-time { --crew-sound-paper: var(--panel); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--ink-2); --crew-sound-line: var(--line); --crew-sound-hover: var(--hover); --crew-sound-accent: var(--live); --crew-sound-radius: 3px; }
 #sound > button { padding: 3px 7px; border-color: var(--line); background: var(--card); } #sound > button:hover, #sound > button[aria-expanded=true] { background: var(--hover); }
 #sound .crew-sound-panel { padding: 10px; border-radius: 4px; font-size: 12px; } .crew-sound-problem { color: var(--late); } #sound .crew-sound-group { --c: var(--live); margin-top: 8px; padding-top: 7px; border-color: var(--line-soft); }
 #sound .crew-sound-group:nth-of-type(1) { --c: var(--expired); } #sound .crew-sound-group:nth-of-type(2) { --c: var(--done); } #sound .crew-sound-play .crew-sound-icon { color: var(--c); }
@@ -236,7 +238,7 @@ code { font: 11px var(--mono); color: var(--ink-2); }
   <div id="progress" aria-hidden="true"></div>
   <div id="controls">
   <input id="filter" type="search" placeholder="Filter">
-  <select id="range"></select>
+  <button type="button" id="range" data-range="pick"></button>
   <span id="sound"></span>
   <select id="design" autocomplete="off"></select>
   <span id="theme"></span>
@@ -294,7 +296,6 @@ const DESIGN = "classic";
 const COLUMNS = [["waiting", "waiting"], ["ready", "ready"], ["claimed", "live"], ["done", "done"]];
 const LOOK = { claimed: "live", landing: "landing", done: "done", expired: "expired", ready: "ready", waiting: "waiting" };
 const ENDED = { live: "live", landing: "live", land: "done", done: "done", split: "back", release: "back", stop: "back", expire: "expired" };
-const STEPS = [60, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400, 172800, 604800, 2592000];
 const DONE_LIMIT = 100;
 
 let data = null, lastBody = "", drawnAt = 0, now = 0, tasks = new Map(), children = new Map(), agents = new Map(), trackWidth = 0;
@@ -413,21 +414,22 @@ function draw() {
 function drawCounts() {
   const of = state => data.tasks.filter(t => t.state === state).length;
   const parts = ["done", "landing", "claimed", "ready", "expired", "waiting"].map(state => [LOOK[state], state === "expired" && of(state) !== 1 ? FIGURE.expired : STATE[state].toLowerCase(), of(state)]);
-  const hour = data.landed.filter(l => l.at > now - 3600).length;
+  const landed = data.landed.filter(l => l.at > now - CrewTime.shown(data)).length;
   patchChildren($("counts"), [
     h("span", {}, h("b", {}, CrewWords.share(parts[0][2], data.tasks.length)), FIGURE.done),
     ...parts.slice(1).map(([look, label, n]) => h("span", {}, dot(look), h("b", {}, String(n)), label)),
-    h("span", {}, h("b", {}, String(hour)), LABEL.lastHour)]);
+    h("span", {}, h("b", {}, String(landed)), CrewTime.landed(data))]);
+  $("range").textContent = CrewTime.last(data);
   patchChildren($("progress"), parts.filter(p => p[2]).map(([look, , n]) => h("i", { class: look, style: { flex: String(n) } })));
 }
 
 // Places times on a timeline that is `width` pixels wide.
 function scale(start, end, width) {
   const at = t => (Math.min(Math.max(t, start), end) - start) / (end - start) * 100, px = t => at(t) / 100 * width;
-  const step = STEPS.find(s => s / (end - start) * width >= 80) || STEPS.at(-1), offset = new Date(now * 1000).getTimezoneOffset() * 60, ticks = [];
+  const step = CrewTime.step(end - start, Math.max(1, width / 80)), offset = new Date(now * 1000).getTimezoneOffset() * 60, ticks = [];
   for (let t = Math.ceil((start - offset) / step) * step + offset; t < end; t += step) ticks.push(t);
   const label = t => {
-    const text = new Date(t * 1000).getHours() || t % 3600 ? clock(t) : day(t), right = px(t) + text.length * 6.4 + 4;
+    const text = CrewTime.mark(t, step), right = px(t) + text.length * 6.4 + 4;
     return right > width || t < now && right > px(now) ? "" : text;
   };
   return { at, px, grid: labels => [...ticks.map(t => h("span", { class: "tick", style: { left: `${at(t)}%` } }, labels && label(t))),
@@ -450,7 +452,7 @@ function lastWords(name) {
 }
 
 function drawAgents(open) {
-  const range = Number($("range").value), start = now - range, line = scale(start, now + CrewWords.ahead(data, range), trackWidth || innerWidth / 2);
+  const range = CrewTime.shown(data), start = now - range, line = scale(start, now + CrewWords.ahead(data, range), trackWidth || innerWidth / 2);
   const rows = [];
   for (const agent of data.agents) {
     const claims = data.claims.filter(c => c.agent === agent.name && (c.end || now) > start);
@@ -674,7 +676,7 @@ addEventListener("hashchange", () => {
 addEventListener("keydown", event => { if (event.key === "Escape" && !event.target.matches("input, select") && /^#(task|agent)-/.test(location.hash)) location.hash = "board"; });
 addEventListener("resize", redraw);
 $("filter").addEventListener("input", redraw);
-$("range").addEventListener("change", redraw);
+CrewTime.mount(redraw);
 $("design").addEventListener("change", () => { location.href = `/${$("design").value}${location.hash}`; });
 // Coming back to this page with the back button must not show the design that was picked when leaving it.
 addEventListener("pageshow", () => { if (data) $("design").value = DESIGN; });
@@ -695,10 +697,9 @@ document.addEventListener("focusout", () => { $("tip").textContent = ""; });
 
 $("filter").ariaLabel = LABEL.filter;
 $("design").ariaLabel = LABEL.design;
-$("range").ariaLabel = LABEL.range;
+$("range").dataset.tip = LABEL.range;
 $("agents").ariaLabel = LABEL.agents;
 $("fresh").textContent = CrewWords.loading;
-$("range").append(...CrewWords.ranges.map(([seconds, words]) => h("option", { value: seconds, selected: seconds === 14400 }, `${LABEL.last} ${words}`)));
 poll();
 </script>
 <!-- Sound only listens to the board. It loads last and on its own, so nothing that goes wrong with it can reach the board. -->

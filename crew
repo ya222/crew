@@ -1336,7 +1336,7 @@ def cmd_board(crew, args):
             elif url.path in pages:
                 page = folder / f"{pages[url.path]}.html"
                 self.reply("text/html; charset=utf-8", page.read_bytes())
-            elif url.path in ("/sound.js", "/theme.js", "/words.js"):
+            elif url.path in ("/sound.js", "/theme.js", "/time.js", "/words.js"):
                 self.reply("text/javascript; charset=utf-8", (folder / url.path[1:]).read_bytes())
             elif url.path in sounds:
                 self.reply("audio/mpeg", sounds[url.path].read_bytes())

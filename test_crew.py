@@ -681,7 +681,7 @@ class CrewTest(unittest.TestCase):
         for name in designs:
             for event in events:
                 self.assertGreater(len(page(f"/sounds/{name}/{event}.mp3")), 1000)
-        for script in ("/sound.js", "/theme.js", "/words.js"):
+        for script in ("/sound.js", "/theme.js", "/time.js", "/words.js"):
             self.assertIn(b"const Crew", page(script))
             self.assertTrue(all(f'src="{script}"'.encode() in page(f"/{name}") for name in designs))
         self.assertEqual([t["state"] for t in state()["tasks"]],

@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <script src="/theme.js" data-design="tower" data-looks="dark"></script>
 <script src="/words.js"></script>
+<script src="/time.js"></script>
 <style>
 /* A control tower: racks of printed flight strips. Metal is the console, paper is data, and the
    coloured holder at the left of a strip is its state, always with a glyph. A strip that needs a
@@ -40,7 +41,7 @@
   --scope: #000; --scope-grid: #333; --scope-ink: #fff; --scope-dim: #a6a6a6; --scope-plane: #fff; --scope-red: #ff5533; --scope-done: #1aa558; --runway: #161616; --runway-2: #161616;
 }
 [data-theme="dark"] #top { box-shadow: inset 0 -2px 0 #fff; } [data-theme="dark"] #scope { box-shadow: inset 0 2px 0 #fff; }
-[data-theme="dark"] .stop { --paper: #fff; --ink: #000; } [data-theme="dark"] #range label:has(:checked) { background: #fff; color: #000; }
+[data-theme="dark"] .stop { --paper: #fff; --ink: #000; } [data-theme="dark"] #range [aria-pressed=true] { background: #fff; color: #000; }
 [data-theme="dark"] .bay h2 { background: linear-gradient(90deg, var(--c) 24px, #000 24px 25px, #fff 25px); color: #000; } [data-theme="dark"] .bay h2 .icon { color: var(--on); transform: translateX(-3px); }
 [data-theme="dark"] .bay h2.done { background: var(--done); color: #fff; }
 [data-theme="dark"] .row.head { background: #fff; color: #000; --rack-ink: #000; --ink: #000; --ink-2: #000; } [data-theme="dark"] .sheet > :is(h2, h3) { background: #fff; color: #000; --ink-2: #4d4d4d; --focus: #000; }
@@ -52,7 +53,7 @@
 [data-theme="dark"] #plot .dash { stroke: #d0d0d0; } [data-theme="dark"] #plot #hatch rect { fill: var(--scope-red); opacity: .5; }
 [data-theme="dark"] #flight .clock { fill: var(--scope-dim); } [data-theme="dark"] #flight .memo { fill: var(--ready); } [data-theme="dark"] #flight .arc:is(.claimed, .landing) { --k: #4690ff; }
 [data-theme="dark"] #flight .area { fill: #fff; opacity: .09; } [data-theme="dark"] #flight a:is(:hover, :focus-visible) .area { opacity: .2; }
-[data-theme="dark"] #sound { --crew-sound-line: #fff; } [data-theme="dark"] body.lost main { filter: grayscale(1) opacity(.8); }
+[data-theme="dark"] :is(#sound, .crew-time) { --crew-sound-line: #fff; } [data-theme="dark"] body.lost main { filter: grayscale(1) opacity(.8); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { background: var(--console); }
@@ -116,11 +117,10 @@ body.lost main { filter: grayscale(.85) opacity(.75); }
 .key { display: flex; gap: 12px; color: var(--ink); flex-wrap: wrap; }
 .key span { display: inline-flex; align-items: center; gap: 5px; }
 .key .bar, .key .fuel { position: static; width: 20px; height: 11px; }
-#range { margin: 0 0 0 auto; padding: 0; border: 0; display: flex; white-space: nowrap; }
-#range label { position: relative; padding: 2px 9px; background: var(--paper); border: 1px solid var(--rule); margin-left: -1px; cursor: pointer; font-family: var(--form); font-size: 13px; }
-#range input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-#range label:has(:checked) { background: var(--plate); color: var(--plate-ink); font-weight: 700; }
-#range label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 1; }
+#range { margin: 0 0 0 auto; display: flex; white-space: nowrap; }
+#range button { padding: 2px 9px; background: var(--paper); color: inherit; border: 1px solid var(--rule); margin-left: -1px; cursor: pointer; font-family: var(--form); font-size: 13px; }
+#range [aria-pressed=true] { background: var(--plate); color: var(--plate-ink); font-weight: 700; }
+#range :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 1; }
 
 /* Agent strips with the claim timeline */
 #agents { overflow-y: auto; max-height: 44vh; background: var(--rack); padding: 0 3px 0; border-radius: 3px; scrollbar-width: thin; scrollbar-color: var(--rack-ink) transparent; }
@@ -346,7 +346,7 @@ tfoot td { background: var(--paper-2); font-weight: 600; height: 26px; border-to
 
 /* Sound. The control is part of the plate. In its panel the sounds are a rack of strips, and a holder plays its strip. */
 #theme { --crew-theme-line: var(--plate-dim); --crew-theme-paper: var(--plate-2); --crew-theme-on: var(--plate-ink); --crew-theme-on-ink: var(--plate); --crew-theme-radius: 2px; display: flex; } #theme > button:hover { border-color: var(--plate-ink); }
-#sound { --crew-sound-paper: var(--rack); --crew-sound-ink: var(--rack-ink); --crew-sound-dim: var(--rack-ink); --crew-sound-line: var(--plate); --crew-sound-hover: var(--paper-2); --crew-sound-accent: var(--claimed); --crew-sound-radius: 2px; }
+#sound, .crew-time { --crew-sound-paper: var(--rack); --crew-sound-ink: var(--rack-ink); --crew-sound-dim: var(--rack-ink); --crew-sound-line: var(--plate); --crew-sound-hover: var(--paper-2); --crew-sound-accent: var(--claimed); --crew-sound-radius: 2px; }
 #sound > button { height: 26px; font: 700 14.5px/1 var(--form); font-stretch: condensed; background: var(--plate-2); border-color: var(--plate-dim); } #sound > button:hover { border-color: var(--plate-ink); }
 #sound .crew-sound-panel { padding: 6px; font-size: 12.5px; } #sound .crew-sound-panel :focus-visible { outline-color: var(--ink); }
 #sound :is(.crew-sound-problem, .crew-sound-volume, .crew-sound-levels) { margin: 0; padding: 8px 10px 0; background: var(--paper); color: var(--ink); } #sound .crew-sound-problem { color: var(--alarm); } #sound .crew-sound-problem:empty { display: none; } #sound .crew-sound-levels { padding-bottom: 6px; }
@@ -386,7 +386,7 @@ tfoot td { background: var(--paper-2); font-weight: 600; height: 26px; border-to
       <div class="bar-title">
         <h2 id="agents-title"></h2>
         <div class="key" id="key"></div>
-        <fieldset id="range"></fieldset>
+        <div id="range" role="group"></div>
       </div>
       <div id="agents" data-scroll="agents"></div>
     </section>
@@ -570,15 +570,15 @@ function drawTop() {
   const n = state => data.tasks.filter(t => t.state === state).length;
   fill($("progress"), ["waiting", "ready", "expired", "claimed", "landing", "done"].filter(n).map(look =>
     h("span", { class: look, role: "img", style: { flex: n(look) }, "aria-label": `${count(n(look), "task")}: ${STATE[look].toLowerCase()}`, "data-tip": `${count(n(look), "task")}: ${STATE[look].toLowerCase()}` }, icon(look), String(n(look)))));
-  fill($("tally"), data.tasks.length ? [h("b", {}, CrewWords.share(n("done"), data.tasks.length)), document.createTextNode(` ${STATE.done.toLowerCase()}`), h("span", { class: "hour" }, h("b", {}, String(data.landed.filter(l => l.at > now - 3600).length)), ` ${LABEL.lastHour}`)] : []);
+  fill($("tally"), data.tasks.length ? [h("b", {}, CrewWords.share(n("done"), data.tasks.length)), document.createTextNode(` ${STATE.done.toLowerCase()}`), h("span", { class: "hour" }, h("b", {}, String(data.landed.filter(l => l.at > now - CrewTime.shown(data)).length)), ` ${CrewTime.landed(data)}`)] : []);
 }
 
 // Time axis shared by the overview timeline and the agent page.
 function axis(start, end, most) {
   const at = t => (Math.min(Math.max(t, start), end) - start) / (end - start) * 100;
-  const step = STEPS.find(x => (end - start) / x <= most) || STEPS.at(-1), offset = new Date(now * 1000).getTimezoneOffset() * 60, ticks = [];
+  const step = CrewTime.step(end - start, most), offset = new Date(now * 1000).getTimezoneOffset() * 60, ticks = [];
   for (let t = Math.ceil((start - offset) / step) * step + offset; t < end; t += step) ticks.push(t);
-  const label = t => step >= 86400 || (end - start > 86400 && clock(t) === "00:00") ? day(t) : clock(t);
+  const label = t => CrewTime.mark(t, step);
   return { at, ticks, label, grid: named => [ticks.map(t => h("span", { class: "tick", style: { left: `${at(t)}%` } }, named && at(t) < (innerWidth > 1240 ? 93 : 85) && !(at(now) > at(t) && at(now) - at(t) < 6) ? label(t) : "")), h("span", { class: "now", style: { left: `${at(now)}%` } })] };
 }
 function claimBar(c, at, prefix, text, narrow) {
@@ -589,7 +589,7 @@ function claimBar(c, at, prefix, text, narrow) {
 const fuel = (t, at) => t && isActive(t) ? h("span", { class: `fuel${at(t.lease_until) > 99.9 ? " beyond" : ""}`, style: { left: `${at(now)}%`, width: `${at(t.lease_until) - at(now)}%` }, "data-tip": CrewWords.claim(t, data).tip }) : null;
 
 function drawAgents() {
-  const range = Number(document.querySelector("#range :checked").value), start = now - range, wide = innerWidth > 1420;
+  const range = CrewTime.shown(data), start = now - range, wide = innerWidth > 1420;
   const { at, grid } = axis(start, now + CrewWords.ahead(data, range), wide ? 10 : 6), rows = [];
   for (const a of data.agents) {
     const claims = data.claims.filter(c => c.agent === a.name && (c.end || now) > start);
@@ -609,6 +609,7 @@ function drawAgents() {
       h("span", { class: "num opt" }, String(data.landed.filter(l => l.agent === a.name).length))));
   }
   const landed = data.landed.filter(l => l.at > start);
+  fill($("range"), CrewTime.choices(data).map(([value, label, on]) => h("button", { type: "button", "data-range": value, "aria-pressed": String(on), "data-key": `range-${value}` }, label)));
   $("agents-title").textContent = `${count(data.agents.filter(a => a.active).length, "agent")}`;
   fill($("agents"), [
     h("div", { class: "row head" }, h("span"), h("span", {}, LABEL.agent), h("span", {}, LABEL.state), h("span", { class: "opt" }, wide ? LABEL.assigned : "Assigned"), h("span", {}, LABEL.workingOn), h("span", { class: "num" }, LABEL.life),
@@ -627,7 +628,7 @@ function drawBays(open) {
     const total = list.length;
     if (look === "done") list = list.sort((a, b) => b.since - a.since || b.id - a.id).slice(0, DONE_LIMIT);
     else list.sort((a, b) => states.indexOf(bayState(a)) - states.indexOf(bayState(b)) || (look === "waiting" ? !heldFor(a).length - !heldFor(b).length : look === "ready" ? 0 : a.lease_until - b.lease_until) || a.id - b.id);
-    const group = t => bayState(t) === "held" ? `${STATE.expired}, still waiting` : t.state === "expired" ? `${STATE.expired}, ${CrewWords.free.toLowerCase()}` : look === "waiting" ? (heldFor(t).length ? "For other tasks" : "For subtasks only") : look === "done" ? (t.since > now - 3600 ? "Last hour" : "Earlier") : STATE[t.state];
+    const group = t => bayState(t) === "held" ? `${STATE.expired}, still waiting` : t.state === "expired" ? `${STATE.expired}, ${CrewWords.free.toLowerCase()}` : look === "waiting" ? (heldFor(t).length ? "For other tasks" : "For subtasks only") : look === "done" ? (t.since > now - CrewTime.shown(data) ? CrewTime.last(data) : "Earlier") : STATE[t.state];
     const sizes = new Map();
     for (const t of shown.filter(t => states.includes(bayState(t)))) sizes.set(group(t), (sizes.get(group(t)) || 0) + 1);
     let last = "";
@@ -1009,7 +1010,7 @@ document.addEventListener("scroll", event => { if (event.target.dataset?.scroll)
 $("filter").addEventListener("input", draw);
 $("design").addEventListener("change", event => location.assign(`/${event.target.value}${location.hash}`));
 addEventListener("pageshow", () => { if ($("design").length) $("design").value = DESIGN; }); // Coming back here can restore the design that was picked.
-$("range").addEventListener("change", draw);
+CrewTime.mount(() => data && draw());
 addEventListener("resize", draw);
 
 function tip(event) {
@@ -1030,7 +1031,6 @@ $("design").ariaLabel = LABEL.design;
 $("range").ariaLabel = LABEL.range;
 $("team").ariaLabel = $("agents-title").textContent = LABEL.agents;
 $("fresh").firstChild.textContent = CrewWords.loading;
-$("range").append(...CrewWords.ranges.map(([seconds, words]) => h("label", {}, h("input", { type: "radio", name: "range", value: seconds, checked: seconds === 14400 }), words)));
 poll();
 </script>
 <!-- Sound only listens to the board. It loads last and on its own, so nothing that goes wrong with it can reach the board. -->

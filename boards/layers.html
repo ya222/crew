@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <script src="/theme.js" data-design="layers" data-looks="dial blue sheets"></script>
 <script src="/words.js"></script>
+<script src="/time.js"></script>
 <style>
 /* A stack read from top to bottom. What can be done now is the top row, and a task lies beneath
    everything it waits for. The area of a box, and so the size of its title, follows how many tasks it
@@ -186,14 +187,14 @@ td:last-child, th:last-child { padding-right: 0; } td.r, th.r { text-align: righ
   .over .stackbox .stack { height: max(760px, 78vh); flex: none; } .page .stack { flex: none; } .task .stack { height: max(560px, 62vh); }
   .list { max-height: 60vh; } .now { grid-template-columns: minmax(0, 1fr); height: auto; row-gap: 14px; } .doing .stack { height: 190px; flex: none; } .page .under .list { max-height: 50vh; }
 }
-@media (max-width: 859px) { #filter { width: 85px; } }
+@media (max-width: 859px) { #filter { width: 85px; } #top { grid-template-columns: minmax(0, 1fr) auto; } #figure p { white-space: normal; } }
 @media (min-width: 860px) and (max-width: 1200px) { .low { grid-template-columns: repeat(2, minmax(0, 1fr)); } .over .right { display: grid; grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); column-gap: 22px; } }
 @media (min-width: 701px) and (max-width: 1200px) { .figures { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (forced-colors: active) { .box, .notice, .reach, .span { border: 1px solid; } }
 
 /* Sound. The legend is a stack too: what matters most lies on top, in the largest type. */
 #theme { --crew-theme-height: 25px; --crew-theme-line: var(--soft); --crew-theme-paper: var(--field); --crew-theme-on: var(--ink); --crew-theme-on-ink: var(--page); --crew-theme-radius: 0; display: flex; } #theme > button:hover { background: var(--hover); }
-#sound { --crew-sound-paper: var(--field); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--soft); --crew-sound-line: var(--soft); --crew-sound-hover: color-mix(in srgb, currentColor 13%, transparent); --crew-sound-accent: var(--level); --crew-sound-radius: 0; }
+#sound, .crew-time { --crew-sound-paper: var(--field); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--soft); --crew-sound-line: var(--soft); --crew-sound-hover: color-mix(in srgb, currentColor 13%, transparent); --crew-sound-accent: var(--level); --crew-sound-radius: 0; }
 #sound > button { height: 25px; padding: 0 7px; border-color: var(--soft); background: var(--field); font-weight: 700; } #sound > button:hover, #sound > button[aria-expanded=true] { background: var(--hover); } .crew-sound-label { padding-top: 1px; }
 #sound .crew-sound-panel { padding: 0; font-size: 12px; line-height: 15px; } #sound .crew-sound-panel :focus-visible { outline-color: currentColor; }
 .crew-sound-problem { padding: 10px 12px 0; color: var(--alert); } .crew-sound-volume { padding: 11px 12px 0; } #sound .crew-sound-levels { padding: 0 12px 9px; }
@@ -269,10 +270,9 @@ const DESIGN = "layers";
 const { state: STATE, outcome: OUTCOME, label: LABEL, none: NONE, figure: FIGURE, boss: BOSSES, span, clock, day } = CrewWords;
 const isBoss = name => Object.hasOwn(BOSSES, name);
 const lower = text => text[0].toLowerCase() + text.slice(1), upper = text => text[0].toUpperCase() + text.slice(1);
-const STEPS = { 3600: 600, 14400: 1800, 43200: 7200, 172800: 21600 };  // Seconds between two times on the timeline, for each range.
 const DONE_LIMIT = 200;
 
-let data = null, lastBody = "", drawnAt = 0, range = 14400, picked = false, failure = null;
+let data = null, lastBody = "", drawnAt = 0, range = 0, failure = null;
 let now = 0, tasks = new Map(), children = new Map(), steps = new Map(), holds = new Map(), dependents = new Map();
 const histories = new Map(), stoppers = new Map(), scrolls = new Map(), lastFocus = new Map(), placed = new WeakSet();
 
@@ -849,8 +849,7 @@ function draw() {
   children = new Map();
   for (const t of data.tasks) if (t.parent) children.set(t.parent, [...(children.get(t.parent) || []), t]);
   measureTasks();
-  // A team that has just started gets the closer view until someone picks another.
-  if (!picked) range = data.claims.length && data.claims[0].start > now - 3300 ? 3600 : 14400;
+  range = CrewTime.shown(data);
 
   const focused = document.activeElement, key = focused?.dataset?.key, where = route();
   document.title = CrewWords.title(data.project, where.agent || where.task && `#${where.task.id}`);
@@ -869,7 +868,7 @@ function draw() {
 
 function drawTop() {
   const states = ["done", "landing", "claimed", "expired", "ready", "waiting"], of = state => data.tasks.filter(t => t.state === state).length, total = data.tasks.length;
-  patchChildren($("figure"), [h("span", { class: "big" }, CrewWords.share(of("done"), total)), h("p", {}, h("b", {}, total === 1 ? CrewWords.one.done : FIGURE.done), h("br"), h("span", { class: "soft" }, `${data.landed.filter(l => l.at > now - 3600).length} ${LABEL.lastHour}`))]);
+  patchChildren($("figure"), [h("span", { class: "big" }, CrewWords.share(of("done"), total)), h("p", {}, h("b", {}, total === 1 ? CrewWords.one.done : FIGURE.done), h("br"), h("span", { class: "soft" }, `${data.landed.filter(l => l.at > now - range).length} ${CrewTime.landed(data)}`))]);
   const said = data.announcements[0];
   patchChildren($("say"), said ? [h("div", {}, h("b", {}, LABEL.everyone), " ", h("span", { class: "soft" }, when(said.at)), h("br"), said.body)] : []);
   patchChildren($("home"), [h("b", {}, data.project), h("span", { class: "soft" }, " crew")]);
@@ -889,7 +888,7 @@ const stopNotice = (stop, key) => h("div", { class: "notice", "data-key": `${key
 
 const section = (title, more, name, body, extra) => h("section", { class: `sec${extra ? ` ${extra}` : ""}`, "aria-label": title, "data-key": `sec-${name}` }, h("div", { class: "head" }, h("h2", {}, title), more), body);
 const list = (name, ...body) => h("div", { class: "list", "data-scroll": name }, body);
-const drawRanges = () => h("div", { class: "ranges", role: "group", "aria-label": LABEL.range }, h("span", { class: "soft" }, LABEL.last), CrewWords.ranges.map(([value, label]) => h("button", { type: "button", "data-range": value, "aria-pressed": String(value === range), "data-key": `range-${value}` }, label)));
+const drawRanges = () => h("div", { class: "ranges", role: "group", "aria-label": LABEL.range }, h("span", { class: "soft" }, LABEL.last), CrewTime.choices(data).map(([value, label, on]) => h("button", { type: "button", "data-range": value, "aria-pressed": String(on), "data-key": `range-${value}` }, label)));
 const drawMarks = () => h("div", { class: "marks" }, [["land", lower(OUTCOME.land)], ["done", lower(OUTCOME.done)], ["live", lower(OUTCOME.live)], ["release", FIGURE.released], ["expire", lower(OUTCOME.expire)]].map(([kind, label]) => h("span", {}, h("i", { class: `o-${kind}` }), label)));
 
 function drawBoard(missing) {
@@ -1065,8 +1064,8 @@ function drawCurrent(node, { agent: name }) {
 }
 
 function drawLine(node, { agent: name }) {
-  const W = node.clientWidth, tall = node.clientHeight - 20, start = now - range, X = at => (at - start) / range * W, step = STEPS[range], offset = new Date(now * 1000).getTimezoneOffset() * 60, out = [], mine = data.claims.filter(c => c.agent === name && (c.end || now) > start);
-  for (let i = Math.ceil((start - offset) / step); i * step + offset < now; i++) { const t = i * step + offset; out.push(h("div", { class: "tick", "data-key": `tick-${t}`, style: { left: Math.round(X(t)) } }, W - X(t) > 40 ? step >= 7200 && clock(t) === "00:00" ? day(t) : clock(t) : null)); }
+  const W = node.clientWidth, tall = node.clientHeight - 20, start = now - range, X = at => (at - start) / range * W, step = CrewTime.step(range, 8), offset = new Date(now * 1000).getTimezoneOffset() * 60, out = [], mine = data.claims.filter(c => c.agent === name && (c.end || now) > start);
+  for (let i = Math.ceil((start - offset) / step); i * step + offset < now; i++) { const t = i * step + offset; out.push(h("div", { class: "tick", "data-key": `tick-${t}`, style: { left: Math.round(X(t)) } }, W - X(t) > 40 ? CrewTime.mark(t, step) : null)); }
   for (const c of mine) {
     const t = tasks.get(c.task), a = Math.round(Math.max(0, X(c.start))), w = Math.max(4, Math.round(X(c.end || now)) - a - 1), text = `#${c.task} ${t.title}`, label = outcomeOf(c), short = w < 96 && c.outcome === "expire" ? "Expired" : w < 120 && label === OUTCOME.stop ? OUTCOME.release : label, set = w > 64 ? fit(t.title, w - 14, tall - 42, false, 26) : null;
     out.push(h("div", { class: `span o-${c.outcome}${label === OUTCOME.landing ? " joining" : ""}${matches(taskText(t)) ? "" : " off"}`, "data-key": `s-${c.task}-${c.start}`, style: { left: a, width: w } }, h("a", { href: taskHref(c.task), "data-key": `sl-${c.task}-${c.start}`, "aria-label": `${text}, ${CrewWords.took(label, (c.end || now) - c.start, when(c.start))}`, "data-tip": `${text}\n${CrewWords.took(label, (c.end || now) - c.start, when(c.start))}` },
@@ -1120,10 +1119,7 @@ new ResizeObserver(() => requestAnimationFrame(redraw)).observe($("view"));
 $("design").addEventListener("change", event => { location.href = `/${event.target.value}${location.hash}`; });
 addEventListener("pageshow", () => { if (data) $("design").value = DESIGN; });
 $("filter").addEventListener("input", redraw);
-document.addEventListener("click", event => {
-  const button = event.target.closest?.("[data-range]");
-  if (button) { range = Number(button.dataset.range); picked = true; redraw(); }
-});
+CrewTime.mount(redraw);
 document.addEventListener("scroll", event => {
   const node = event.target;
   if (node.dataset?.scroll) scrolls.set(node.dataset.scroll, [node.scrollLeft, node.scrollTop]);

@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <script src="/theme.js" data-design="transit" data-looks="bone black"></script>
 <script src="/words.js"></script>
+<script src="/time.js"></script>
 <style>
 /* A metro map. Main is the trunk, each agent is a line, a claim is a stretch of that line, and a
    landing is where the line joins the trunk. At the now edge each train carries its agent's name. Line colours always travel with a name, and after eight
@@ -273,7 +274,7 @@ td .sum { color: var(--ink-2); font-size: 11.5px; display: block; } th.num, td.n
 
 /* Sound. The control is part of the sign, and in its panel every group is a line whose stops play the sounds. */
 #theme { --crew-theme-line: var(--sign-2); --crew-theme-on: var(--on-sign); --crew-theme-on-ink: var(--sign); } #theme > button:hover { border-color: var(--on-sign); }
-#sound { --crew-sound-paper: var(--ground); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--ink-2); --crew-sound-line: var(--rule); --crew-sound-hover: var(--hover); --crew-sound-accent: var(--ink); --crew-sound-radius: 3px; }
+#sound, .crew-time { --crew-sound-paper: var(--ground); --crew-sound-ink: var(--ink); --crew-sound-dim: var(--ink-2); --crew-sound-line: var(--rule); --crew-sound-hover: var(--hover); --crew-sound-accent: var(--ink); --crew-sound-radius: 3px; }
 #sound > button { border-color: var(--sign-2); font-weight: 700; } #sound > button:hover { border-color: var(--on-sign); }
 #sound .crew-sound-panel { padding: 0 0 4px; border-radius: 4px; } #sound .crew-sound-panel :focus-visible { outline-color: var(--ink); }
 .crew-sound-problem { padding: 10px 12px 0; color: var(--alarm); } .crew-sound-volume { padding: 11px 12px 0; } #sound .crew-sound-levels { padding: 0 12px 9px; }
@@ -354,10 +355,9 @@ const isBoss = name => Object.hasOwn(CrewWords.boss, name);
 const DESIGN = "transit";
 // The sign for how a claim ended.
 const ENDS = { live: "claimed", landing: "landing", land: "landing", done: "done", split: "split", release: "left", stop: "left", expire: "expired" };
-const STEPS = { 3600: 600, 14400: 1800, 43200: 7200, 172800: 21600 };  // Seconds between two times on the map, for each range.
 const DONE_LIMIT = 100, LINES = 8, AXIS = 20, TRUNK = 34;
 
-let data = null, lastBody = "", drawnAt = 0, range = 14400, picked = false, hot = null, failure = null;
+let data = null, lastBody = "", drawnAt = 0, range = 0, hot = null, failure = null;
 let now = 0, tasks = new Map(), children = new Map(), lines = new Map();
 const histories = new Map(), stoppers = new Map(), scrolls = new Map(), lastFocus = new Map(), placed = new WeakSet();
 
@@ -489,8 +489,7 @@ function draw() {
   // Join order never changes, so an agent keeps its colour for good.
   lines = new Map([...data.agents].sort((a, b) => a.joined_at - b.joined_at || (a.name < b.name ? -1 : 1)).map((a, i) => [a.name, i]));
 
-  // A team that has just started gets the closer view until someone picks another.
-  if (!picked) range = data.claims.length && data.claims[0].start > now - 3300 ? 3600 : 14400;
+  range = CrewTime.shown(data);
 
   const focused = document.activeElement, key = focused?.dataset?.key, where = route();
   document.title = CrewWords.title(data.project, where.agent || where.task && `#${where.task.id}`);
@@ -509,7 +508,7 @@ function draw() {
 
 function drawTop() {
   const of = state => data.tasks.filter(t => t.state === state).length, done = of("done"), total = data.tasks.length;
-  const hour = data.landed.filter(l => l.at > now - 3600).length;
+  const landed = data.landed.filter(l => l.at > now - range).length;
   patchChildren($("home"), [
     s("svg", { viewBox: "0 0 26 26", "aria-hidden": "true" }, s("circle", { cx: 13, cy: 13, r: 9.5, fill: "none", stroke: "currentColor", "stroke-width": 4.5 }), s("path", { d: "M0 13H26", stroke: "currentColor", "stroke-width": 5 })),
     h("span", { class: "cut", "data-tip": data.project.length > 14 ? data.project : null }, data.project, h("span", {}, " crew"))]);
@@ -517,7 +516,7 @@ function drawTop() {
     h("span", {}, h("b", {}, CrewWords.share(done, total)), total === 1 ? ONE.done : FIGURE.done),
     ...["claimed", "landing", "ready", "expired", "waiting"].map(state =>
       h("span", { class: state === "expired" && of(state) ? "hit" : null }, glyph(state), h("b", {}, String(of(state))), state === "expired" ? of(state) === 1 ? ONE.expired : FIGURE.expired : lower(STATE[state]))),
-    h("span", {}, h("b", {}, String(hour)), LABEL.lastHour)]);
+    h("span", {}, h("b", {}, String(landed)), CrewTime.landed(data))]);
   patchChildren($("design"), data.designs.map(d => h("option", { value: d.name, selected: d.name === DESIGN && "" }, d.label)));
   const part = total ? done / total * 100 : 0;
   patchChildren($("progress"), [h("i", { class: "rest", style: { width: `${100 - part}%` } }), h("i", { style: { width: `${part}%` } }), h("i", { class: "head", style: { left: `${part}%` } })]);
@@ -550,8 +549,8 @@ function drawStrip() {
   const key = (label, ...marks) => h("span", {}, s("svg", { viewBox: "0 0 30 14", "aria-hidden": "true", style: { "--l": "var(--ink-2)" } }, marks), label);
   const rail = d => s("path", { class: "rail", d, "stroke-width": 5 });
   return h("div", { class: "strip", "data-key": "strip" },
-    h("div", { class: "ranges", role: "group", "aria-label": LABEL.range }, h("span", { class: "dim", style: { "margin-right": "4px" } }, LABEL.last), CrewWords.ranges.map(([value, label]) =>
-      h("button", { type: "button", "data-range": value, "aria-pressed": String(value === range), "data-key": `range-${value}` }, label))),
+    h("div", { class: "ranges", role: "group", "aria-label": LABEL.range }, h("span", { class: "dim", style: { "margin-right": "4px" } }, LABEL.last), CrewTime.choices(data).map(([value, label, on]) =>
+      h("button", { type: "button", "data-range": value, "aria-pressed": String(on), "data-key": `range-${value}` }, label))),
     h("div", { class: "key" },
       key(lower(CrewWords.outcome.live), rail("M6 7H30"), s("circle", { class: "stop", cx: 6, cy: 7, r: 4 })),
       key(FIGURE.landed, rail("M0 2H9L18 11"), s("path", { d: "M0 11H30", stroke: "var(--ink)", "stroke-width": 6 }), s("circle", { class: "station", cx: 20, cy: 11, r: 3.2 })),
@@ -569,7 +568,7 @@ const train = (x, y) => [s("path", { class: "train", d: `M${x - 24} ${y - 7}H${x
 const halt = (x, y, r = 7) => [s("circle", { class: "halt", cx: x, cy: y, r }), s("rect", { class: "haltbar", x: x - r * .65, y: y - r * .2, width: r * 1.3, height: r * .4 })];
 
 function drawMap(open) {
-  const start = now - range, width = $("view").clientWidth, step = STEPS[range];
+  const start = now - range, width = $("view").clientWidth, step = CrewTime.step(range, 8);
   const agents = data.agents.filter(a => a.active || data.claims.some(c => c.agent === a.name && (c.end || now) > start));
   const board = width > 1500 ? 610 : width > 1150 ? 500 : width > 900 ? 384 : Math.min(270, width * .4), ahead = width > 900 ? 74 : 32, gutter = 34;
   const berth = Math.min(width > 900 ? 118 : 84, Math.ceil(Math.max(44, ...agents.map(a => textWidth(a.name)))) + 28);
@@ -650,7 +649,7 @@ function drawMap(open) {
   for (let i = Math.floor((start - offset) / step); i * step + offset < now; i++) {
     const t = i * step + offset, a = Math.max(gutter, X(t)), b = Math.min(nowX, X(t + step));
     if (i % 2) zones.push(s("rect", { class: "z", x: a, y: 0, width: Math.max(0, b - a), height }));
-    if (t >= start && nowX - a > 74) labels.push(s("text", { class: "ax", x: a + 4, y: 14 }, step >= 7200 && clock(t) === "00:00" ? day(t) : clock(t)));
+    if (t >= start && nowX - a > 74) labels.push(s("text", { class: "ax", x: a + 4, y: 14 }, CrewTime.mark(t, step)));
   }
   // Landings closer together than a station is wide share one long station.
   const groups = [];
@@ -982,10 +981,7 @@ addEventListener("resize", redraw);
 $("design").addEventListener("change", event => { location.href = `/${event.target.value}${location.hash}`; });
 addEventListener("pageshow", () => { if (data) $("design").value = DESIGN; });
 $("filter").addEventListener("input", redraw);
-document.addEventListener("click", event => {
-  const button = event.target.closest?.("[data-range]");
-  if (button) { range = Number(button.dataset.range); picked = true; redraw(); }
-});
+CrewTime.mount(redraw);
 document.addEventListener("scroll", event => {
   const node = event.target;
   if (node.dataset?.scroll) scrolls.set(node.dataset.scroll, [node.scrollLeft, node.scrollTop]);

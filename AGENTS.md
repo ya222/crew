@@ -39,6 +39,8 @@ the rest of this repo.
 - Every design needs a light and at least one dark look. It lists its dark looks in the `data-looks` of its
   `theme.js` tag. Style all of them with `[data-theme="dark"]` and one of them with `[data-look="NAME"]`. Dark
   grounds have no visible tint, except in Headquarters.
+- `boards/time.js` decides how much time a board shows, for timelines and for the count of landed tasks. Don't
+  hard-code a length of time in a page.
 - `tools/build_demo.py` replaces exact lines of the pages. If it reports a missing line, update its `SWAPS` list.
 
 ## Tests

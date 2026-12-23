@@ -107,6 +107,9 @@ To open one design directly, add its name to the address, such as `/tower`. The 
 To change the project's default, set `board` in `.crew/config.json` or pass `--board` to `install`. To
 change it for one run, use `.crew/crew board --design tower`.
 
+The timeline and the count of landed tasks cover the last hour, 4 hours, 12 hours, 2 days, all time, or any
+length you enter. All designs share that choice.
+
 The board follows your system's light or dark setting until you choose a look in its header. Transit and
 Lineage have two dark looks, Layers has three, and the others have one. Each design remembers your choice.
 
