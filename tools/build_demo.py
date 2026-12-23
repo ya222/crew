@@ -36,14 +36,14 @@ SITE = ROOT / "site"
 REPO = "https://github.com/ya222/crew"
 POST = "https://claude.dev/blog/safely-scaling-multi-agent-teams-with-fable-5-2/"
 URL = "https://ya222.github.io/crew/"  # Previews on other sites need full addresses.
-PICTURED = "2:25:30"  # The moment in the pictures: one agent stopped, much done, and much still waiting.
-PICTURED_SMALL = "3:14:00"  # The moment in the picture for other sites, where the map is fuller.
-RANGE = 3600  # A board shows four hours at first, twice as long as the run is old where the demo opens.
-SENTENCE = "crew keeps a team of coding agents on track in one Git repo."
+PICTURED = "1:53:30"  # The moment in the pictures: one agent stopped, and reviews waiting, going on and landing.
+PICTURED_SMALL = "2:10:00"  # The moment in the picture for other sites.
+RANGE = 3600  # A board shows four hours at first, more than twice as long as the run is old where the demo opens.
+SENTENCE = "crew keeps a team of coding agents on track in one GitHub repo."
 
 DESIGNS = {  # What the front page says about each, and its line colour on the map.
-    "transit": ("Main is the trunk and every agent is a line. Where a line joins main, its work has landed.", 1),
-    "lineage": ("One line from each goal, through its subtasks, to the agent that is working on it.", 6),
+    "transit": ("Main is the trunk and every agent is a line. Work goes from its author’s line to a reviewer’s, and from there to main.", 1),
+    "lineage": ("One line from each goal, through its subtasks, to the agent that is working on it and the one that reviews it.", 6),
     "layers": ("Work that can start now is on top. Blocked work lies beneath whatever it waits for.", 3),
     "headquarters": ("Every agent is a pixel-art character with a task in hand, next to a tree of all the work.", 8),
     "tower": ("Flight strips move from bay to bay, and planes show how much time is left on each claim.", 4),
@@ -246,7 +246,7 @@ HEAD = """<!DOCTYPE html>
 <meta property="og:image" content="{{url}}images/social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The transit map board of crew: twelve agents as coloured lines that join main where their work lands.">
+<meta property="og:image:alt" content="The transit map board of crew: agents as coloured lines, whose work goes to a reviewer’s line and from there to main.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314172b'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M4 16H28' stroke='white' stroke-width='4.5'/%3E%3C/svg%3E">
 """
@@ -498,21 +498,23 @@ a.train:hover { box-shadow: 0 0 0 3px var(--ground), 0 0 0 6px var(--l, var(--l1
 #map svg .case { stroke: var(--ground); } #map svg .rail { stroke: var(--l); } #map svg .core { stroke: var(--ground); } #map svg path { fill: none; }
 #map svg .label { stroke: var(--ground); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
 #map svg .idle { stroke: var(--l); stroke-width: 1.5; opacity: .45; } #map svg .stop { fill: var(--ground); stroke: var(--l); stroke-width: 3; }
-#map svg .station { fill: var(--ground); stroke: var(--ink); stroke-width: 3; } #map svg .cross { stroke: var(--alarm); stroke-width: 3.5; } #map svg .crossbg { fill: var(--ground); } #map svg .end { fill: var(--l); }
+#map svg .station { fill: var(--ground); stroke: var(--ink); stroke-width: 3; } #map svg .rim { stroke: var(--ink); } #map svg .over { stroke: var(--l); stroke-width: 3; } #map svg .over.wait { stroke-dasharray: 3 3; } #map svg .arrow { fill: var(--l); stroke: var(--ground); stroke-width: 1.5; paint-order: stroke; }
+#map svg .cross { stroke: var(--alarm); stroke-width: 3.5; } #map svg .crossbg { fill: var(--ground); } #map svg .end { fill: var(--l); }
 .seat { position: absolute; left: calc(var(--now) + 2px); right: 0; display: flex; align-items: center; gap: 14px; height: 26px; white-space: nowrap; font-size: 15px; }
 .seat .train { --size: 15px; width: 112px; padding: 4px 0 5px 8px; border: 2.5px solid var(--l); border-radius: 3px; flex: none; } .seat .train::after { display: none; }
 .seat.busy .train { border-radius: 3px 20px 5px 3px / 3px 22px 5px 3px; } .seat.busy .train::after { display: block; right: 4px; top: 4px; width: 11px; height: 10px; border-radius: 1px 11px 2px 2px / 1px 10px 2px 2px; }
 .seat.cored .train { background: var(--ground); color: var(--ink); } .seat.cored .train::after { background: var(--l); }
+.seat.desk .train { background: var(--ground); color: var(--ink); border: 3px double var(--ink); } .seat.desk .train::after { background: var(--l); } .seat.desk.boss .train { background: var(--ink); color: var(--ground); border-color: var(--ink); }
 .seat.lost .train { border-style: dashed; } .seat .what { overflow: hidden; text-overflow: ellipsis; padding-right: 18px; } .seat.quiet .what { color: var(--ink-2); } .seat.halt .what { color: var(--alarm); font-weight: 700; }
-.seat.main { font-weight: 700; } .seat.main span:first-child { background: var(--ink); color: var(--ground); width: 112px; padding: 5px 0 6px 10px; border-radius: 3px; line-height: 1; font-size: 18px; flex: none; }
+.seat.group { padding-left: 10px; font-weight: 700; } .seat.main { font-weight: 700; } .seat.main span:first-child { background: var(--ink); color: var(--ground); width: 112px; padding: 5px 0 6px 10px; border-radius: 3px; line-height: 1; font-size: 18px; flex: none; }
 #pause { position: absolute; right: 14px; bottom: 12px; font: inherit; font-size: 14px; font-weight: 700; color: var(--on-sign); background: var(--sign); border: 0; border-radius: 3px; padding: 6px 11px; cursor: pointer; }
 #map noscript img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 
 .key { padding: clamp(40px, 5vw, 78px) var(--side) clamp(44px, 6vw, 96px); }
 h2 { font-size: clamp(34px, 4.6vw, 76px); line-height: 1; letter-spacing: -.045em; }
-.key ul { list-style: none; margin: clamp(24px, 3vw, 44px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 38px clamp(24px, 4vw, 64px); }
+.key ul { list-style: none; margin: clamp(24px, 3vw, 44px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 38px clamp(24px, 3vw, 52px); }
 .key svg { display: block; width: 100%; height: 48px; margin-bottom: 12px; } .key h3 { font-size: 23px; letter-spacing: -.02em; line-height: 1.2; margin-bottom: 3px; } .key p { color: var(--ink-2); max-width: 25em; }
-.key svg path { fill: none; stroke: var(--l); stroke-width: 10; } .key svg .m { stroke: var(--ink); stroke-width: 13; } .key svg circle { fill: var(--ground); stroke: var(--l); stroke-width: 4; } .key svg .s { stroke: var(--ink); } .key svg .x { stroke: var(--alarm); stroke-width: 6; } .key svg .h { fill: var(--alarm); stroke: none; } .key svg .hb { stroke: var(--ground); stroke-width: 5; } .key svg .g { stroke: var(--ground); stroke-width: 5; } .key svg .thin { stroke-width: 6; } .key svg .later { opacity: .35; }
+.key svg path { fill: none; stroke: var(--l); stroke-width: 10; } .key svg .m { stroke: var(--ink); stroke-width: 13; } .key svg circle { fill: var(--ground); stroke: var(--l); stroke-width: 4; } .key svg .s { stroke: var(--ink); } .key svg .x { stroke: var(--alarm); stroke-width: 6; } .key svg .h { fill: var(--alarm); stroke: none; } .key svg .hb { stroke: var(--ground); stroke-width: 5; } .key svg .g { stroke: var(--ground); stroke-width: 5; } .key svg .thin { stroke-width: 6; } .key svg .later { opacity: .35; } .key svg .r { stroke: var(--ink); stroke-width: 16; } .key svg .t { stroke-width: 4; } .key svg .t.w { stroke-dasharray: 4 4; } .key svg .a { fill: var(--l); stroke: none; }
 
 /* Main, going down */
 .line { position: relative; padding: 0 var(--side) 0 calc(var(--side) + clamp(46px, 7vw, 116px)); }
@@ -537,7 +539,7 @@ pre { margin: 0; background: var(--sign); color: var(--on-sign); padding: 16px 2
 .needs { margin-top: 14px; font-size: clamp(18px, 1.5vw, 22px); color: var(--ink-2); max-width: 36em; }
 footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; color: var(--ink-2); font-size: 16px; display: flex; flex-wrap: wrap; gap: 10px 44px; } footer p { max-width: 46em; flex: 1 1 24em; } footer nav { display: flex; gap: 24px; }
 
-@media (max-width: 900px) { .key ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .key ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 699px) {
   body { font-size: 17px; } header nav { gap: 17px; font-size: 15px; } header .wide { display: none; } .brand { font-size: 22px; } .logo { width: 26px; height: 26px; }
   .key ul { grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -557,7 +559,7 @@ footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; colo
 <section class="intro">
   <h1>{{sentence}}</h1>
   <div class="lead">
-    <p>Agents claim tasks from a shared list, so no two do the same work. Their work lands on main only if your check passes. You watch on a live board, and can stop any agent. crew is copied into your project, with no packages to install.</p>
+    <p>Agents claim tasks from a shared list, so no two do the same work. Another agent or you review each pull request, and it lands on main only if your check passes. You watch on a live board, and can stop any agent. crew is copied into your project, with no packages to install.</p>
     <div class="actions"><a class="train large" href="transit/">Open the live demo</a><a class="train small" href="#designs">See the six boards</a><a class="plain" href="#install">Install it</a></div>
   </div>
 </section>
@@ -567,7 +569,9 @@ footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; colo
   <h2 id="how">How to read the map</h2>
   <ul>
     <li style="--l: var(--l1)"><svg aria-hidden="true"><path class="thin later" d="M0 24H100"/><path d="M100 24H900"/><circle cx="100" cy="24" r="9"/></svg><h3>Claim</h3><p>An agent claims a task. No two agents can hold the same one.</p></li>
-    <li style="--l: var(--l6)"><svg aria-hidden="true"><path d="M0 8H150l30 30"/><path class="m" d="M0 38H900"/><circle class="s" cx="180" cy="38" r="8"/></svg><h3>Land</h3><p>The agent’s work joins main, but only if your project’s check passes first.</p></li>
+    <li style="--l: var(--l2)"><svg aria-hidden="true"><path d="M0 9H90"/><path class="t w" d="M90 9H150"/><path class="t" d="M150 9V36"/><path class="r" d="M150 36H900"/><path d="M150 36H900"/><circle class="s" cx="90" cy="9" r="7"/><circle class="s" cx="150" cy="36" r="8"/></svg><h3>Review</h3><p>The work goes to a reviewer as a pull request, never to its author. The dots show how long it waited.</p></li>
+    <li style="--l: var(--l5)"><svg aria-hidden="true"><path class="r" d="M0 36H120"/><path d="M0 36H120"/><path class="t" d="M120 36H150V12"/><path class="a" d="M150 0l8 14h-16z"/></svg><h3>Return</h3><p>The reviewer found a mistake. The task goes back to be fixed, on the same branch.</p></li>
+    <li style="--l: var(--l6)"><svg aria-hidden="true"><path class="r" d="M0 9H144l28 28"/><path d="M0 9H144l28 28"/><path class="m" d="M0 38H900"/><circle class="s" cx="180" cy="38" r="8"/></svg><h3>Land</h3><p>The reviewer merges it into main, but only if your project’s check passes first.</p></li>
     <li style="--l: var(--l3)"><svg aria-hidden="true"><path d="M0 24H174"/><path class="thin" d="M170 24L188 8H900M170 24L188 40H900"/></svg><h3>Split</h3><p>A task that is too big becomes smaller ones. It is ready again when they are done.</p></li>
     <li style="--l: var(--l4)"><svg aria-hidden="true"><path style="--l: var(--l2)" d="M0 10H180"/><path class="later" d="M180 38H900"/><path class="m" d="M180 10V38"/><circle class="s" cx="180" cy="10" r="8"/><circle class="s" cx="180" cy="38" r="8"/><path class="g" d="M180 10V38"/></svg><h3>Wait</h3><p>A task can come after others. No one can claim it until they are done.</p></li>
     <li style="--l: var(--l8)"><svg aria-hidden="true"><path stroke-dasharray="14 6" d="M0 24H174"/><path class="x" d="M180 15l18 18m0-18l-18 18"/></svg><h3>Expire</h3><p>The lead decides how long an agent gets. After that its claim expires, and anyone can claim the task.</p></li>
@@ -576,18 +580,18 @@ footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; colo
 </section>
 
 <section class="line first" id="designs">
-  <div class="top"><h2>One team, six boards</h2><p>All six show the same data and do the same things. The demo plays an example project with {{agents}} agents, {{tasks}} tasks and about four hours of work. Open any board, move through time, and switch designs as you go. Each has its own sounds, which stay off until you turn them on.</p><p class="note">The boards need a screen at least 700 pixels wide. On this one you can look at pictures of them.</p></div>
+  <div class="top"><h2>One team, six boards</h2><p>All six show the same data and do the same things. The demo plays an example project with {{helpers}} helpers, {{reviewers}} reviewers, {{tasks}} tasks and about four hours of work. That project isn’t on GitHub, so its pull requests aren’t links. Open any board, move through time, and switch designs as you go. Each has its own sounds, which stay off until you turn them on.</p><p class="note">The boards need a screen at least 700 pixels wide. On this one you can look at pictures of them.</p></div>
   {{stops}}
 </section>
 
 <section class="line last" id="install">
   <div class="stop"><h2>Install</h2>
-  <p class="needs">You need Python 3.9 or later and Git, on Linux or macOS. There are no packages to install.</p>
+  <p class="needs">You need Python 3.9 or later, Git, and a project on GitHub, on Linux or macOS. You also need the <a href="https://cli.github.com">GitHub CLI</a>, signed in to your account. There are no packages to install.</p>
   <ol>
     <li><p><b>Copy crew into your project.</b> The check is the command that must pass before anything lands on main.</p><pre>git clone {{repo}}
 cd crew
 ./crew install ~/workspace/my-project --check "npm test"</pre></li>
-    <li><p><b>Commit the new files, then start an agent in the project and tell it:</b></p><pre class="say">Read .crew/AGENTS.md. You are the lead. The goal is ...</pre></li>
+    <li><p><b>Commit and push the new files, then start an agent in the project and tell it:</b></p><pre class="say">Read .crew/AGENTS.md. You are the lead. The goal is ...</pre></li>
     <li><p><b>Watch the board.</b> It runs on your own machine and can only be reached from there.</p><pre>.crew/crew board</pre></li>
   </ol></div>
 </section>
@@ -602,56 +606,68 @@ cd crew
 // Draws the whole run once, then slides it past the present. The trains at the edge show who has which task.
 (async () => {
   const run = await Replay.load("replay.json"), end = run.state(run.length), box = document.getElementById("map");
-  const NS = "http://www.w3.org/2000/svg", LANE = 34, TOP = 26, TRUNK = 42, W = 9, SPEED = 60, still = matchMedia("(prefers-reduced-motion: reduce)");
+  const NS = "http://www.w3.org/2000/svg", LANE = 29, TOP = 26, TRUNK = 42, DESKS = 25, W = 9, SPEED = 60, still = matchMedia("(prefers-reduced-motion: reduce)");
   const per = 9.4 / 60, X = at => 20 + (at - run.start) * per, titles = new Map(end.tasks.map(t => [t.id, t.title]));
   const s = (tag, props, ...inside) => { const node = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) node.setAttribute(k, v); node.append(...inside); return node; };
   const d = (tag, name, ...inside) => { const node = document.createElement(tag); node.className = name; node.append(...inside); return node; };
-  const order = [...end.agents].sort((a, b) => a.joined_at - b.joined_at || (a.name < b.name ? -1 : 1)).map(a => a.name), half = Math.ceil(end.agents.length / 2);
+  // Work runs down: from who wrote it to who reviews it, and into main. What a reviewer holds keeps its author's colour, with an edge in ink.
+  const isHelper = agent => agent.role === "helper", agents = [...end.agents.filter(isHelper), ...end.agents.filter(agent => !isHelper(agent))];
+  const order = end.agents.filter(isHelper).sort((a, b) => a.joined_at - b.joined_at || (a.name < b.name ? -1 : 1)).map(a => a.name);
   const lineOf = name => { const i = order.indexOf(name); return { style: `--l: var(--l${i % 8 + 1}); --t: var(--t${i % 8 + 1})`, cored: i >= 8 }; };
-  const laneY = i => TOP + i * LANE + 21 + (i < half ? 0 : TRUNK), trunkY = TOP + half * LANE + TRUNK / 2 + 3, high = TOP + end.agents.length * LANE + TRUNK + 12;
-  const width = X(run.start + run.length) + 40, ground = [], joins = [], tracks = [], stations = [];
+  const laneY = i => TOP + i * LANE + 18 + (isHelper(agents[i]) ? 0 : DESKS), laneOf = new Map(agents.map((agent, i) => [agent.name, laneY(i)])), trunkY = TOP + agents.length * LANE + DESKS + TRUNK / 2 + 3, high = trunkY + TRUNK / 2 + 9;
+  const width = X(run.start + run.length) + 40, ground = [], joins = [], tracks = [], stations = [], SIDE = W / 2 + 4;
+  const work = c => end.claims.findLast(x => x.task === c.task && x.outcome === "submit" && x.end <= c.start);  // What a review is about.
 
   for (let i = 0; i * 1800 < run.length; i++) {
     const x = X(run.start + i * 1800);
     if (i % 2) ground.push(s("rect", { class: "z", x, y: 0, width: 1800 * per, height: high }));
     ground.push(s("text", { class: "ax", x: x + 5, y: 16 }, new Date((run.start + i * 1800) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })));
   }
-  end.agents.forEach((agent, i) => {
-    const { style, cored } = lineOf(agent.name), y = laneY(i), down = i < half ? 1 : -1, bend = 10;
-    const rail = (path, more = {}) => [s("path", { class: "case", d: path, "stroke-width": W + 4 }), s("path", { class: "rail", d: path, "stroke-width": W, ...more }), ...cored ? [s("path", { class: "core", d: path, "stroke-width": 3.4 })] : []];
-    const body = [s("path", { class: "idle", d: `M${X(agent.joined_at)} ${y}H${width}` })];
-    for (const c of end.claims.filter(c => c.agent === agent.name)) {
+  const rail = (path, cored, more = {}) => [s("path", { class: "case", d: path, "stroke-width": W + 4 }), s("path", { class: "rail", d: path, "stroke-width": W, ...more }), ...cored ? [s("path", { class: "core", d: path, "stroke-width": 3.4 })] : []];
+  const rimmed = (path, cored) => [s("path", { class: "case", d: path, "stroke-width": W + 6 }), s("path", { class: "rim", d: path, "stroke-width": W + 3 }), s("path", { class: "rail", d: path, "stroke-width": 5.5 }), ...cored ? [s("path", { class: "core", d: path, "stroke-width": 2 })] : []];
+  const over = path => [s("path", { class: "case", d: path, "stroke-width": 7 }), s("path", { class: "over", d: path })];
+  const titled = (c, x, y, room) => { const text = `#${c.task} ${titles.get(c.task)}`; return room > 2 ? [s("text", { class: "label", x, y }, room < text.length ? `${text.slice(0, room - 1).trimEnd()}…` : text)] : []; };
+  const letters = (a, b) => Math.floor((b - a - 24) / 6.1);
+  for (const agent of agents) {
+    const y = laneOf.get(agent.name), body = [s("path", { class: isHelper(agent) ? "idle" : "idle rim", d: `M${X(agent.joined_at)} ${y}H${width}` })];
+    for (const c of end.claims.filter(c => c.agent === agent.name && c.kind === "work")) {
       const a = X(c.start), b = X(c.end);
-      if (c.outcome === "land") {
-        const from = Math.max(a, b - 2 * bend), turn = `M${a} ${y}H${from}l${bend} ${bend * down}`;
-        joins.push(s("g", { style }, ...rail(`${turn}V${trunkY - bend * down}l${bend} ${bend * down}`)));
-        body.push(...rail(turn));
-        stations.push(b);
-      } else body.push(...rail(`M${a} ${y}H${Math.max(a + 2, b - (c.outcome === "split" ? 10 : 4))}`, c.outcome === "expire" ? { "stroke-dasharray": "9 4" } : {}));
+      body.push(...rail(`M${a} ${y}H${Math.max(a + 2, b - (c.outcome === "split" ? 10 : 4))}`, lineOf(agent.name).cored, c.outcome === "expire" ? { "stroke-dasharray": "9 4" } : {}));
       if (c.outcome === "split") body.push(s("path", { class: "rail", "stroke-width": 4, d: `M${b - 11} ${y}l6 -6h5M${b - 11} ${y}l6 6h5` }));
       if (c.outcome === "release") body.push(s("path", { class: "rail", "stroke-width": 5, d: `M${b - 5} ${y - 9}v18` }));
       if (c.outcome === "done") body.push(s("circle", { class: "end", cx: b - 4, cy: y, r: 7 }));
       if (c.outcome === "expire") body.push(s("circle", { class: "crossbg", cx: b, cy: y, r: 8 }), s("path", { class: "cross", d: `M${b - 5} ${y - 5}l10 10m0 -10l-10 10` }));
-      body.push(s("circle", { class: "stop", cx: a, cy: y, r: 4.8 }));
-      const room = Math.floor((b - a - 24) / 6.1), text = `#${c.task} ${titles.get(c.task)}`;
-      if (room > 2) body.push(s("text", { class: "label", x: a - 2, y: y - 9 }, room < text.length ? `${text.slice(0, room - 1).trimEnd()}…` : text));
+      body.push(s("circle", { class: "stop", cx: a, cy: y, r: 4.8 }), ...titled(c, a - 2, y - 9, letters(a, b)));
     }
-    tracks.push(s("g", { style }, ...body));
-  });
+    tracks.push(s("g", { style: isHelper(agent) ? lineOf(agent.name).style : "" }, ...body));
+  }
+  // The work waits beside its author's line, then goes over to the reviewer's, and from there into main or back. A person has no line, so theirs stays beside the author's.
+  for (const c of end.claims.filter(c => c.kind === "review")) {
+    const from = work(c), { style, cored } = lineOf(from.agent), a = X(c.start), b = X(c.end), sent = X(from.end) - 4, home = laneOf.get(from.agent), side = home + SIDE, y = laneOf.get(c.agent) ?? side, bend = 10;
+    joins.push(s("g", { style }, s("path", { class: "over wait", d: `M${sent} ${home}V${side}H${a}` }), ...y === side ? [] : over(`M${a} ${side}V${y}`)));
+    const turn = Math.max(a, b - 2 * bend);
+    if (c.outcome === "land") {
+      joins.push(s("g", { style }, ...rimmed(`M${turn} ${y}l${bend} ${bend}V${trunkY - bend}l${bend} ${bend}`, cored)));
+      stations.push(b);
+    } else joins.push(s("g", { style }, ...over(`M${b - 4} ${y}h4V${home + 14}`), s("path", { class: "arrow", d: `M${b} ${home + 7}l5.5 9h-11z` })));
+    tracks.push(s("g", { style }, ...rimmed(c.outcome === "land" ? `M${a} ${y}H${turn}l${bend} ${bend}` : `M${a} ${y}H${b - 4}`, cored), s("circle", { class: "station", cx: a, cy: y, r: 4.8 }), ...y === side ? [] : titled(c, a - 2, y - 10, letters(a, b))));
+  }
   const groups = [];
   for (const x of stations.sort((a, b) => a - b)) { const last = groups.at(-1); if (last && x - last[1] < 10) last[1] = x; else groups.push([x, x]); }
   const svg = s("svg", { width, height: high, "aria-hidden": "true" }, ...ground, ...joins, s("path", { class: "main", d: `M0 ${trunkY}H${width}`, style: "stroke: var(--ink); stroke-width: 13" }), ...groups.map(([a, b]) => s("rect", { class: "station", x: a - 7, y: trunkY - 7, width: b - a + 14, height: 14, rx: 7 })), ...tracks);
 
-  const seats = end.agents.map((agent, i) => {
-    const { style, cored } = lineOf(agent.name), what = d("span", "what"), seat = d("div", "seat", d("span", "train", agent.name), what);
-    seat.style = `${style}; top: ${laneY(i) - 13}px`;
-    return { name: agent.name, cored, seat, what };
+  const seats = agents.map((agent, i) => {
+    const line = isHelper(agent) && lineOf(agent.name), what = d("span", "what"), seat = d("div", "seat", d("span", "train", agent.name), what);
+    seat.style = `${line ? line.style : ""}; top: ${laneY(i) - 13}px`;
+    return { name: agent.name, desk: !line, kind: !line ? agent.role === "lead" ? " desk boss" : " desk" : line.cored ? " cored" : "", rest: agent.role === "lead" ? "Runs the team" : "Idle", seat, what };
   });
+  const heading = d("div", "seat group", "Reviewers"); heading.style.top = `${laneY(order.length) - DESKS - 13}px`;
   const landed = d("span", "what"), main = d("div", "seat main", d("span", "", "main"), landed), trunk = d("div", "trunk"), past = d("div", "", svg), pause = d("button", "", "Pause");
   main.style.top = `${trunkY - 13}px`; trunk.style.top = `${trunkY - 6.5}px`; past.id = "past"; pause.id = "pause"; pause.type = "button";
   box.style.setProperty("--high", `${high}px`);
-  box.replaceChildren(trunk, past, d("div", "edge"), ...seats.map(x => x.seat), main, pause);
+  box.replaceChildren(trunk, past, d("div", "edge"), ...seats.map(x => x.seat), heading, main, pause);
 
+  const doing = { landing: "Landing: ", review: "Reviewing: " };
   let at = Replay.seconds("1:54:00"), then = 0, playing = !still.matches, seen = true, shown = -1, edge = 0;
   const measure = () => { const room = box.clientWidth; edge = Math.round(room > 1100 ? room * .7 : room > 700 ? room * .6 : room - 104); box.style.setProperty("--now", `${edge}px`); };
   function draw() {
@@ -660,11 +676,12 @@ cd crew
     if (Math.floor(moment / 15) === shown) return;  // The words change less often than the picture.
     shown = Math.floor(moment / 15);
     const state = run.state(moment), held = new Map();
-    for (const t of state.tasks) if (["claimed", "landing", "expired"].includes(t.state)) held.set(t.owner, t);
-    for (const { name, cored, seat, what } of seats) {
+    for (const t of state.tasks) if (["claimed", "review", "landing", "expired"].includes(t.state)) held.set(t.owner, t);
+    for (const { name, desk, kind, rest, seat, what } of seats) {
       const task = held.get(name), stopped = state.stops.some(x => x.target === name), lost = task?.state === "expired";
-      seat.className = `seat${cored ? " cored" : ""}${stopped || lost ? " halt" : task ? " busy" : " quiet"}${lost ? " lost" : ""}`;
-      what.textContent = stopped ? "Stopped by a person" : lost ? `Claim on #${task.id} expired` : task ? `${task.state === "landing" ? "Landing: " : ""}${titles.get(task.id)}` : "Idle";
+      if (desk) seat.style.setProperty("--l", task ? `var(--l${order.indexOf(task.author) % 8 + 1})` : "");
+      seat.className = `seat${kind}${stopped || lost ? " halt" : task ? " busy" : " quiet"}${lost ? " lost" : ""}`;
+      what.textContent = stopped ? "Stopped by a person" : lost ? `Claim on #${task.id} expired` : task ? `${doing[task.state] ?? ""}${titles.get(task.id)}` : rest;
     }
     landed.textContent = `${state.landed.length} landed`;
   }
@@ -696,8 +713,13 @@ STOP_HTML = """<article class="stop{{core}}" style="--l: var(--l{{line}}); --t: 
 SOCIAL_HTML = """<!DOCTYPE html><meta charset="utf-8"><style>
 body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #14172b; color: #fff; font: 700 54px/1.02 "Helvetica Neue", Helvetica, "Nimbus Sans", Arial, sans-serif; letter-spacing: -.045em; }
 div { padding: 30px 40px 0; display: flex; gap: 26px; height: 176px; } .logo { width: 104px; height: 104px; flex: none; margin-top: 2px; } p { margin: 0; }
-section { position: relative; height: 454px; overflow: hidden; } iframe { border: 0; width: 1290px; height: 1160px; position: absolute; left: 0; top: -38px; transform: scale(.9303); transform-origin: 0 0; }
-</style><div>{{logo}}<p>{{sentence}}</p></div><section><iframe src="transit/board.html?at={{at}}"></iframe></section>"""
+section { position: relative; height: 454px; overflow: hidden; } iframe { border: 0; width: 1290px; height: 900px; position: absolute; left: 0; top: 0; transform: scale(.9303); transform-origin: 0 0; }
+</style><div>{{logo}}<p>{{sentence}}</p></div><section><iframe src="transit/board.html?at={{at}}&range=7200"></iframe></section>
+<script>
+// The picture starts at the map, so that main at its foot is in it.
+const board = document.querySelector("iframe");
+setInterval(() => { const map = board.contentDocument.querySelector(".mapbox"); if (map) board.style.top = `${-map.getBoundingClientRect().top * 0.9303}px`; }, 100);
+</script>"""
 
 
 def fill(template, **values):
@@ -745,15 +767,16 @@ def write_pages(run):
         (folder / "board.html").write_text(for_static_site(f"{name}.html", SWAPS))
         (folder / "index.html").write_text(fill(
             PLAYER_HTML, **common, range=RANGE, name=name, label=labels[name], about=about, address=f"{URL}{name}/",
-            title=f"{labels[name]}, crew live demo", description=f"{about} One of the six live boards of crew, which coordinates a team of coding agents in one Git repo.",
+            title=f"{labels[name]}, crew live demo", description=f"{about} One of the six live boards of crew, which coordinates a team of coding agents in one GitHub repo.",
             others="".join(f'<li><a href="../{other}/">{labels[other]}</a></li>' for other in DESIGNS if other != name)))
         stops.append(fill(STOP_HTML, name=name, label=labels[name], about=about, line=line, core=""))
     tables = [change for _, change in run["steps"]]
+    roles = [agent["role"] for change in tables for agent in change.get("agents", {}).values() if "role" in agent]
     (SITE / "index.html").write_text(fill(
         HOME_HTML, **common, post=POST, logo=LOGO, sentence=SENTENCE, address=URL, stops="\n  ".join(stops),
-        agents=len({name for change in tables for name in change.get("agents", {})}),
+        helpers=roles.count("helper"), reviewers=roles.count("reviewer"),
         tasks=len({key for change in tables for key in change.get("tasks", {})}),
-        title="crew: a team of coding agents in one Git repo",
+        title="crew: a team of coding agents in one GitHub repo",
         description="A shared task database, a command line and a live board for a team of coding agents. Try the six boards in your browser."))
 
 

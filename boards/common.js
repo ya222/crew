@@ -10,6 +10,7 @@
 //   fresh      Optional: shows a text such as "Live, 12:04". Without it, that goes in #fresh.
 //   leave      Optional: called when a task or agent opens or closes, before that is drawn.
 //   arrive     Optional: called after that is drawn and the focus has moved.
+//   point      Optional: called with the node that is pointed at or has the focus, and with null when the focus is gone.
 //   every      Optional: the seconds between redraws when nothing changed, if not 15.
 //   narrow     Optional: at this width in pixels or less, opening something scrolls to it. If not given, 1000.
 //
@@ -42,6 +43,7 @@ let range = 0; // How many seconds the timelines show.
 let failure = null; // Why the board cannot be reached or drawn, or null.
 let tasks = new Map(); // Every task by its id.
 let children = new Map(); // The subtasks of each task that has some, by its id.
+let passed = []; // Every time a task passed from one to the next, from handovers.
 
 // Building the page
 // Agents write the titles, notes and reasons, so those only ever enter the page as text nodes, never as HTML.
@@ -137,9 +139,9 @@ const filterText = () => $("filter").value.trim().toLowerCase();
 const matches = (...text) => text.join(" ").toLowerCase().includes(filterText());
 // The tasks above a task, the topmost first.
 const parentsOf = t => (t.parent ? [...parentsOf(tasks.get(t.parent)), tasks.get(t.parent)] : []);
-// A task is also found by the titles of what it is part of.
+// A task is also found by who wrote it, and by the titles of what it is part of.
 const taskText = t =>
-  `#${t.id} ${t.owner || ""} ${t.title} ${parentsOf(t)
+  `#${t.id} ${t.owner || ""} ${t.author || ""} ${t.title} ${parentsOf(t)
     .map(p => p.title)
     .join(" ")}`;
 
@@ -161,12 +163,23 @@ const isBoss = name => Object.hasOwn(CrewWords.boss, name); // The lead and a pe
 const isKnown = name => isBoss(name) || data.agents.some(a => a.name === name); // Whether there is a page about them.
 // Whether someone is on a task right now: working on it, reviewing it or landing it.
 const isActive = t => ["claimed", "landing"].includes(t.state) || (t.state === "review" && t.owner !== null);
+const inReview = t => ["review", "landing"].includes(t.state); // Also while it waits for a reviewer.
 const stopFor = name => data.stops.find(x => x.target === name) || data.stops.find(x => x.target === "*");
 const lastClaim = name => data.claims.findLast(c => c.agent === name);
-// The task that an agent works on or reviews. The lead can review several, and this is the first. An expired task keeps its
-// owner until someone takes it, so it only counts while it is the agent's latest claim.
-const taskOf = name =>
-  data.tasks.find(t => t.owner === name && (isActive(t) || (t.state === "expired" && lastClaim(name)?.task === t.id)));
+// Whether an agent reviews what others wrote: a reviewer, or the lead once it has taken a review. All others are helpers,
+// and only those can be without a task to work on.
+const isReviewer = agent => agent.role !== "helper";
+// The tasks that an agent works on or reviews. Only the lead can have several, and one that it is landing comes first. An
+// expired task keeps its owner until someone takes it, so it only counts while it is the agent's latest claim.
+const tasksOf = name =>
+  data.tasks
+    .filter(t => t.owner === name && (isActive(t) || (t.state === "expired" && lastClaim(name)?.task === t.id)))
+    .sort((a, b) => (b.state === "landing") - (a.state === "landing"));
+const taskOf = name => tasksOf(name)[0];
+// What someone does with a task in review that it holds, as a word.
+const reviewWord = t => CrewWords.agent[t.state === "landing" ? "landing" : "reviewing"];
+// The tasks in review that nobody has taken, the longest wait first.
+const unreviewed = () => data.tasks.filter(t => t.state === "review" && !t.owner).sort((a, b) => a.since - b.since);
 // How an agent is doing: a name in CrewWords.agent.
 function condition(agent) {
   if (!agent.active) return "left";
@@ -191,6 +204,87 @@ const endOf = c =>
 const outside = t => t.waiting_for.filter(id => tasks.get(id).parent !== t.id);
 // Whose work a reviewer returned or landed: whoever had sent it to review last.
 const authorOf = e => data.claims.findLast(c => c.task === e.task && c.outcome === "submit" && c.end <= e.at)?.agent;
+// Who wrote a task, as far as it was ever sent to review or landed, and who reviews it. When it is not in review, that is
+// who did last. Null if there is nobody, so a task in review with no reviewer is waiting for one.
+function peopleOf(t) {
+  const landed = data.landed.find(l => l.task === t.id);
+  if (landed) return { author: landed.agent, reviewer: landed.reviewer };
+  const last = data.claims.findLast(c => c.task === t.id && c.kind === "review");
+  return { author: t.author, reviewer: inReview(t) ? t.owner : (last?.agent ?? null) };
+}
+// Every time that a reviewer returned a task, oldest first: { at, by, reason }. The reason is a note on the task.
+function returnsOf(t) {
+  const reasonAt = at =>
+    data.notes
+      .filter(n => n.task === t.id && Math.abs(n.at - at) < 3)
+      .map(n => n.body.match(/^Returned: ([^]*)$/)?.[1])
+      .find(Boolean);
+  return data.claims
+    .filter(c => c.task === t.id && c.kind === "review" && c.outcome === "return")
+    .map(c => ({ at: c.end, by: c.agent, reason: reasonAt(c.end) }));
+}
+const isLastSent = c => c === data.claims.findLast(x => x.task === c.task && x.outcome === "submit");
+// The landing that a claim led to, if it did: the review that ended with it, and the work that this review was about.
+const landingOf = c => (c.outcome === "land" || isLastSent(c) ? data.landed.find(l => l.task === c.task) : undefined);
+// What came of a claim or a review, which is what it looks like in a timeline: a name in CrewWords.outcome. Work that was sent to
+// review is "review" or "landing" for as long as it is there. After that it is "land" if it landed, and "return" if it was
+// returned, even if the task landed later with other work. For all else this is the same as endOf.
+function resultOf(c) {
+  const end = endOf(c),
+    task = tasks.get(c.task);
+  if (end !== "submit") return end;
+  if (landingOf(c)) return "land";
+  return inReview(task) && isLastSent(c) ? task.state : "return";
+}
+// Who wrote what a claim or a review is about.
+const writerOf = c => (c.kind === "review" ? authorOf({ task: c.task, at: c.start }) : c.agent);
+// Every time a task passed from one to the next, for the connections between agents and main, oldest first:
+//
+//   { kind, task, author, from, to, start, end, before, after }
+//
+//   kind           "review": sent to review, and then taken by a reviewer. "return": sent back to its author. "land": into main.
+//   author         Who wrote the task.
+//   from, to       Names. `from` is the author, or the reviewer who gave the review up, returned the task or landed it. `to`
+//                  is null while nobody has taken the review, and for a landing, which goes into main.
+//   start, end     When it left the one and reached the other. In between it waited for a reviewer. `end` is null if it
+//                  still does. The two are the same for a return or a landing.
+//   before, after  The claim or review that ended with it, and the review that began with it, or null.
+//
+// Someone in it may have no place on the board: a person who reviews never has one, and neither has an agent that left
+// before the time shown.
+function handovers() {
+  const found = [],
+    left = new Map(); // The claim or review after which each task waited for a reviewer.
+  const leave = (kind, c, to, after, end) => ({
+    kind,
+    task: c.task,
+    author: writerOf(c),
+    from: c.agent,
+    to,
+    start: c.end,
+    end,
+    before: c,
+    after,
+  });
+  for (const c of data.claims) {
+    const before = left.get(c.task);
+    if (c.kind === "review" && before) found.push(leave("review", before, c.agent, c, c.start));
+    left.delete(c.task);
+    if (c.outcome === "submit" || (c.kind === "review" && c.outcome === "release")) left.set(c.task, c);
+    if (c.outcome === "land") found.push(leave("land", c, null, null, c.end));
+    if (c.outcome === "return") found.push(leave("return", c, writerOf(c), null, c.end));
+  }
+  for (const c of left.values())
+    if (tasks.get(c.task).state === "review") found.push(leave("review", c, null, null, null));
+  return found.sort((a, b) => a.start - b.start);
+}
+// The last time that a task was sent to review. Undefined if the database was restored while its author had it.
+const sentOver = t => passed.findLast(x => x.task === t.id && x.kind === "review");
+// How a task came back from its last review, as in handovers, while it still has to be fixed. Null if it did not.
+function returnedOf(t) {
+  const x = passed.findLast(x => x.task === t.id);
+  return t.state === "done" || inReview(t) || x?.kind !== "return" ? null : x;
+}
 // The agent, or "team", that a stop, resume, renewal, assignment, departure or returned task was aimed at. The lead or a
 // person also releases a task for an agent that is stopped or has left.
 function targetOf(e) {
@@ -238,14 +332,40 @@ function figuresOf(agent) {
 
 // Links to GitHub, which open beside the board. Without a repo there, they are only text.
 
+const toGitHub = path => ({ href: `${data.repo}/${path}`, target: "_blank", rel: "noopener noreferrer" });
 const outLink = (path, props, ...text) =>
-  data.repo
-    ? h("a", { ...props, href: `${data.repo}/${path}`, target: "_blank", rel: "noopener noreferrer" }, ...text)
-    : h("span", props, ...text);
+  data.repo ? h("a", { ...props, ...toGitHub(path) }, ...text) : h("span", props, ...text);
 const branchLink = (branch, props, text = branch) =>
   outLink(`tree/${branch.split("/").map(encodeURIComponent).join("/")}`, props, text);
-const prLink = (number, props, text = CrewWords.pullRequest(number)) => outLink(`pull/${number}`, props, text);
+const prLink = (number, props, text = CrewWords.pr(number)) => outLink(`pull/${number}`, props, text);
 const commitLink = (sha, props, text = sha.slice(0, 10)) => outLink(`commit/${sha}`, props, text);
+// The branch of a task. It is only sure to be on GitHub once the task has a pull request.
+const taskBranch = (t, props) => (t.pr ? branchLink(t.branch, props) : h("span", props, t.branch));
+
+// A connection between an author, a reviewer and main, from handovers: a link to the pull request, which its tooltip names
+// together with the branch. `make` is h or s, for a page or a drawing. An <a> in an SVG that is hidden from screen readers
+// cannot be a link for them, so lay these over such a drawing. Without `x` it is not known how the task passed on, and this is
+// no link.
+function connection(make, x, props, ...inside) {
+  if (!x) return make(make === h ? "span" : "g", props, ...inside);
+  const t = tasks.get(x.task),
+    tip = handoverText(x);
+  return make(
+    "a",
+    { "aria-label": tip, "data-tip": tip, ...props, ...(data.repo && t.pr ? toGitHub(`pull/${t.pr}`) : {}) },
+    ...inside,
+  );
+}
+// Says on a task that it was returned and when, as the connection to its pull request. Null if there is nothing to say.
+function returnedLink(t, props) {
+  const x = returnedOf(t);
+  return x && connection(h, x, props, CrewWords.returnedAgo(now - x.end));
+}
+function handoverText(x) {
+  const t = tasks.get(x.task),
+    reason = x.kind === "return" && returnsOf(t).find(r => r.at === x.end)?.reason;
+  return CrewWords.handover(x, t, reason, now);
+}
 
 // Timelines
 
@@ -353,6 +473,7 @@ function stopper(stop) {
 // Keeping it live
 
 let page = null,
+  shown = location.hash || "#board", // What is open, from the address, as far as the page has followed it.
   lastBody = "",
   drawnAt = 0;
 const scrolls = new Map(),
@@ -360,13 +481,15 @@ const scrolls = new Map(),
 const withKey = key => document.querySelector(`[data-key="${CSS.escape(key)}"]`);
 
 function redraw() {
-  if (!data) return;
+  // When something was just opened, its own event draws it, and first has to see what had the focus.
+  if (!data || shown !== (location.hash || "#board")) return;
   drawnAt = Date.now();
   now = data.now;
   range = CrewTime.shown(data);
   tasks = new Map(data.tasks.map(t => [t.id, t]));
   children = new Map();
   for (const t of data.tasks) if (t.parent) children.set(t.parent, [...(children.get(t.parent) || []), t]);
+  passed = handovers();
 
   const { task, agent } = route(),
     focused = document.activeElement,
@@ -418,10 +541,14 @@ function showTip(event) {
   if (!target) return;
   const box = target.getBoundingClientRect(),
     own = tip.getBoundingClientRect();
-  const x = event.type === "focusin" ? box.left : event.clientX,
-    above = box.bottom + own.height + 6 > innerHeight;
+  const x = event.type === "focusin" ? box.left : event.clientX;
+  // Beside the pointer on something tall, such as a connection, or its tooltip could be far away.
+  const tall = event.type !== "focusin" && box.height > 80,
+    top = tall ? event.clientY - 8 : box.top,
+    bottom = tall ? event.clientY + 14 : box.bottom,
+    above = bottom + own.height + 6 > innerHeight;
   tip.style.left = `${Math.max(4, Math.min(x, innerWidth - own.width - 8))}px`;
-  tip.style.top = `${above ? Math.max(4, box.top - own.height - 4) : box.bottom + 4}px`;
+  tip.style.top = `${above ? Math.max(4, top - own.height - 4) : bottom + 4}px`;
 }
 
 function startBoard(options) {
@@ -451,21 +578,20 @@ function startBoard(options) {
   });
 
   // Coming back returns the focus to what had it. Going in moves it to the new heading.
-  const lastFocus = new Map(),
-    view = () => location.hash || "#board";
-  let from = view();
+  const lastFocus = new Map();
   addEventListener("hashchange", () => {
+    const from = shown;
+    shown = location.hash || "#board";
     if (!data) return;
     lastFocus.set(from, document.activeElement?.dataset?.key);
-    if (from === "#board") lastFocus.delete(view()); // Opening from the board is going in, not coming back.
-    from = view();
+    if (from === "#board") lastFocus.delete(shown); // Opening from the board is going in, not coming back.
     for (const [key, entry] of histories) if (entry.error) histories.delete(key); // Asked for again if still needed.
     $("tip").textContent = "";
     page.leave?.();
     // A list that was hidden can have lost its position, so all of them get it back.
     for (const node of document.querySelectorAll("[data-scroll]")) placed.delete(node);
     redraw();
-    const key = lastFocus.get(from),
+    const key = lastFocus.get(shown),
       heads = [...document.querySelectorAll("[data-head]")];
     const target = (key && withKey(key)) || heads.find(node => node.checkVisibility());
     target?.focus({ preventScroll: innerWidth > page.narrow });
@@ -485,10 +611,14 @@ function startBoard(options) {
   );
   document.addEventListener("pointermove", showTip);
   document.addEventListener("focusin", event => {
-    if (event.target.matches(":focus-visible")) showTip(event);
+    if (!event.target.matches(":focus-visible")) return;
+    showTip(event);
+    page.point?.(event.target);
   });
   document.addEventListener("focusout", () => {
     $("tip").textContent = "";
+    page.point?.(null);
   });
+  document.addEventListener("pointerover", event => page.point?.(event.target));
   poll();
 }

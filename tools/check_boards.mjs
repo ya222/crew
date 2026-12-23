@@ -60,6 +60,9 @@ for ago, who, *words in story:
         address = subprocess.run(["gh", "pr", "create", "--title", words[1], "--body", "What changed."], check=True,
                                  capture_output=True, text=True).stdout
         words = ["submit", address.strip()]
+    if words[0] == "again":  # And after a review that returned it, with the same pull request.
+        subprocess.run("git push -q origin HEAD", shell=True, check=True)
+        words = ["submit", words[1]]
     refused, sys.argv = words[0] == "refused", ["crew", *(words[1:] if words[0] == "refused" else words)]
     said, failed = io.StringIO(), False
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
@@ -147,20 +150,41 @@ const STORY = [
   [130, "hedy", "split", "Read the stock feed", "Write the stock table", "Alert when a count is negative"],
   [125, "lead", "stop", "Wrong branch", "--agent", "grace"],
   [122, "person", "resume", "grace"],
+  [121, "lead", "add", "Round the totals to whole cents", "--minutes", "30"],
+  [121, "lead", "add", "Show the delivery date", "--minutes", "30"],
+  [121, "lead", "add", "Sort the shops by name", "--minutes", "30"],
   [118, "katherine", "claim", "15"],
   file(107, "katherine", "stock"),
   ...land(100, "katherine", "kay", 15, "Reads the feed every 5 minutes"),
+  // The lead reviews too: it returns this one once, and then lands it.
+  [98, "alan", "claim", "18"],
+  file(92, "alan", "cents"),
+  [90, "alan", "send", "Rounds half to even"],
+  [89, "hedy", "claim", "20"],
+  [88, "lead", "review", "18"],
+  [84, "lead", "return", "18", "The cents of a refund are still wrong"],
+  [83, "alan", "claim", "18"],
+  file(78, "alan", "cents", "refunds\n"),
+  [77, "alan", "again", "36"],
+  [76, "lead", "review", "18"],
+  [73, "lead", "land", "18", "Rounds half to even, refunds too"],
   [70, "alan", "claim", String(T.pdf)],
+  file(66, "hedy", "shops"),
+  [65, "hedy", "send", "Sorts without regard to case"],
   [60, "hedy", "claim", String(T.rates)],
   [55, "hedy", "note", "Two sources disagree. I am comparing them."],
   [48, "edsger", "claim", String(T.html)],
+  [45, "katherine", "claim", "19"],
   [40, "grace", "claim", "3"],
   [30, "lead", "stop", "Rewriting the page from scratch", "--agent", "edsger"],
   [29, "lead", "note", "Start again from main, and keep the change small.", "--task", String(T.html)],
+  file(26, "katherine", "delivery"),
+  [25, "katherine", "send", "In the time zone of the customer"],
   [22, "radia", "claim", "--any", "16"],
   [20, "ada", "claim", "--any", String(T.size)],
   [18, "lead", "renew", String(T.pdf), "45"],
   [15, "katherine", "claim", "--any", "4"],
+  [12, "lead", "review", "20"],
   [10, "person", "note", "Accounting is back on Monday.", "--task", String(T.books)],
   file(9, "ada", "FAILS"),
   [8, "ada", "send", "Limit is 20 MB"],
@@ -402,7 +426,9 @@ async function openPage(send, pages) {
           { name: "prefers-reduced-motion", value: "reduce" },
         ],
       });
-      await sleep(60); // The page hears of it a moment later.
+      // The page hears of it a moment later, and draws what it heard in the frame after that.
+      await page.until(`matchMedia("(prefers-color-scheme: dark)").matches === ${dark}`, "the colours of the system");
+      await page.js("new Promise(done => requestAnimationFrame(() => setTimeout(done, 60)))");
     },
     picture: async (format = "png") =>
       (await call("Page.captureScreenshot", { format, ...(format === "webp" ? { quality: 90 } : {}) })).data,
@@ -428,6 +454,8 @@ const SAID = {
     /quiet2\dm/,
     /keepthepublicapiasitis\.<b>read<\/b>thenotesof#999first\./,
     /accountingisbackonmonday/,
+    /inreview/,
+    /waitingforareviewer/,
   ],
   "#task-1": [/-<script>window\.hacked=1<\/script>staystext/, /#999doesnotexist,and#2does/, /1of3/],
   "#task-2": [
@@ -440,11 +468,15 @@ const SAID = {
   "#task-5": [/active[234]mago,2\dmof1hleft/, /leadgavealan45moreminutesforthistask/, /loadtestattwicethepeak/],
   "#task-6": [/startagainfrommain,andkeepthechangesmall/],
   "#task-10": [/expired2\dmago/, /hedy/, /twosourcesdisagree/],
+  "#task-12": [/inreviewfor/, /author:?ada/, /reviewer:?lin/],
+  "#task-18": [/author:?alan/, /reviewer:?lead/, /returned:?once/, /thecentsofarefundarestillwrong/],
+  "#task-19": [/inreview/, /author:?katherine/, /reviewer:?waitingforareviewerfor2\dm/],
+  "#task-20": [/inreviewfor/, /author:?hedy/, /reviewer:?lead/],
   "#task-9999": [/thereisnotask#9999\./],
   "#agent-ada": [
     /crew\/17-alert-when-a-count-is-negative/,
     /1taskdone|taskdone1|tasksdone1/,
-    /sent#12.*toreview:pr36/,
+    /sent#12.*toreview:pr39/,
     /active\dmago/,
     /5\dmof1hleft/,
   ],
@@ -463,6 +495,7 @@ const HISTORIES = [
   "task=6",
   "task=12",
   "task=13",
+  "task=18",
   "agent=ada",
   "agent=grace",
   "agent=lead",
@@ -558,6 +591,51 @@ async function checkDesign(name, { board, browser, folder }) {
     await page.js(`window.hacked === undefined && !document.querySelector("main :is(img, script)")`),
   );
 
+  // Reviews
+  for (const [who, role] of [
+    ["lin", "Reviewer"],
+    ["lead", "Lead"],
+  ])
+    check(
+      `the overview has ${who} among the agents, as ${role}`,
+      await page.js(`(() => {
+        const named = [...document.querySelectorAll("[data-tip], [aria-label]")].map(node => (node.dataset.tip || "") + "\\n" + (node.getAttribute("aria-label") || ""));
+        return Boolean(document.querySelector('main a[href="#agent-${who}"]')) && named.some(text => /\\b${who}\\b/.test(text) && /\\b${role}\\b/.test(text));
+      })()`),
+    );
+  check(
+    "the overview shows no branch",
+    await page.js(
+      `!data.tasks.some(t => t.branch && [...document.querySelectorAll("main *")].some(node => node.childNodes.length === 1 && node.textContent.trim() === t.branch))`,
+    ),
+  );
+  const byId = id => state.tasks.find(t => t.id === id),
+    opened = `target="_blank"][rel~="noopener"]`;
+  await attempt("a connection between author and reviewer links to the pull request", async () => {
+    const { pr, branch } = byId(12);
+    await page.until(
+      `[...document.querySelectorAll('main a[href="${state.repo}/pull/${pr}"][${opened}')].some(node => {
+        node.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+        const tip = document.getElementById("tip").textContent;
+        return ["#12 ", "ada", "lin", "PR ${pr}", "${branch}"].every(part => tip.includes(part));
+      })`,
+      "a link with a tooltip",
+      2000,
+    );
+  });
+  await attempt("a finished task links to its branch, its pull request and its commit on GitHub", async () => {
+    const { pr, branch } = byId(18),
+      { commit_sha } = state.landed.find(l => l.task === 18);
+    await page.js(`void (location.hash = "task-18")`);
+    for (const path of [`tree/${branch}`, `pull/${pr}`, `commit/${commit_sha}`])
+      await page.until(`document.querySelector('main a[href="${state.repo}/${path}"][${opened}')`, path, 2000);
+  });
+  await attempt("a branch is no link before there is a pull request", async () => {
+    await page.js(`void (location.hash = "task-3")`);
+    await page.until(`${TEXT}.includes("${byId(3).branch}")`, "the branch", 2000);
+    check("nothing on GitHub yet", await page.js(`!document.querySelector('main a[href*="/tree/${byId(3).branch}"]')`));
+  });
+
   // Every design takes its sentences from words.js, so all six say the same if each says exactly that.
   for (const which of HISTORIES) {
     const [kind, value] = which.split("=");
@@ -597,7 +675,8 @@ async function checkDesign(name, { board, browser, folder }) {
       const key = await page.js(`(() => {
         const node = [...document.querySelectorAll('a[href="${link}"][data-key]')].find(x => x.checkVisibility());
         node.focus();
-        node.click();
+        location.hash = node.hash;
+        redraw(); // As when news arrives before the page hears of it.
         return node.dataset.key;
       })()`);
       await page.until(
@@ -609,7 +688,7 @@ async function checkDesign(name, { board, browser, folder }) {
       await page.key("Escape", "Escape", 27);
       await page.until(
         `location.hash === "#board" && document.activeElement.dataset.key === "${key}"`,
-        `the link to ${link}`,
+        `the link to ${link}, ${key}`,
       );
     }
   });
@@ -861,6 +940,7 @@ async function main() {
 
     // Many problems share lines, and the page still fits.
     for (const name of ["radia", "alan"]) board.act("lead", "stop", "Going in circles", "--agent", name);
+    board.act("lead", "return", "20", "Écija comes after Zamora"); // And a returned task says so until it is sent again.
     for (const name of names) {
       const { page, check, attempt, open } = done.get(name);
       await open();
@@ -869,6 +949,9 @@ async function main() {
           `/3agentsstopped:(edsger|radia|alan),(edsger|radia|alan),(edsger|radia|alan)/.test(${TEXT})`,
           "3 agents stopped",
         ),
+      );
+      await attempt("a returned task that is free again says that it was returned", () =>
+        page.until(`/returned(\\d+sago|,)/.test(${TEXT})`, "the words", 2000),
       );
       check(
         "fits the window with many problems",

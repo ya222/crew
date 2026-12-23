@@ -1188,6 +1188,9 @@ def cmd_review(crew, args):
             if other["id"] != task["id"]:
                 raise CrewError(f"you already hold the review of #{other['id']}; land it, return it or release it")
         if owner != PERSON and pr["state"] == "OPEN":
+            for name in (LEAD, PERSON) if crew.name == LEAD else (crew.name,):  # Everyone whose reviews land from there.
+                for other in holdings(crew, name, "review"):
+                    refuse_while_landing(crew, other)
             crew.check_out(pr["headRefOid"])
         if not task["owner"]:
             crew.db.execute("UPDATE subtasks SET owner = ? WHERE id = ?", (owner, task["id"]))

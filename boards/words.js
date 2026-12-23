@@ -16,6 +16,8 @@
 //   CrewWords.failed(event, now)              Whose landing failed, and why.
 //   CrewWords.last(claim, tasks, now)         What an agent without a task did last.
 //   CrewWords.inherited(parent, owner)        Why a subtask waits for what its parent comes after. `owner` only if it is held.
+//   CrewWords.handover(x, task, reason, now)  A tooltip for a connection between an author, a reviewer and main: which task,
+//                                             what happened, and its PR and branch. `x` is from handovers in common.js.
 //   CrewWords.plain(words)                    A sentence as plain text, with the IDs of its tasks.
 //   CrewWords.claim(task, state)              How a claim or a review stands: what to say about it, whether that is a warning, and what
 //                                             is left of its time. See the function.
@@ -377,6 +379,19 @@ const CrewWords = (() => {
   };
   const lately = seconds => amount(seconds).replace(/^1 /, "");
 
+  // What a connection between an author, a reviewer and main says. It comes from handovers in common.js.
+  const handover = (x, task, reason, now) => {
+    const wait = span((x.end ?? now) - x.start);
+    const said =
+      x.kind === "land"
+        ? `Landed by ${x.from} at ${when(x.end, now)}`
+        : x.kind === "return"
+          ? `Returned to ${x.to} by ${x.from} at ${when(x.end, now)}${reason ? `: ${reason}` : ""}`
+          : `${x.before.kind === "review" ? "Released" : "Sent to review"} by ${x.from}, ${x.to ? `taken by ${x.to} after` : "waiting for a reviewer for"} ${wait}`;
+    const where = [task.pr && `PR ${task.pr}`, task.branch].filter(Boolean).join(", ");
+    return [`#${task.id} ${task.title}`, said, where].filter(Boolean).join("\n");
+  };
+
   const last = (claim, tasks, now) => [
     ...event({ action: claim.outcome, agent: claim.agent, task: claim.task, detail: "" }, tasks, {
       agent: claim.agent,
@@ -409,6 +424,7 @@ const CrewWords = (() => {
     failed,
     last,
     inherited,
+    handover,
     claim,
     active,
     ahead,
@@ -446,11 +462,13 @@ const CrewWords = (() => {
       expire: "Claim expired",
     },
     free: "Free for anyone",
+    allowed: "Allowed to work", // An agent that nobody has stopped.
     noReviewer: "Waiting for a reviewer", // A task in review that nobody has taken.
+    reviewing: "Reads what others wrote, and lands or returns it.", // What a reviewer does.
     // What an agent is on the team, by its role in the state, and a person who reviews.
     roles: { helper: "Helper", reviewer: "Reviewer", lead: "Lead", person: "Person" },
-    pullRequest: number => `Pull request ${number}`, // The name of a link.
-    pr: number => `PR ${number}`, // In a sentence or where there is little room. Never with a #, which means a task.
+    times: n => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`), // How often a task was returned.
+    pr: number => `PR ${number}`, // Never with a #, which means a task.
     // An agent's figures.
     figure: {
       done: "tasks done",
@@ -496,6 +514,11 @@ const CrewWords = (() => {
       seen: "Last seen",
       joined: "Joined",
       branch: "Branch",
+      pullRequest: "Pull request",
+      review: "Review",
+      reviewers: "Reviewers",
+      reviewed: "Reviewed",
+      returned: "Returned",
       addedBy: "Added by",
       left: "left",
       task: "Task",
@@ -581,15 +604,16 @@ const CrewWords = (() => {
     title: (project, page) => `${page ? `${page}, ` : ""}${project} crew`,
     member: (agent, now) =>
       [
-        agent.role === "reviewer" ? "Reviewer" : "",
+        { reviewer: "Reviewer", lead: "Lead" }[agent.role],
         agent.branch ? `Branch ${agent.branch}` : "",
-        `Joined ${span(now - agent.joined_at)} ago, last seen ${span(now - agent.seen_at)} ago`,
+        `${agent.role === "lead" ? "Last" : `Joined ${span(now - agent.joined_at)} ago, last`} seen ${span(now - agent.seen_at)} ago`,
       ]
         .filter(Boolean)
         .join("\n"),
     took: (outcome, seconds, from) => `${outcome}, ${span(seconds)} from ${from}`,
     share: (done, all) => `${done} of ${all}`,
     expiredAgo: seconds => `expired ${span(seconds)} ago`,
+    returnedAgo: seconds => `returned ${span(seconds)} ago`, // A task that still has to be fixed.
     carryOn: (owner, held, needs) =>
       `${owner} claimed this before ${held} was set to come after ${needs}, and can carry on.`,
     noHistory: reason => `Could not load the full history (${reason}).`,

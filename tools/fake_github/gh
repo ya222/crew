@@ -68,8 +68,7 @@ class Repo:
 
     def look(self, pr):
         """Takes note of what was pushed. Until GitHub has, it shows the commit from before."""
-        head = self.commit(pr["branch"])
-        if pr["state"] != "OPEN" or head == pr["head"]:
+        if pr["state"] != "OPEN" or (head := self.commit(pr["branch"])) == pr["head"]:
             return
         if not head:
             pr["state"] = "CLOSED"

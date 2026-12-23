@@ -727,6 +727,26 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
             landing.result()
         self.assertEqual(self.task(1), ["done", "ada", "ada"])
 
+    def test_the_worktree_for_reviews_stays_put_while_something_lands_from_it(self):
+        for name in ("ada", "grace", "alan"):
+            self.crew("add", f"by {name}")
+            self.crew("claim", cwd=self.join(name))
+            self.submit(self.root / ".crew/worktrees" / name, f"{name}.txt")
+        merging, desk = self.root.parent / "merging", self.root / ".crew/worktrees/lead"
+        slow = self.slow_step("gh", "pr merge", f"touch {merging}; sleep 4")
+        for task, file, flags in (("1", "ada.txt", []), ("2", "grace.txt", ["--person"])):  # Both land from the same worktree.
+            self.lead("review", task, *flags)
+            with ThreadPoolExecutor() as pool:
+                landing = pool.submit(self.crew, "land", task, env={**AGENT, **slow})
+                self.wait_for(merging)
+                self.assertIn(f"#{task} is being landed right now", self.lead("review", "3", ok=False))
+                self.assertTrue((desk / file).exists() and not (desk / "alan.txt").exists())
+                self.assertEqual(self.task(3), ["review", "", "alan"])
+                landing.result()
+            merging.unlink()
+            (self.root.parent / "slow-gh/once").rmdir()
+        self.lead("review", "3")
+
     def test_a_landing_that_is_told_to_end_does_not_go_on(self):
         self.crew("add", "one")
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")

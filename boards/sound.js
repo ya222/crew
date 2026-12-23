@@ -21,8 +21,8 @@ const CrewSound = (() => {
     announced: ["activity", "An announcement was posted"],
     joined: ["activity", "An agent joined or left"],
     landing: ["activity", "A landing started"],
-    ready: ["activity", "A task became ready"],
-    back: ["activity", "A task was released or split"],
+    ready: ["activity", "A task became ready or was sent to review"],
+    back: ["activity", "A task was released, returned or split"],
     claimed: ["activity", "A task was claimed"],
   };
   const GROUPS = { problems: "Problems", progress: "Progress", activity: "Activity" };
@@ -146,7 +146,11 @@ const CrewSound = (() => {
       ...stopped.map(([target]) => `${target} was stopped;`),
       ...of("leave").map(e => `${e.detail} left`),
     ];
-    addEvents("back", [...of("split"), ...of("release").filter(e => !removed.some(text => e.detail.startsWith(text)))]);
+    addEvents("back", [
+      ...of("split", "return"),
+      ...of("release").filter(e => !removed.some(text => e.detail.startsWith(text))),
+    ]);
+    addEvents("ready", lasting(of("submit"), "review", "return", "land"));
     addEvents("claimed", lasting(of("claim"), "submit", "done", "release", "split", "expire"));
     addEvents("announced", of("announce"));
     addEvents("joined", of("join", "leave"));
