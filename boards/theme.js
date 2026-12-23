@@ -3,7 +3,7 @@
 //
 //   <script src="/theme.js" data-design="transit" data-looks="bone black"></script>
 //
-//   data-looks                 The dark looks of the design, in the order of the control. Light is always first.
+//   data-looks                 The dark looks of the design, in the order of the control. Light is always last.
 //   CrewTheme.mount(element)   Builds the control inside an element that the page never redraws. Needs words.js.
 //
 // It sets data-theme on the root element to "light" or "dark", and data-look to the name of the look. Rules for every dark
@@ -12,7 +12,7 @@
 // follow again. To restyle the control, set the --crew-theme-* variables on its element.
 const CrewTheme = (() => {
 
-const { design, looks } = document.currentScript.dataset, LOOKS = ["light", ...looks.split(" ")];
+const { design, looks } = document.currentScript.dataset, LOOKS = [...looks.split(" "), "light"];
 const STORE = `crew-theme-${design}`, root = document.documentElement, system = matchMedia("(prefers-color-scheme: dark)");
 const STYLE = `
 .crew-theme { appearance: none; box-sizing: border-box; flex: none; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 24px; height: var(--crew-theme-height, 26px); margin: 0; padding: 0; overflow: hidden; cursor: pointer;
@@ -41,7 +41,7 @@ const PICTURES = {
 };
 let control;
 
-const followed = () => system.matches ? LOOKS[1] : "light";
+const followed = () => system.matches ? LOOKS[0] : "light";
 function inUse() {
   const chosen = localStorage.getItem(STORE);
   return LOOKS.includes(chosen) ? chosen : followed();
@@ -87,7 +87,7 @@ function mount(element) {
       make("label", { title: CrewWords.look[look] }, make("input", { type: "radio", name: "crew-theme", value: look, "aria-label": CrewWords.look[look], autocomplete: "off" }), picture(look))));
     control.addEventListener("change", event => choose(event.target.value));
   } else {
-    control = make("button", { type: "button", class: "crew-theme", role: "switch", "aria-label": CrewWords.look[LOOKS[1]] }, ...LOOKS.map(look => make("span", {}, picture(look))));
+    control = make("button", { type: "button", class: "crew-theme", role: "switch", "aria-label": CrewWords.look[LOOKS[0]] }, ...LOOKS.map(look => make("span", {}, picture(look))));
     control.addEventListener("click", () => choose(LOOKS.find(name => name !== inUse())));
   }
   element.append(control);

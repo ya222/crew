@@ -11,8 +11,8 @@
 :root {
   color-scheme: light;
   --desk: #e6ebf0; --panel: #f8fafb; --card: #ffffff; --line: #cfd8e0; --line-soft: #e2e8ed;
-  --ink: #14212d; --ink-2: #536473; --hover: #edf3f9;
-  --live: #257de0; --done: #00997a; --back: #93a1ad; --expired: #e0561b; --alarm: #c4430f; --late: #b83e0c; --go: #1a66bd;
+  --ink: #14212d; --ink-2: #414f5c; --hover: #edf3f9;
+  --live: #1b6ac6; --done: #007a61; --back: #93a1ad; --expired: #c4480f; --alarm: #c4430f; --late: #b83e0c; --go: #1a66bd;
   --mono: "Ubuntu Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 /* Dark is black print: a true black page, ruled with thin lines like a printed form. Only live work (blue), done work (green)
@@ -94,7 +94,8 @@ a:hover { text-decoration: underline; }
 .head .tick { padding-left: 3px; border-color: var(--line); white-space: nowrap; display: flex; align-items: center; }
 .now { top: 0; bottom: 0; border-left: 1.5px solid var(--ink); }
 .bar { top: 4px; bottom: 4px; background: var(--c); border-radius: 2px; min-width: 3px; overflow: hidden; white-space: nowrap;
-  color: #fff; font: 10px/14px var(--mono); padding-left: 3px; box-shadow: 0 0 0 1px var(--panel); }
+  color: #fff; font: 600 11px/15px var(--mono); padding-left: 3px; box-shadow: 0 0 0 1px var(--panel); }
+.bar.back { color: var(--ink); }
 .bar.narrow { font-size: 0; padding: 0; }
 .bar:hover, .bar:focus-visible { filter: brightness(1.15); z-index: 2; text-decoration: none; }
 .lease { top: 4px; bottom: 4px; border: 1px solid var(--c); border-left: 0; border-radius: 0 2px 2px 0;
@@ -236,8 +237,8 @@ code { font: 11px var(--mono); color: var(--ink-2); }
   <div id="controls">
   <input id="filter" type="search" placeholder="Filter">
   <select id="range"></select>
-  <select id="design" autocomplete="off"></select>
   <span id="sound"></span>
+  <select id="design" autocomplete="off"></select>
   <span id="theme"></span>
   </div>
   <span id="fresh" class="dim" role="status"></span>

@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE = dirname(dirname(fileURLToPath(import.meta.url)));
-const LOOKS = {  // What the control of each design must offer after light, in this order.
+const LOOKS = {  // The dark looks that each control must offer, in this order. Light comes last.
   transit: ["bone", "black"], lineage: ["watch", "negative"], layers: ["dial", "blue", "sheets"],
   headquarters: ["dark"], tower: ["dark"], classic: ["dark"],
 };
@@ -343,13 +343,14 @@ async function checkDesign(name, { board, browser, folder }) {
   check("follows a dark system", await look() === expected(looks[0]), await look());
   await page.system(false);
   await page.until(`document.documentElement.dataset.look === "light"`, "the light look");
+  check("the design picker is next to the looks", await page.js(`document.getElementById("design").nextElementSibling.id === "theme"`));
   const control = await page.js(`(() => {
     const node = document.querySelector("#theme .crew-theme"), options = [...node.querySelectorAll("input")];
     return { role: node.getAttribute("role"), label: node.getAttribute("aria-label"), values: options.map(x => x.value), names: options.map(x => x.getAttribute("aria-label")), tips: [...node.querySelectorAll("label")].map(x => x.title), tip: node.title };
   })()`);
   if (looks.length === 1) check("the control is a switch with a name and a tooltip", control.role === "switch" && control.label && control.tip, JSON.stringify(control));
   else {
-    check("the control offers the looks in order", control.values.join() === ["light", ...looks].join(), control.values.join());
+    check("the control offers the looks in order", control.values.join() === [...looks, "light"].join(), control.values.join());
     check("the control is a group of named radio buttons", control.role === "radiogroup" && control.label && control.names.every(Boolean) && control.tips.every(Boolean), JSON.stringify(control));
   }
   for (const wanted of [...looks, "light"]) {
