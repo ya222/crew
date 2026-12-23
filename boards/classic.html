@@ -20,6 +20,7 @@
         --ink: #14212d;
         --ink-2: #414f5c;
         --hover: #edf3f9;
+        --lead: #e3e9ef;
         --live: #1b6ac6;
         --done: #007a61;
         --back: #93a1ad;
@@ -42,6 +43,7 @@
         --ink: #f5f5f5;
         --ink-2: #a3a3a3;
         --hover: #1f1f1f;
+        --lead: #171717;
         --live: #1f6ae6;
         --done: #0b7d46;
         --back: #6e6e6e;
@@ -61,7 +63,7 @@
         color: #000000;
       }
       /* White rules head each part, and what is open is marked in white. */
-      [data-theme="dark"] :is(.col h2, .about h2, .row.head) {
+      [data-theme="dark"] :is(.col h2, .about h2, .row.head, .row.part) {
         border-bottom-color: #f5f5f5;
       }
       [data-theme="dark"] .row.head {
@@ -348,7 +350,7 @@
 
       /* Agents */
       #agents {
-        max-height: 46vh;
+        max-height: 48vh;
         overflow-y: auto;
       }
       .row {
@@ -369,6 +371,16 @@
         border-bottom: 1px solid var(--line);
         color: var(--ink-2);
         font-size: 11px;
+        height: auto;
+        align-items: baseline;
+        padding-block: 3px 4px;
+      }
+      /* The key goes below the heading where there is no room beside it. */
+      .row.head > :nth-child(4) {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        margin-right: -54px; /* The next heading is short, and at the right of its column. */
       }
       .row.gone {
         color: var(--ink-2);
@@ -376,7 +388,7 @@
       .row.gone .name {
         font-weight: 400;
       }
-      .row:not(.head):hover {
+      .row:not(.head, .part):hover {
         background: var(--hover);
       }
       .row.open {
@@ -387,6 +399,31 @@
         font-weight: 600;
         line-height: 22px;
       }
+      /* The reviewers are a part of their own, with a gap above and a heading like the one at the top. */
+      .row.part {
+        height: 32px;
+        padding-top: 8px;
+        border-top-color: var(--line);
+        border-bottom: 1px solid var(--line);
+        background: linear-gradient(var(--desk) 7px, var(--line) 7px 8px, transparent 8px);
+      }
+      /* The lead reviews too, but it runs the team. A rule sets its row apart, and its name is on a solid plate. */
+      .row.lead {
+        border-top-color: var(--ink);
+        background: var(--lead);
+      }
+      .row.lead .name {
+        justify-self: start;
+        margin-left: -5px;
+        padding: 0 5px;
+        border-radius: 2px;
+        background: var(--ink);
+        color: var(--panel);
+        line-height: 16px;
+      }
+      .row.lead .bar.review {
+        background: var(--lead);
+      }
       .state {
         display: flex;
         align-items: center;
@@ -395,8 +432,6 @@
       .key {
         display: flex;
         gap: 8px;
-        float: right;
-        margin-right: -54px; /* The next heading is short, and at the right of its column. */
         white-space: nowrap;
       }
       .key span {
@@ -411,6 +446,11 @@
       .track {
         position: relative;
         height: 100%;
+      }
+      .head .track {
+        height: auto;
+        align-self: stretch;
+        margin-block: -3px -4px;
       }
       .track > * {
         position: absolute;
@@ -727,7 +767,7 @@
         scroll-margin-top: 8px;
       }
       .row {
-        scroll-margin-top: 24px;
+        scroll-margin-top: 40px;
       }
       .item > .dot {
         margin-right: 5px;
@@ -1323,7 +1363,7 @@
             h(
               "div",
               {
-                class: `row${agent.active ? "" : " gone"}${open === agent.name ? " open" : ""}`,
+                class: `row${agent.role === "lead" ? " lead" : ""}${agent.active ? "" : " gone"}${open === agent.name ? " open" : ""}`,
                 "data-key": `row-${agent.name}`,
                 style: { height: 6 + 17 * layTracks(claims) },
               },
@@ -1411,7 +1451,7 @@
           (reviewers.length || queue) &&
             h(
               "div",
-              { class: "row", "data-key": "group" },
+              { class: "row part", "data-key": "group" },
               h("b", {}, LABEL.reviewers),
               h("span"),
               h("span"),
