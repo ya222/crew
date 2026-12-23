@@ -11,7 +11,8 @@ Read the file for your role now, and not the others.
 
 - **Lead**, `.crew/roles/lead.md`: you work from the main checkout. You plan, unblock, and decide who reviews.
 - **Helper**, `.crew/roles/helper.md`: you claim tasks and do them, in your own Git worktree.
-- **Reviewer**, `.crew/roles/reviewer.md`: you review the work of others and land it, in your own Git worktree.
+- **Reviewer**, `.crew/roles/reviewer.md`: you review the work of others in your own Git worktree, and land it if the
+  lead said that you may.
 
 crew identifies you by the directory you run it from. If your shell resets its directory between commands, start
 each one with `cd YOUR_WORKTREE &&`.
@@ -23,8 +24,9 @@ Everything that goes into main is reviewed, without exception, and never by its 
 1. A helper claims a task. crew switches its worktree to the task's branch, such as `crew/12-parse-config`.
 2. The helper opens a PR and submits the task. Then it claims another one.
 3. The lead decides who reviews the task: a reviewer, the lead, or a person.
-4. Whoever reviews it lands it, which merges the PR, or returns it with reasons. Then a helper claims it again
-   and goes on with the same branch and the same PR.
+4. Whoever reviews it approves it, or returns it with reasons. Then a helper claims it again and goes on with the
+   same branch and the same PR.
+5. What is approved gets landed, which merges the PR. The lead does that, or a reviewer that the lead allowed to.
 
 ## Messages from crew
 

@@ -1086,6 +1086,9 @@ def cmd_review(crew, args):
         crew.check_out(task)
         print(f"You review this as {crew.name}, on {task['branch']} in {crew.desk()}")
     print(f'Then run `.crew/crew land {task["id"]} "SUMMARY"` or `.crew/crew return {task["id"]} "REASON"`.')
+    if crew.role == REVIEWER:
+        print("Land it only if the lead said that you may land. If not, and you approve it, run"
+              f' `.crew/crew release "Approved. WHAT YOU CHECKED"`.')
 
 
 def cmd_return(crew, args):
@@ -1378,7 +1381,10 @@ def lead_news(db):
     for task in tasks_in(db, "review"):
         name, work, review = task["owner"], f"#{task['id']} {task['title']}", f"`.crew/crew review {task['id']}"
         if name is None:
-            news.append((f"review {task['asked']}", f"{work} waits for a reviewer: PR {task['pr']}, by {task['author']}. Decide"
+            last = db.execute("SELECT * FROM events WHERE id = ?", (task["asked"],)).fetchone()
+            words = (f" {last['agent']} released it: {json.dumps(last['detail'], ensure_ascii=False)}."
+                     if last["action"] == "release" else "")
+            news.append((f"review {task['asked']}", f"{work} waits for a reviewer: PR {task['pr']}, by {task['author']}.{words} Decide"
                          " who reviews it: a reviewer that you start in the background, normally, which joins with"
                          f" `.crew/crew join --reviewer` and runs {review}`; you, with {review}`; or your user, with"
                          f" {review} --person`."))

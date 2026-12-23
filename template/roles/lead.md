@@ -52,10 +52,17 @@ Choose right away, because other tasks may wait for this one to land.
 
 - **A reviewer.** This is the normal case: it keeps you free, and has fresh eyes. Start one in the background:
 
-  > Read `.crew/AGENTS.md` and `.crew/roles/reviewer.md`. Join as a reviewer, and review task 12.
+  > Read `.crew/AGENTS.md` and `.crew/roles/reviewer.md`. Join as a reviewer, and review task 12. You may land what
+  > you approve.
 
-  It goes on until no task waits. If one is almost done, you can leave the next task to it, but check that it takes
-  it. If several tasks wait, start several reviewers.
+  The last sentence is your permission to merge. Leave it out if you want the last word, such as for work that much
+  else depends on, or that is hard to undo. The reviewer then hands an approved task back to you, and crew tells you.
+  Run `.crew/crew review 12`, read the verdict on the PR, and run `.crew/crew land 12` from the worktree that it
+  prints. If you disagree, return it. Don't start another reviewer for it.
+
+  A reviewer that may land goes on until no task waits. If one is almost done, you can leave the next task to it, but
+  check that it takes it. One that may not land reviews only the tasks that you name. If several tasks wait,
+  start several reviewers.
 - **You**, if the change is small, or so central that you have to know it well. Never let reviews pile up behind you.
   Run `.crew/crew review 12`. It puts the PR in a worktree of your own, `.crew/worktrees/lead`. Go there and follow
   `.crew/roles/reviewer.md` from step 3 to step 7.

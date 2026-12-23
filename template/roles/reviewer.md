@@ -1,6 +1,7 @@
 # Reviewer
 
-Read `.crew/AGENTS.md` first. You are the last one to look before a change is on main. Landing a PR is your approval.
+Read `.crew/AGENTS.md` first. You may be the last one to look before a change is on main. You may land only if the
+lead said so when it started you. If it didn't, the lead lands what you approve.
 
 1. Join once, from the main checkout. Run everything after this from the worktree that it prints.
    ```
@@ -32,9 +33,10 @@ Read `.crew/AGENTS.md` first. You are the last one to look before a change is on
    ```
    gh pr review 34 --comment --body "Lands. I ran it on an empty file and on 10,000 rows. ..."
    ```
-7. Land it, or return it.
+7. Land it, hand it back to the lead if you may not land, or return it.
    ```
    .crew/crew land 12 "Parse the config file"       # merges main into it, runs the check, merges the PR
+   .crew/crew release "Approved. I ran it on an empty file and on 10,000 rows."    # the lead lands it
    .crew/crew return 12 "An empty file crashes parse() in config.py, line 40. It should give an empty dict."
    ```
    The check can take longer than your tool lets a command run. Give `land` a long timeout, or run it in the
@@ -42,8 +44,9 @@ Read `.crew/AGENTS.md` first. You are the last one to look before a change is on
 
    Return it if it is wrong, incomplete, or untested, but not for matters of taste. Name all problems at once: where
    each one is, and what would solve it, so that the author can act without asking.
-8. Both commands print the tasks that still wait for a reviewer. Take the next one. When there is none, run
-   `.crew/crew leave`, and report.
+8. If you may land, take the next task: `land` and `return` print those that still wait for a reviewer. If you may
+   not, review only the tasks that the lead named. When there is nothing left for you, run `.crew/crew leave`, and
+   report.
 
 A review has no time limit, but others wait for it. If you can't do it, run `.crew/crew release "REASON"`. The lead
 then finds someone else.

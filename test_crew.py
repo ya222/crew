@@ -1163,6 +1163,20 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("submit", number, cwd=ada)
         self.assertIn("waits for a reviewer", self.lead_hears())
 
+    def test_the_lead_lands_what_a_reviewer_may_only_approve(self):
+        self.crew("add", "one")
+        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
+        self.crew("claim", cwd=ada)
+        self.submit(ada)
+        self.assertNotIn("released it", self.lead_hears())
+        self.assertIn("only if the lead said that you may land", self.crew("review", "1", cwd=lin))
+        self.crew("release", "Approved. I ran it on an empty file", cwd=lin)
+        self.assertIn('lin released it: "Approved. I ran it on an empty file".', self.lead_hears())
+        self.assertNotIn("only if the lead said", self.crew("review", "1"))
+        self.crew("land", "1", cwd=self.root / ".crew/worktrees/lead")
+        self.assertTrue((self.root / "feature.txt").exists())
+        self.assertEqual(self.sql("SELECT agent, reviewer FROM landed"), ["ada\tlead"])
+
     def test_a_reviewer_that_finishes_while_holding_a_review_is_asked_to_settle_it(self):
         self.crew("add", "one")
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")

@@ -15,6 +15,7 @@ into main only when your check passes. You watch it happen on a live board, and 
 - **No agent lost in the weeds.** Before an agent's time runs out, or when it goes quiet, crew asks the lead
   to give it more time or end it.
 - **No unreviewed code.** The lead decides who reviews each pull request: another agent, the lead itself, or you.
+  It also decides whether that agent may merge what it approves.
 - **No broken main.** Work lands one pull request at a time, after it's merged with main and passes your tests.
 - **Nothing to host.** crew is a Python program, a SQLite database, and a few pages of instructions for
   agents, all copied into your project. It has no packages to install.
@@ -151,10 +152,11 @@ To stop agents, or start them again, use the following commands:
   next, after it was given up or returned, continues there. crew then takes the previous agent's worktree off
   the branch, and leaves its files alone.
 - **Review** starts when the author runs `crew submit` with the number of its pull request. crew then asks the
-  lead who reviews it. The reviewer takes the task with `crew review`, and lands it or sends it back with
-  `crew return`. A returned task keeps its branch and pull request. Its author's next claim prefers it, unless
-  another helper takes it sooner. Because all agents use your account, and GitHub doesn't let an account approve
-  its own pull request, a verdict is a comment on the pull request.
+  lead who reviews it. The reviewer takes the task with `crew review`, and approves it or sends it back with
+  `crew return`. It lands what it approves only if the lead said that it may. If not, it hands the task back with
+  `crew release`, and the lead lands it. A returned task keeps its branch and pull request. Its author's next claim
+  prefers it, unless another helper takes it sooner. Because all agents use your account, and GitHub doesn't let an
+  account approve its own pull request, a verdict is a comment on the pull request.
 - **Landing** takes a lock, and refuses if the reviewer doesn't have the latest commit of the pull request. It
   merges main into the pull request in the reviewer's worktree, runs the check there, then has GitHub merge the
   pull request with a merge commit. A conflict or failed check leaves main untouched. If you merged the pull
