@@ -65,7 +65,8 @@ class DemoTest(unittest.TestCase):
 
     def test_everything_lands(self):
         self.assertEqual({task["state"] for task in self.last["tasks"]}, {"done"})
-        self.assertEqual(len(self.last["agents"]), 12)
+        roles = collections.Counter(agent["role"] for agent in self.last["agents"])
+        self.assertEqual(roles, {"helper": 12, "reviewer": 3, "lead": 1})
         self.assertTrue(60 <= len(self.last["tasks"]) <= 70)
         self.assertTrue(3.5 * 3600 < self.data["length"] < 4.5 * 3600)
         self.assertEqual(self.data["moments"][-1]["name"], "Everything landed")
@@ -75,9 +76,9 @@ class DemoTest(unittest.TestCase):
         for _, state in self.run_.steps:
             seen.update({task["state"] for task in state["tasks"]})
             actions.update({event["action"] for event in state["events"]})
-        self.assertEqual(set(seen), {"waiting", "ready", "claimed", "landing", "expired", "done"})
+        self.assertEqual(set(seen), {"waiting", "ready", "claimed", "review", "landing", "expired", "done"})
         self.assertLessEqual({"split", "release", "after", "expire", "land-failed", "done", "note", "stop", "resume",
-                              "announce", "assign", "renew"}, set(actions))
+                              "announce", "assign", "renew", "submit", "review", "return"}, set(actions))
         parents = {task["id"]: task["parent"] for task in self.last["tasks"]}
 
         def depth(task):
@@ -85,9 +86,52 @@ class DemoTest(unittest.TestCase):
 
         self.assertGreaterEqual(max(map(depth, parents)), 5)
 
-    def test_the_demo_opens_while_the_team_is_busy(self):
-        state = next(state for at, state in reversed(self.run_.steps) if at <= self.data["open"])
-        self.assertGreater(sum(task["state"] in ("claimed", "landing") for task in state["tasks"]), 8)
+    def test_everything_that_landed_was_reviewed_by_someone_else(self):
+        tasks = {task["id"]: task for task in self.last["tasks"]}
+        self.assertIsNone(self.last["repo"])  # So the boards make no links to a project that does not exist.
+        self.assertEqual(len({landed["commit_sha"] for landed in self.last["landed"]}), len(self.last["landed"]))
+        numbers = [tasks[landed["task"]]["pr"] for landed in self.last["landed"]]
+        self.assertEqual(sorted(numbers), list(range(demo.FIRST_PR, demo.FIRST_PR + len(numbers))))
+        for landed in self.last["landed"]:
+            task = tasks[landed["task"]]
+            self.assertTrue(landed["reviewer"] and landed["reviewer"] != landed["agent"] == task["author"])
+            self.assertTrue(landed["branch"] == task["branch"] and task["branch"].startswith(f"crew/{task['id']}-"))
+            work, review = [claim for claim in self.last["claims"] if claim["task"] == task["id"]][-2:]
+            self.assertEqual((work["agent"], work["kind"], work["outcome"]), (landed["agent"], "work", "submit"))
+            self.assertEqual((review["agent"], review["kind"], review["outcome"]), (landed["reviewer"], "review", "land"))
+
+    def test_reviews_keep_up_and_find_something(self):
+        reviews = [claim for claim in self.last["claims"] if claim["kind"] == "review"]
+        for claim in reviews:
+            self.assertTrue(3 * 60 < claim["end"] - claim["start"] <= 12 * 60, claim)
+        by = collections.Counter(claim["agent"] for claim in reviews)
+        self.assertEqual(by["person"], 1)
+        self.assertTrue(3 <= by["lead"] <= 6)
+        returned = {claim["task"] for claim in reviews if claim["outcome"] == "return"}
+        self.assertTrue(3 <= len(returned) <= 4)
+        self.assertLessEqual(returned, {landed["task"] for landed in self.last["landed"]})
+        self.assertGreater(min(collections.Counter(claim["task"] for claim in reviews)[task] for task in returned), 1)
+        for before, after in zip(self.run_.steps, self.run_.steps[1:]):
+            for task in after[1]["tasks"]:
+                if task["state"] == "review" and not task["owner"]:
+                    self.assertLess(after[0] + demo.START - task["since"], 10 * 60, f"{task['title']} waits too long")
+
+    def test_the_conflict_is_solved_by_the_reviewer(self):
+        at = self.moment("A conflict")
+        failed = next(event for event in self.last["events"] if event["at"] == at + demo.START and event["action"] == "land-failed")
+        self.assertIn("does not merge cleanly", failed["detail"])
+        landed = next(landed for landed in self.last["landed"] if landed["task"] == failed["task"])
+        self.assertEqual(landed["reviewer"], failed["agent"])
+
+    def test_the_demo_opens_and_is_pictured_with_reviews_in_every_stage(self):
+        for name, at in (("opens", demo.LIVELY), ("pictured", build_demo.PICTURED), ("small", build_demo.PICTURED_SMALL)):
+            with self.subTest(name):
+                state = next(state for second, state in reversed(self.run_.steps) if second <= demo.seconds(at))
+                stages = collections.Counter(
+                    "nobody" if task["state"] == "review" and not task["owner"] else task["state"] for task in state["tasks"])
+                self.assertGreaterEqual(min(stages["nobody"], stages["review"], stages["landing"]), 1, stages)
+                if name != "small":
+                    self.assertGreaterEqual(stages["claimed"], 9)
 
     def test_the_release_waits_for_every_area_and_then_opens(self):
         opens = self.moment("The release opens")

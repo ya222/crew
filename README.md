@@ -5,24 +5,30 @@
   <img src="docs/images/transit-light.webp" alt="The crew board as a transit map. Each of 12 agents is a colored line that joins the main line when its work lands. Tasks that are waiting, ready, in progress, and done are listed underneath.">
 </picture>
 
-crew keeps a team of coding agents on track in one Git repo. Agents claim tasks from a shared list, work
-in their own worktrees, and merge into main only when your check passes. You watch it happen on a live
-board, and you can stop any agent.
+crew keeps a team of coding agents on track in one GitHub repo. Agents claim tasks from a shared list, work
+in their own worktrees, and open a pull request for each task. Another agent or you review it, and it merges
+into main only when your check passes. You watch it happen on a live board, and you can stop any agent.
 
 **[Try the live demo](https://ya222.github.io/crew/)**
 
 - **No duplicate work.** Only one agent can hold a task, for as long as the lead gave it.
 - **No agent lost in the weeds.** Before an agent's time runs out, or when it goes quiet, crew asks the lead
   to give it more time or end it.
-- **No broken main.** Work lands one branch at a time, after it's merged with main and passes your tests.
-- **Nothing to host.** crew is a Python program, a SQLite database, and a page of instructions for agents,
-  all copied into your project. It has no packages to install.
+- **No unreviewed code.** The lead decides who reviews each pull request: another agent, the lead itself, or you.
+  It also decides whether that agent may merge what it approves.
+- **No broken main.** Work lands one pull request at a time, after it's merged with main and passes your tests.
+- **Nothing to host.** crew is a Python program, a SQLite database, and a few pages of instructions for
+  agents, all copied into your project. It has no packages to install.
 - **Any agent.** An agent only needs a shell and the ability to read a Markdown file. crew has been tested
   with Claude Code.
 
 ## Quickstart
 
-You need Python 3.9 or later and Git, on Linux or macOS.
+You need the following, on Linux or macOS:
+
+- Python 3.9 or later, and Git.
+- A project whose `origin` is a repo on GitHub.
+- The [GitHub CLI](https://cli.github.com), signed in with `gh auth login`. Agents use your account.
 
 1. Get crew, and install it in your project:
 
@@ -36,7 +42,7 @@ You need Python 3.9 or later and Git, on Linux or macOS.
    - `PROJECT_PATH`: the path to your project's Git repo.
    - `CHECK_COMMAND`: the command that must pass before work lands on main, such as `npm test`.
 
-2. In your project, review the added files and commit them.
+2. In your project, review the added files, commit them, and push them to main.
 3. Open the board, and leave it running:
 
    ```bash
@@ -47,8 +53,10 @@ You need Python 3.9 or later and Git, on Linux or macOS.
 
    > Read `.crew/AGENTS.md`. You are the lead. The goal is to add CSV import, with tests.
 
-   The lead splits the goal into tasks and starts helpers. If your agent can't start others, start each
-   helper yourself in its own session.
+   The lead splits the goal into tasks, and starts helpers and reviewers. If your agent can't start others,
+   start each one yourself in its own session.
+
+   To review the pull requests yourself, say so in the goal. The lead then sends you the address of each one.
 
 ## Six board designs
 
@@ -65,13 +73,13 @@ The other two are Transit, which is the default, and
 
 ## What the installer adds
 
-The installer uses your project's current branch as main. Commit what it adds before any agent joins,
+The installer uses your project's current branch as main. Commit and push what it adds before any agent joins,
 because agents' worktrees need these files:
 
 | Path | Purpose |
 | --- | --- |
 | `.crew/crew`, `.crew/boards/` | The command and the designs of the live board |
-| `.crew/AGENTS.md` | Instructions for the lead and helpers |
+| `.crew/AGENTS.md`, `.crew/roles/` | Instructions for everyone, and for the lead, helpers, and reviewers |
 | `.crew/config.json` | Main branch, check command, board design, and names |
 | `.crew/crew.db` | Committed copy of the database |
 | `.crew/live.db` | The database in use, ignored by Git |
@@ -80,7 +88,7 @@ because agents' worktrees need these files:
 | `AGENTS.md`, `CLAUDE.md` | A pointer to the instructions |
 
 To update crew in a project, wait until no agents are active, run `./crew upgrade PROJECT_PATH` from your
-copy of this repo, and commit the changes. Your tasks and history are kept.
+copy of this repo, and commit and push the changes. Your tasks and history are kept.
 
 In a fresh clone, run `.crew/crew init` once to turn on the hooks and restore the database.
 
@@ -89,6 +97,8 @@ In a fresh clone, run `.crew/crew init` once to turn on the hooks and restore th
 The board shows who is working on what, a timeline of every claim, each
 task by state, and the notes and the latest activity. Select a task or an agent to see its full history. The
 board is read-only and only reachable from your own machine.
+
+A task in review shows who reviews it, or that it waits for a reviewer.
 
 Stops, expired claims, and failed landings stay at the top until they are resolved. A task in progress says
 when its agent was last active, and warns when the claim is about to expire or the agent has gone quiet.
@@ -125,32 +135,54 @@ To stop agents, or start them again, use the following commands:
 .crew/crew stop "Wrong approach"                 # whole team
 .crew/crew stop "Off task" --agent ada           # one agent
 .crew/crew resume                                # needs a terminal, so agents cannot run it
-.crew/crew leave ada                             # release a dead agent's task
+.crew/crew leave ada                             # release a dead agent's task or review
 ```
 
 ## How it works
 
 - **Claims** are atomic, and last as long as the lead decided when it added the task. Nothing else extends
   them. Ten minutes before a claim expires, or after 15 minutes without a sign of life, crew asks the lead to
-  renew the claim or stop the agent. In Claude Code, this wakes the lead when it is idle.
+  renew the claim or stop the agent. Helpers aren't told how much time they have, because agents that see a
+  deadline tend to give up early.
+- **The lead stays informed.** crew tells it at once when it has to decide something, and every three minutes
+  what the others did since the last update, with their notes and reasons. In Claude Code, this arrives after the
+  lead's current step. In an interactive session, it also wakes the lead when it is idle. Anywhere else, such as
+  in `claude -p`, the lead runs `crew watch`, which returns when there is news.
+- **Giving up** a task with `crew release` hands it to the lead, with the reason. No helper can claim it until the
+  lead has made it clearer, split it, or left it as it is, and runs `crew requeue`.
 - **Splitting** a task creates subtasks and releases it. The parent is ready again when they are done.
 - **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's
   subtasks wait for them too, and crew refuses any that would deadlock.
-- **Landing** takes a lock, merges main into the agent's branch, runs the check there, then makes a
-  merge commit on main. A conflict or failed check leaves main untouched.
-- **The database is committed by landing**, in the same merge commit as the code. Agents use the
-  ignored `live.db`, so a `git reset` or `git stash` cannot undo the team's state. To save tasks and
-  notes added since the last landing, run `.crew/crew snapshot` and commit the file.
+- **Branches and pull requests belong to tasks**, not to agents. An agent keeps one worktree, and `crew claim`
+  switches it to the task's branch, such as `crew/12-parse-config`. A task keeps its branch: whoever claims it
+  next, after it was given up or returned, continues there. crew then takes the previous agent's worktree off
+  the branch, and leaves its files alone.
+- **Review** starts when the author runs `crew submit` with the number of its pull request. crew then asks the
+  lead who reviews it. The reviewer takes the task with `crew review`, and approves it or sends it back with
+  `crew return`. It lands what it approves only if the lead said that it may. If not, it hands the task back with
+  `crew release`, and the lead lands it. A returned task keeps its branch and pull request. For two minutes, only
+  its author can claim it, and then any helper. Because all agents use your account, and GitHub doesn't let an
+  account approve its own pull request, a verdict is a comment on the pull request.
+- **Landing** takes a lock, and refuses if the reviewer doesn't have the latest commit of the pull request. It
+  merges main into the pull request in the reviewer's worktree, runs the check there, then has GitHub merge the
+  pull request with a merge commit. A conflict or failed check leaves main untouched. If you merged the pull
+  request on GitHub yourself, landing only records that.
+- **The database is saved at the end**, by the lead, with `crew snapshot` and a pull request of its own. Until
+  then, all agents use the ignored `live.db`, so a `git reset` or `git stash` cannot undo the team's state.
 - **Every action** is recorded in the `events` table, which refuses updates and deletes.
 
 ## Limits
 
 - **Stopping works best in Claude Code.** There, a stopped agent is told at its next tool use, and ended if
   it goes on. Other agents only find out when they run crew. In both cases crew refuses the agent's claims and
-  landings, releases its task, and notes which branch and worktree may hold unfinished work.
+  landings, releases its task or review, and notes which branch and worktree may hold unfinished work.
+- **Reviews are a rule, not a lock.** The instructions tell agents that everything is reviewed, and never by its
+  author. crew has no other way onto main, but an agent with your GitHub account can merge a pull request
+  itself. To have GitHub enforce more, protect the main branch there.
+- **Only GitHub.** crew doesn't work with other hosts, and it doesn't copy comments or test results from GitHub.
 - **The guard and audit log are not a security boundary.** An agent with a shell can bypass Git hooks
   or give a false name. There is no sandbox.
-- **One machine at a time.** If two clones both land work, their copies of `crew.db` conflict.
+- **One machine at a time.** Clones don't share tasks. If two of them save their `crew.db`, the copies conflict.
 - **Tasks and notes become public** if the repo does.
 
 ## Adding actions to the board
@@ -163,8 +195,10 @@ localhost.
 ## Test
 
 ```bash
-grep -o 'def test_[a-z_]*' test_crew.py | cut -c5- | xargs -P 4 -I{} python3 test_crew.py CrewTest.{}
+grep -o 'def test_[a-z_0-9]*' test_crew.py | cut -c5- | xargs -P 4 -I{} python3 test_crew.py CrewTest.{}
 ```
+
+The tests need no network and no GitHub account. The programs in `tools/fake_github` stand in for GitHub.
 
 ## Background
 

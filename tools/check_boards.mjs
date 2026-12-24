@@ -55,6 +55,14 @@ for ago, who, *words in story:
             file.write(words[2])
         subprocess.run("git add -A && git commit -qm work", shell=True, check=True)
         continue
+    if words[0] == "send":  # What the guide tells a helper to do when its work is ready.
+        subprocess.run("git push -q origin HEAD", shell=True, check=True)
+        address = subprocess.run(["gh", "pr", "create", "--title", words[1], "--body", "What changed."], check=True,
+                                 capture_output=True, text=True).stdout
+        words = ["submit", address.strip()]
+    if words[0] == "again":  # And after a review that returned it, with the same pull request.
+        subprocess.run("git push -q origin HEAD", shell=True, check=True)
+        words = ["submit", words[1]]
     refused, sys.argv = words[0] == "refused", ["crew", *(words[1:] if words[0] == "refused" else words)]
     said, failed = io.StringIO(), False
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
@@ -92,7 +100,13 @@ const add = (ago, name, minutes, ...rest) => [
   String(minutes),
   ...rest.map(String),
 ];
-const join_ = (ago, name) => [ago, "lead", "join", name];
+const join_ = (ago, name, ...flags) => [ago, "lead", "join", name, ...flags];
+// The way of a finished task to main: its author sends it to review, and a reviewer lands it.
+const land = (ago, author, reviewer, task, summary) => [
+  [ago + 6, author, "send", summary],
+  [ago + 4, reviewer, "review", String(task)],
+  [ago, reviewer, "land", String(task), summary],
+];
 const file = (ago, who, name, text = "ok\n") => [ago, who, "write", `${name}.txt`, text];
 // [minutes ago, who, command and arguments]. Oldest first.
 const STORY = [
@@ -120,13 +134,16 @@ const STORY = [
   ...["ada", "grace", "alan", "hedy", "katherine", "edsger", "radia", "dennis"].map((name, i) =>
     join_(194 - i / 10, name),
   ),
+  join_(193, "lin", "--reviewer"),
+  join_(193, "kay", "--reviewer"),
   [193, "lead", "assign", "1", "ada", "grace"],
   [190, "ada", "claim", "2"],
   [185, "grace", "claim", "4"],
   [180, "ada", "note", `Quotes inside quotes work. ${HOSTILE}`],
-  file(171, "ada", "parse"),
-  [170, "ada", "land", "Parses all 214 sample files"],
+  file(177, "ada", "parse"),
+  ...land(170, "ada", "lin", 2, "Parses all 214 sample files"),
   [165, "grace", "release", "Needs the external id, which #999 was to add"],
+  [163, "lead", "requeue", "4"],
   [160, "dennis", "claim", "9"],
   [150, "dennis", "done", "The old keys were already gone"],
   [149, "dennis", "leave"],
@@ -134,36 +151,65 @@ const STORY = [
   [130, "hedy", "split", "Read the stock feed", "Write the stock table", "Alert when a count is negative"],
   [125, "lead", "stop", "Wrong branch", "--agent", "grace"],
   [122, "person", "resume", "grace"],
+  [121, "lead", "add", "Round the totals to whole cents", "--minutes", "30"],
+  [121, "lead", "add", "Show the delivery date", "--minutes", "30"],
+  [121, "lead", "add", "Sort the shops by name", "--minutes", "30"],
   [118, "katherine", "claim", "15"],
-  file(101, "katherine", "stock"),
-  [100, "katherine", "land", "Reads the feed every 5 minutes"],
+  file(107, "katherine", "stock"),
+  ...land(100, "katherine", "kay", 15, "Reads the feed every 5 minutes"),
+  // The lead reviews too: it returns this one once, and then lands it.
+  [98, "alan", "claim", "18"],
+  file(92, "alan", "cents"),
+  [90, "alan", "send", "Rounds half to even"],
+  [89, "hedy", "claim", "20"],
+  [88, "lead", "review", "18"],
+  [84, "lead", "return", "18", "The cents of a refund are still wrong"],
+  [83, "alan", "claim", "18"],
+  file(78, "alan", "cents", "refunds\n"),
+  [77, "alan", "again", "36"],
+  [76, "lead", "review", "18"],
+  [73, "lead", "land", "18", "Rounds half to even, refunds too"],
   [70, "alan", "claim", String(T.pdf)],
+  file(66, "hedy", "shops"),
+  [65, "hedy", "send", "Sorts without regard to case"],
   [60, "hedy", "claim", String(T.rates)],
   [55, "hedy", "note", "Two sources disagree. I am comparing them."],
   [48, "edsger", "claim", String(T.html)],
+  [45, "katherine", "claim", "19"],
   [40, "grace", "claim", "3"],
   [30, "lead", "stop", "Rewriting the page from scratch", "--agent", "edsger"],
   [29, "lead", "note", "Start again from main, and keep the change small.", "--task", String(T.html)],
+  file(26, "katherine", "delivery"),
+  [25, "katherine", "send", "In the time zone of the customer"],
   [22, "radia", "claim", "--any", "16"],
   [20, "ada", "claim", "--any", String(T.size)],
   [18, "lead", "renew", String(T.pdf), "45"],
   [15, "katherine", "claim", "--any", "4"],
+  [12, "lead", "review", "20"],
   [10, "person", "note", "Accounting is back on Monday.", "--task", String(T.books)],
-  file(5, "ada", "FAILS"),
-  [4, "ada", "refused", "land", "Limit is 20 MB"],
+  file(9, "ada", "FAILS"),
+  [8, "ada", "send", "Limit is 20 MB"],
+  [6, "lin", "review", String(T.size)],
+  [4, "lin", "refused", "land", String(T.size), "Limit is 20 MB"],
+  [3, "ada", "claim", "--any", "17"],
   [2, "alan", "status"],
   [1, "grace", "status"],
   file(1, "katherine", "twice"),
+  [1, "katherine", "send", "Skips 1,204 duplicates"],
+  [0.5, "kay", "review", "4"],
 ];
 
 export async function startProject() {
   const root = mkdtempSync("/var/tmp/crew-check-boards-"),
     project = join(root, "shop"),
     hold = join(root, "hold"),
+    github = join(root, "github"), // tools/fake_github keeps the other side of the project here.
     running = [];
   const env = {
     ...process.env,
     HOLD: hold,
+    FAKE_GITHUB: github,
+    PATH: `${join(SOURCE, "tools/fake_github")}:${process.env.PATH}`,
     GIT_CONFIG_GLOBAL: "/dev/null",
     ...Object.fromEntries(
       ["AUTHOR", "COMMITTER"].flatMap(role => [
@@ -172,7 +218,7 @@ export async function startProject() {
       ]),
     ),
   };
-  for (const name of ["CLAUDECODE", "AI_AGENT"]) delete env[name];
+  for (const name of ["CLAUDECODE", "AI_AGENT", "GIT_SSH", "GIT_SSH_COMMAND"]) delete env[name];
   const run = (cwd, command, args, more = {}) => {
     const { status, stdout, stderr, error } = spawnSync(command, args, {
       cwd,
@@ -195,6 +241,8 @@ export async function startProject() {
   try {
     mkdirSync(project);
     run(project, "git", ["init", "-qb", "main"]);
+    run(project, "git", ["init", "-qb", "main", "--bare", join(github, "owner/shop.git")]);
+    run(project, "git", ["remote", "add", "origin", "git@github.com:owner/shop.git"]);
     // A landing fails if there is a file that says so, and takes as long as the file "hold" is there.
     run(SOURCE, "python3", [
       "crew",
@@ -205,13 +253,14 @@ export async function startProject() {
     ]);
     run(project, "git", ["add", "-A"]);
     run(project, "git", ["commit", "-qm", "Start"]);
+    run(project, "git", ["push", "-q", "origin", "main"]);
     run(project, "python3", ["-c", DRIVER, project], { input: JSON.stringify(STORY) });
     writeFileSync(hold, "");
     const crew = join(project, ".crew/crew"),
       port = await freePort();
     running.push(
-      spawn(crew, ["land", "Skips 1,204 duplicates"], {
-        cwd: join(project, ".crew/worktrees/katherine"),
+      spawn(crew, ["land", "4", "Skips 1,204 duplicates"], {
+        cwd: join(project, ".crew/worktrees/kay"),
         env: { ...env, AI_AGENT: "1" },
         stdio: "ignore",
       }),
@@ -235,7 +284,13 @@ export async function startProject() {
       state,
       stop,
       project,
-      act: (who, ...args) => run(project, crew, args, who === "lead" ? { env: { AI_AGENT: "1" } } : {}),
+      act: (who, ...args) =>
+        run(
+          ["lead", "person"].includes(who) ? project : join(project, ".crew/worktrees", who),
+          crew,
+          args,
+          who === "person" ? {} : { env: { AI_AGENT: "1" } },
+        ),
     };
   } catch (error) {
     await stop();
@@ -378,7 +433,9 @@ async function openPage(send, pages) {
           { name: "prefers-reduced-motion", value: "reduce" },
         ],
       });
-      await sleep(60); // The page hears of it a moment later.
+      // The page hears of it a moment later, and draws what it heard in the frame after that.
+      await page.until(`matchMedia("(prefers-color-scheme: dark)").matches === ${dark}`, "the colours of the system");
+      await page.js("new Promise(done => requestAnimationFrame(() => setTimeout(done, 60)))");
     },
     picture: async (format = "png") =>
       (await call("Page.captureScreenshot", { format, ...(format === "webp" ? { quality: 90 } : {}) })).data,
@@ -398,12 +455,14 @@ const SAID = {
   "": [
     /edsgerstoppedbyleadat\d\d:\d\d,3\dmago:rewritingthepagefromscratch/,
     /hedy'sclaimon#10expired2\dmago\.anyonecanclaimit\./,
-    /adafailedtoland#12\dmago:checkfailedwithexitcode1;nothingwasmerged/,
+    /linfailedtoland#12\dmago:checkfailedwithexitcode1;nothingwasmerged/,
     /active[234]mago/,
     /claimexpiresin[2345]m/,
     /quiet2\dm/,
     /keepthepublicapiasitis\.<b>read<\/b>thenotesof#999first\./,
     /accountingisbackonmonday/,
+    /inreview/,
+    /waitingforareviewer/,
   ],
   "#task-1": [/-<script>window\.hacked=1<\/script>staystext/, /#999doesnotexist,and#2does/, /1of3/],
   "#task-2": [
@@ -412,17 +471,21 @@ const SAID = {
     /landed/,
   ],
   "#task-3": [/active[123]mago,[2345]mof45mleft/, /inprogress/, /parsethecsvfiles/],
-  "#task-4": [/claimhelduntillandingends/, /released/],
+  "#task-4": [/inreviewfor/, /released/],
   "#task-5": [/active[234]mago,2\dmof1hleft/, /leadgavealan45moreminutesforthistask/, /loadtestattwicethepeak/],
   "#task-6": [/startagainfrommain,andkeepthechangesmall/],
   "#task-10": [/expired2\dmago/, /hedy/, /twosourcesdisagree/],
+  "#task-12": [/inreviewfor/, /author:?ada/, /reviewer:?lin/],
+  "#task-18": [/author:?alan/, /reviewer:?lead/, /returned:?once/, /thecentsofarefundarestillwrong/],
+  "#task-19": [/inreview/, /author:?katherine/, /reviewer:?waitingforareviewerfor2\dm/],
+  "#task-20": [/inreviewfor/, /author:?hedy/, /reviewer:?lead/],
   "#task-9999": [/thereisnotask#9999\./],
   "#agent-ada": [
-    /crew\/ada/,
+    /crew\/17-alert-when-a-count-is-negative/,
     /1taskdone|taskdone1|tasksdone1/,
-    /failedlanding|failedtoland/,
+    /sent#12.*toreview:pr39/,
     /active\dmago/,
-    /2\dmof45mleft/,
+    /5\dmof1hleft/,
   ],
   "#agent-alan": [/leadgavealan45moreminutesfor#5/, /2\dmof1hleft/],
   "#agent-edsger": [/stoppedbylead/, /rewritingthepagefromscratch/],
@@ -439,6 +502,7 @@ const HISTORIES = [
   "task=6",
   "task=12",
   "task=13",
+  "task=18",
   "agent=ada",
   "agent=grace",
   "agent=lead",
@@ -534,6 +598,51 @@ async function checkDesign(name, { board, browser, folder }) {
     await page.js(`window.hacked === undefined && !document.querySelector("main :is(img, script)")`),
   );
 
+  // Reviews
+  for (const [who, role] of [
+    ["lin", "Reviewer"],
+    ["lead", "Lead"],
+  ])
+    check(
+      `the overview has ${who} among the agents, as ${role}`,
+      await page.js(`(() => {
+        const named = [...document.querySelectorAll("[data-tip], [aria-label]")].map(node => (node.dataset.tip || "") + "\\n" + (node.getAttribute("aria-label") || ""));
+        return Boolean(document.querySelector('main a[href="#agent-${who}"]')) && named.some(text => /\\b${who}\\b/.test(text) && /\\b${role}\\b/.test(text));
+      })()`),
+    );
+  check(
+    "the overview shows no branch",
+    await page.js(
+      `!data.tasks.some(t => t.branch && [...document.querySelectorAll("main *")].some(node => node.childNodes.length === 1 && node.textContent.trim() === t.branch))`,
+    ),
+  );
+  const byId = id => state.tasks.find(t => t.id === id),
+    opened = `target="_blank"][rel~="noopener"]`;
+  await attempt("a connection between author and reviewer links to the pull request", async () => {
+    const { pr, branch } = byId(12);
+    await page.until(
+      `[...document.querySelectorAll('main a[href="${state.repo}/pull/${pr}"][${opened}')].some(node => {
+        node.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+        const tip = document.getElementById("tip").textContent;
+        return ["#12 ", "ada", "lin", "PR ${pr}", "${branch}"].every(part => tip.includes(part));
+      })`,
+      "a link with a tooltip",
+      2000,
+    );
+  });
+  await attempt("a finished task links to its branch, its pull request and its commit on GitHub", async () => {
+    const { pr, branch } = byId(18),
+      { commit_sha } = state.landed.find(l => l.task === 18);
+    await page.js(`void (location.hash = "task-18")`);
+    for (const path of [`tree/${branch}`, `pull/${pr}`, `commit/${commit_sha}`])
+      await page.until(`document.querySelector('main a[href="${state.repo}/${path}"][${opened}')`, path, 2000);
+  });
+  await attempt("a branch is no link before there is a pull request", async () => {
+    await page.js(`void (location.hash = "task-3")`);
+    await page.until(`${TEXT}.includes("${byId(3).branch}")`, "the branch", 2000);
+    check("nothing on GitHub yet", await page.js(`!document.querySelector('main a[href*="/tree/${byId(3).branch}"]')`));
+  });
+
   // Every design takes its sentences from words.js, so all six say the same if each says exactly that.
   for (const which of HISTORIES) {
     const [kind, value] = which.split("=");
@@ -556,11 +665,11 @@ async function checkDesign(name, { board, browser, folder }) {
     await page.js(`void (location.hash = "board")`);
     await page.until(`document.querySelector('a[href="#agent-ada"]')`, "a link to ada");
     await page.js(`document.querySelector('a[href="#agent-ada"]').click()`);
-    await page.until(`/crew\\/ada/.test(${TEXT})`, "the page of ada");
+    await page.until(`/crew\\/17-alert/.test(${TEXT})`, "the page of ada");
     await page.js(`document.querySelector('a[href="#task-12"]').click()`);
     await page.until(`location.hash === "#task-12" && /addedby/.test(${TEXT})`, "the page of task 12");
     await page.js("history.back()");
-    await page.until(`location.hash === "#agent-ada" && /crew\\/ada/.test(${TEXT})`, "the page of ada again");
+    await page.until(`location.hash === "#agent-ada" && /crew\\/17-alert/.test(${TEXT})`, "the page of ada again");
     await page.js("history.back()");
     await page.until(
       `!/^#(task|agent)-/.test(location.hash) && !/back to the board/i.test(document.body.innerText)`,
@@ -573,7 +682,8 @@ async function checkDesign(name, { board, browser, folder }) {
       const key = await page.js(`(() => {
         const node = [...document.querySelectorAll('a[href="${link}"][data-key]')].find(x => x.checkVisibility());
         node.focus();
-        node.click();
+        location.hash = node.hash;
+        redraw(); // As when news arrives before the page hears of it.
         return node.dataset.key;
       })()`);
       await page.until(
@@ -585,7 +695,7 @@ async function checkDesign(name, { board, browser, folder }) {
       await page.key("Escape", "Escape", 27);
       await page.until(
         `location.hash === "#board" && document.activeElement.dataset.key === "${key}"`,
-        `the link to ${link}`,
+        `the link to ${link}, ${key}`,
       );
     }
   });
@@ -837,6 +947,8 @@ async function main() {
 
     // Many problems share lines, and the page still fits.
     for (const name of ["radia", "alan"]) board.act("lead", "stop", "Going in circles", "--agent", name);
+    board.act("lead", "return", "20", "Écija comes after Zamora"); // And a returned task says so until it is sent again.
+    board.act("ada", "release", "It does not say how many is too many"); // And one that was given back waits for the lead.
     for (const name of names) {
       const { page, check, attempt, open } = done.get(name);
       await open();
@@ -846,10 +958,28 @@ async function main() {
           "3 agents stopped",
         ),
       );
+      await attempt("a returned task that is free again says that it was returned", () =>
+        page.until(`/returned(\\d+sago|,)/.test(${TEXT})`, "the words", 2000),
+      );
+      await attempt("a task that was given back waits for the lead", () =>
+        page.until(`/waitingforthelead/.test(${TEXT})`, "the words", 2000),
+      );
       check(
         "fits the window with many problems",
         await page.js("document.documentElement.scrollHeight <= innerHeight"),
       );
+      if (folder)
+        writeFileSync(join(folder, `${name}-problems.webp`), Buffer.from(await page.picture("webp"), "base64"));
+      await open("#task-17");
+      await attempt("the page of a task that was given back says so, and why", () =>
+        page.until(
+          `/waitingforthelead/.test(${TEXT}) && /itdoesnotsayhowmanyistoomany/.test(${TEXT}) && !/waitingfor(null|undefined|\\.)/.test(${TEXT})`,
+          "the words",
+          2000,
+        ),
+      );
+      if (folder)
+        writeFileSync(join(folder, `${name}-given-back.webp`), Buffer.from(await page.picture("webp"), "base64"));
     }
     let failed = 0;
     for (const name of names) {

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Stands in for ssh, for tests without a network. Git runs `ssh [OPTIONS] git@github.com "git-upload-pack 'owner/name.git'"`,
+# and this runs that command on the bare repo at $FAKE_GITHUB/owner/name.git. See gh in this folder.
+set -euo pipefail
+cd "$FAKE_GITHUB"
+eval "${*: -1}"

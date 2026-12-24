@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The team's run that the live demo plays: 12 agents, one release, about four hours.
+"""The team's run that the live demo plays: a lead, 12 helpers and 3 reviewers, one release, about four hours.
 
     python3 tools/demo.py > replay.json     the whole run, as small steps from an empty board
     python3 tools/demo.py --at 1:32:10      exactly what the board shows 1 h 32 min 10 s in
@@ -7,8 +7,9 @@
 
 The script below decides what each agent does and how long it takes. Everything else is crew itself:
 every action runs the real command in a real Git repository, with the clock under control, and the
-output comes from crew's own board_state. So a task is claimed, expires, waits or lands here only if
-crew's rules say so. The same script always gives the same run, down to the commit hashes.
+output comes from crew's own board_state. So a task is claimed, expires, waits, is returned or lands
+here only if crew's rules say so. Only GitHub is not real: tools/fake_github stands in for it. The
+same script always gives the same run, down to the commit hashes.
 
 To get the state at any moment of the run:
 - From Python, call states([SECONDS, ...]), which plays the run and asks crew at each of those times.
@@ -40,10 +41,13 @@ from pathlib import Path
 
 START = 1796720400  # Tuesday 8 December 2026, 09:00 UTC
 PROJECT = "shop"
+REPO = f"example/{PROJECT}"  # Only exists in tools/fake_github, so the board gets no address to link to.
+FAKE_GITHUB = Path(__file__).resolve().parent / "fake_github"
+FIRST_PR = 212  # The project is older than this run. Higher than every task, so nobody takes one for the other.
 CHECK = "! grep -rq FAILS src"  # A task fails its check here by really committing a file that says so.
 TIGHT = ("Index invoices by customer", "Rebuild a shard without downtime", "Write one entry per change", "Load test at twice the peak")
-PACE = 1.3  # Stretches or shrinks the time that all work takes.
-LIVELY = "1:58:30"  # Where the demo opens.
+PACE = 1.1  # Stretches or shrinks the time that all work takes.
+LIVELY = "1:30:30"  # Where the demo opens.
 
 # The plan. Each task is (title, body, titles it comes after), and the lists under it are its subtasks.
 PLAN = [
@@ -96,27 +100,37 @@ LATER = ("Polish", "Work that needs none of the open branches, for everyone who 
 ASSIGN = [("Billing", "ada grace edsger"), ("Search", "alan margaret"), ("Accounts", "barbara radia hedy"),
           ("Catalog import", "donald ken linus"), ("Admin console", "dennis")]
 TEAM = "ada grace alan edsger barbara donald radia ken margaret dennis hedy linus".split()
+REVIEWERS = "katherine niklaus frances".split()  # The lead starts each one when a task waits and the others are busy.
+
+# What wakes someone who has nothing to do, by role.
+NEWS = {"helper": {"land", "done", "split", "release", "requeue", "after", "add", "resume", "return"}, "reviewer": {"submit", "release"}}
+NEWS["lead"] = NEWS["helper"] | NEWS["reviewer"]
 
 
-def task(minutes, summary, notes=(), split=(), think=6, code=True, **story):
+def task(minutes, summary, notes=(), split=(), think=6, code=True, by=None, asks=None, **story):
     """How one task goes. Notes are (share of the way through, text). A split task is first read for
-    `think` minutes and split. Its minutes are then for the wrap-up, once its subtasks are done."""
+    `think` minutes and split. Its minutes are then for the wrap-up, once its subtasks are done. What else
+    can happen: `by` is who reviews it, if not a reviewer; `asks` is what its author tells the reviewer; and
+    `returned` is (minutes to fix it, the reason, what the author says when it is fixed)."""
     return types.SimpleNamespace(minutes=minutes, summary=summary, notes=notes, split=split, think=think,
-                                 code=code, story=story)
+                                 code=code, by=by, asks=asks, story=story)
 
 
 WORK = {
     # Billing
     "Number invoices without gaps": task(31, "Invoice numbers come from a locked sequence per legal entity", [
         (.4, "SELECT max(number) + 1 races under load. I lock a row in invoice_sequences instead."),
-        (.8, "Credit notes can call next_number() as it is. It takes the document type.")]),
+        (.8, "Credit notes can call next_number() as it is. It takes the document type.")], by="lead"),
     "Prorate plan changes mid-cycle": task(9, "Plan changes show the credit and the charge as one amount", split=[
         "Credit the unused days", "Charge the rest of the cycle"]),
     "Credit the unused days": task(24, "Unused days are credited by the second, rounded once", [
         (.5, "Cycles that start on the 31st end on the last day of a short month. Use cycle_end(), not +30 days.")]),
     "Charge the rest of the cycle": task(27, "Upgrades charge the difference for the rest of the cycle"),
     "Verify webhook signatures": task(22, "Webhooks without a valid, recent signature get a 401", [
-        (.5, "The provider signs the raw body. Our middleware parses JSON first, so I read the bytes before it does.")]),
+        (.5, "The provider signs the raw body. Our middleware parses JSON first, so I read the bytes before it does.")],
+        returned=(6, "A signature dated in the future passes. verify() only looks for ones that are too old. Refuse"
+                     " anything more than five minutes ahead too, with a test.",
+                  "Refuses both now, with a test for each side of the five minutes.")),
     "Retry failed charges": task(10, "Failed charges retry four times over two weeks", split=[
         "Space the retries over two weeks", "Stop after a hard decline", "Warn the customer before the last try"]),
     "Space the retries over two weeks": task(29, "Retries on days 1, 3, 7 and 14, at the hour of the first charge"),
@@ -127,7 +141,8 @@ WORK = {
         stopped=(11, "Rewriting the mailer, which is outside its task", 27)),
     "Round tax per region": task(28, "Tax rounds per line or per total, as each region requires", [
         (.55, "Some regions round every line, others only the total. That is now a column in the tax table."),
-    ], fails=(8, "The check found it: three regions round half to even. Fixing the table, not the test.")),
+    ], fails=True, returned=(8, "The check fails on main: three regions round half to even. Correct them in the tax table, not in"
+                                " the test.", "The table is right now, and the test is as it was.")),
     "Issue credit notes": task(26, "Credit notes refer to their invoice and share its sequence", [
         (.5, "A credit note can cover part of an invoice. Bulk refunds should call credit(lines=...).")]),
     "Billing": task(8, "Billing works end to end: invoice, charge, retry, refund"),
@@ -136,7 +151,8 @@ WORK = {
     # Search
     "Tokenize mixed-language titles": task(37, "Titles are split with the ICU word breaker", [
         (.3, "Splitting on spaces keeps a Japanese title as one word, so nothing matches. Moving to ICU."),
-        (.75, "Offsets are in code points, not bytes. Highlighting needs this.")]),
+        (.75, "Offsets are in code points, not bytes. Highlighting needs this.")], by="lead",
+        asks="Please look closely at the offsets. Highlighting builds on them."),
     "Reindex only what changed": task(6, "A price change is searchable in four seconds", split=[
         "Record changes in an outbox", "Apply the outbox in order", "Rebuild a shard without downtime"]),
     "Record changes in an outbox": task(22, "Product writes and their outbox rows commit together"),
@@ -171,9 +187,12 @@ WORK = {
     "Spend a code once": task(4, "A spent code is refused, even in two tabs at once", split=[
         "Refuse a code that is spent", "Tell the owner when a code is used"], think=10),
     "Refuse a code that is spent": task(18, "Spending a code is one atomic update", [
-        (.5, "Two tabs could spend the same code. The UPDATE now says WHERE used_at IS NULL, and I check the row count.")]),
+        (.5, "Two tabs could spend the same code. The UPDATE now says WHERE used_at IS NULL, and I check the row count.")],
+        by="lead", asks="The test runs two sign-ins at once. Please check that it really overlaps them."),
     "Tell the owner when a code is used": task(15, "An email goes out when a recovery code is used"),
-    "Remember this device for 30 days": task(22, "Trusted devices skip the second step for 30 days"),
+    "Remember this device for 30 days": task(22, "Trusted devices skip the second step for 30 days", returned=(
+        7, "Changing the password does not forget the trusted devices, so a thief stays signed in. Clear them in"
+           " change_password(), and test it.", "change_password() clears them now, and the test covers it.")),
     "Export my data": task(34, "People can download their orders, addresses and messages", [
         (.5, "Large accounts took minutes to collect. The archive is now written in parts as the rows arrive.")]),
     "Accounts": task(8, "Sign-in, sessions and export pass on every supported browser"),
@@ -184,7 +203,9 @@ WORK = {
         (.6, "Quoted fields can contain line breaks, so one row is not always one line. The reader yields both numbers.")]),
     "Map columns to product fields": task(32, "Columns are guessed from the header and remembered per merchant"),
     "Report bad rows by line number": task(24, "Bad rows are listed with line number and reason", [
-        (.5, "Excel writes a byte order mark, so the first column never matched. The reader now strips it.")]),
+        (.5, "Excel writes a byte order mark, so the first column never matched. The reader now strips it.")], returned=(
+        5, "After a field with a line break, the line numbers are too low. Use the number that the reader yields, not a"
+           " count of rows.", "Uses the reader's number now. The test file has a field over three lines.")),
     "Resume an import after a crash": task(33, "An import continues from its last committed batch", [
         (.5, "Checkpoints commit in the same transaction as the rows. A crash in between is no longer possible.")]),
     "Skip duplicates by external id": task(27, "Duplicates are skipped by external id, last row wins", [
@@ -200,7 +221,7 @@ WORK = {
     "Filter by person and date": task(22, "The audit trail filters by person, date and record"),
     "Refund orders in bulk": task(30, "Up to 500 orders are refunded after a preview", [
         (.5, "The provider allows 25 refunds a second. The job slows down to 20 and shows its progress.")],
-        ),
+        by="person", asks="Safe to run twice: each refund has a key of its own, so the provider ignores repeats."),
     "Edit feature flags": task(29, "Flags can be set per customer or for a share of traffic", [
         (.4, "Flags are cached for 10 seconds, so the page says that a change takes a moment.")],
         gives_back=(11, "Needs a decision: may support change a flag in production?",
@@ -220,7 +241,7 @@ WORK = {
         (.85, "2,800 a second for ten minutes. p95 is 180 ms and no errors.")]),
     "Rehearse the database migration": task(25, "The migration takes 3 min 20 s on a copy of production", [
         (.6, "The new index locked the orders table. Built with CONCURRENTLY it takes longer and blocks nothing.")],
-        touches="docs-index", conflicts=(5, "We both added a line to the docs index. Kept both.")),
+        touches="docs-index", conflicts=(3, "Both tasks added a line to the docs index. I kept both.")),
     "Roll back and forward again": task(23, "Old and new code both run on the new schema"),
     "Pass with keyboard and screen reader": task(26, "Checkout, account and search work without a mouse", [
         (.5, "The two-factor field did not announce its error. It is now linked to the field.")]),
@@ -229,17 +250,16 @@ WORK = {
     "Polish": task(4, "Keyboard, slow phones and the upgrade guide are covered"),
     "Write the release notes": task(15, "Release notes for shoppers, merchants and support", touches="docs-index"),
     "Release candidate": task(5, "Every release check passes on main", [
-        (.6, "All five checks pass on the same commit. Nothing is left open.")]),
+        (.6, "All five checks pass on the same commit. Nothing is left open.")], by="lead"),
     "Ship 2.0": task(4, "Storefront 2.0"),
 }
 
 
-def load_crew():
-    """The crew program as a module. It has no .py ending, so it needs an explicit loader."""
-    path = str(Path(__file__).resolve().parent.parent / "crew")
-    loader = SourceFileLoader("crew_program", path)
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("crew_program", loader))
-    # Loading a module normally leaves a compiled copy beside it. This is a program, so do not.
+def load_program(path):
+    """A program as a module. It has no .py ending, so it needs an explicit loader."""
+    loader = SourceFileLoader(f"{path.name}_program", str(path))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    # Loading a module normally leaves a compiled copy beside it. These are programs, so do not.
     before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
     try:
         loader.exec_module(module)
@@ -257,14 +277,14 @@ def seconds(text):
 class Landing(threading.Thread):
     """One `crew land`, which waits in the middle of its check so that others can act meanwhile."""
 
-    def __init__(self, team, name, summary):
+    def __init__(self, team, *command):
         super().__init__(daemon=True)
-        self.team, self.name_, self.summary, self.error = team, name, summary, None
+        self.team, self.command, self.error = team, command, None
         self.paused, self.go_on = threading.Event(), threading.Event()
 
     def run(self):
         try:
-            self.team.command(self.name_, "land", self.summary)
+            self.team.command(*self.command)
         except BaseException as error:  # Raised again on the main thread, by step().
             self.error = error
         self.paused.set()
@@ -276,6 +296,7 @@ class Landing(threading.Thread):
     def step(self):
         """Runs until the check starts or the landing is over. Only one thread ever runs at a time."""
         self.paused.clear()
+        self.team.date_commits()
         self.go_on.set() if self.ident else self.start()
         self.paused.wait()
         if self.error:
@@ -287,21 +308,38 @@ class Run:
     """Plays the script. Agents are generators that yield how many seconds until they act again."""
 
     def __init__(self, folder, probes=()):
-        self.crew, self.root = load_crew(), Path(folder) / PROJECT
-        self.random = random.Random(11)
-        self.now, self.order, self.queue, self.waiting = 0, itertools.count(), [], []
-        self.steps, self.moments, self.landing, self.ids, self.begun = [], [], None, {}, set()
+        self.crew, self.root, self.github = load_program(FAKE_GITHUB.parents[1] / "crew"), Path(folder) / PROJECT, Path(folder) / "github"
+        self.random = random.Random(12)
+        self.now, self.order, self.queue, self.waiting = 0, itertools.count(), [], {}
+        self.steps, self.moments, self.landing, self.ids, self.begun, self.returned = [], [], None, {}, set(), set()
         self.probes, self.answers = sorted(probes), {}
         self.board = self.stopped = None
-        self.fake_clock_and_check()
+        self.fake_the_world()
 
     # What crew sees of the world
 
-    def fake_clock_and_check(self):
+    def fake_the_world(self):
+        program = load_program(FAKE_GITHUB / "gh")
+
+        def gh(command, cwd):
+            """Runs the stand-in for gh right here, because starting it hundreds of times takes a minute."""
+            output, before = io.StringIO(), (os.getcwd(), sys.argv)
+            os.chdir(cwd)
+            sys.argv = command
+            try:
+                with contextlib.redirect_stdout(output):
+                    program.main()
+            except program.Refused as refusal:
+                return subprocess.CompletedProcess(command, 1, output.getvalue(), str(refusal))
+            finally:
+                os.chdir(before[0])
+                sys.argv = before[1]
+            return subprocess.CompletedProcess(command, 0, output.getvalue(), "")
+
         def run(command, **options):
             if options.get("shell"):
                 self.landing.wait_for_check()
-            return subprocess.run(command, **options)
+            return gh(command, options["cwd"]) if command[0] == "gh" else subprocess.run(command, **options)
 
         def write_program(folder):
             # Agents' worktrees must hold crew, but its text would change every hash with each edit to it.
@@ -309,8 +347,8 @@ class Run:
 
         write_snapshot = self.crew.write_snapshot
 
-        def write_same_snapshot(db, path, change=None):
-            write_snapshot(db, path, change)
+        def write_same_snapshot(db, path):
+            write_snapshot(db, path)
             data = bytearray(path.read_bytes())
             data[96:100] = bytes(4)  # The version of SQLite that wrote the file. Nothing reads it.
             path.write_bytes(data)
@@ -327,6 +365,8 @@ class Run:
         self.crew.subprocess = types.SimpleNamespace(run=run)
         self.crew.copy_program = write_program
         self.crew.write_snapshot = write_same_snapshot
+        # During a landing, crew notes a sign of life every 20 seconds of real time, which has no meaning here.
+        self.crew.show_life = lambda crew: contextlib.nullcontext()
 
     def command(self, who, *words):
         """Runs one crew command the way an agent does, from its own worktree."""
@@ -335,16 +375,25 @@ class Run:
         os.environ.pop("CLAUDECODE", None)
         if who != "person":
             os.environ["CLAUDECODE"] = "1"
-        os.environ["GIT_AUTHOR_DATE"] = os.environ["GIT_COMMITTER_DATE"] = f"{START + self.now} +0000"
+        self.date_commits()
         crew, args = self.crew.Crew(), self.crew.parse([str(word) for word in words])
         args.function(crew, args)
         return crew
 
     def git(self, cwd, *args):
-        os.environ["GIT_AUTHOR_DATE"] = os.environ["GIT_COMMITTER_DATE"] = f"{START + self.now} +0000"
+        self.date_commits()
         return self.crew.git(cwd, *args)
 
+    def date_commits(self):
+        os.environ["GIT_AUTHOR_DATE"] = os.environ["GIT_COMMITTER_DATE"] = f"{START + self.now} +0000"
+
     def set_up(self):
+        # From here on, `gh` and `ssh` are the ones in tools/fake_github.
+        os.environ.update(PATH=f"{FAKE_GITHUB}{os.pathsep}{os.environ['PATH']}", FAKE_GITHUB=str(self.github))
+        there = self.github / f"{REPO}.git"
+        there.mkdir(parents=True)
+        there.with_suffix(".json").write_text(json.dumps({FIRST_PR - 1: {"branch": "earlier", "state": "MERGED"}}))
+        self.git(there, "init", "-q", "--bare", "-b", "main")
         (self.root / "src").mkdir(parents=True)
         (self.root / "src/docs-index").write_text("start\n")
         self.git(self.root, "init", "-q", "-b", "main")
@@ -353,24 +402,27 @@ class Run:
         self.git(self.root, "add", ".")
         self.git(self.root, "commit", "-qm", "Start")
         # For speed: the hooks only stop commands that bypass crew, which nothing here does, and there is no need
-        # to wait for the disk, because all of this is deleted at the end.
+        # to wait for the disk or to tidy up, because all of this is deleted at the end.
         self.git(self.root, "config", "core.hooksPath", "/dev/null")
-        self.git(self.root, "config", "core.fsync", "none")
+        for repo in (self.root, there):
+            self.git(repo, "config", "core.fsync", "none")
+            self.git(repo, "config", "maintenance.auto", "false")
+        self.git(there, "config", "receive.autogc", "false")
+        self.git(self.root, "remote", "add", "origin", f"git@github.com:{REPO}.git")
+        self.git(self.root, "push", "-q", "-u", "origin", "main")
         self.board = self.crew.Crew()
 
     # The clock
 
     def play(self):
         self.set_up()
-        self.leader = self.lead()
-        self.start(self.leader)
+        self.start(self.lead())
         self.record()
         while self.queue:
             at, _, actor, news = heapq.heappop(self.queue)
             if news and actor not in self.waiting:
                 continue  # News came first.
-            if actor in self.waiting:
-                self.waiting.remove(actor)
+            self.waiting.pop(actor, None)
             self.pass_time(at)
             self.now = at
             version, last = self.version(), self.last_event()
@@ -379,10 +431,10 @@ class Run:
                 continue  # The agent only looked.
             changes = [row["action"] for row in self.board.db.execute(
                 "SELECT action FROM events WHERE id > ?", (last,))]
-            if {"land", "done", "split", "release", "after", "add", "resume"} & set(changes):
-                for waiting in self.waiting:
-                    self.schedule(waiting, 2 if waiting is self.leader else self.random.randint(15, 140))
-                self.waiting.clear()
+            for waiting, (who, _) in list(self.waiting.items()):
+                if NEWS[who] & set(changes):
+                    self.schedule(waiting, 2 if who == "lead" else self.random.randint(15, 140))
+                    del self.waiting[waiting]
             self.record()
         self.pass_time(self.now + 1)
         return self
@@ -402,8 +454,8 @@ class Run:
 
     def act(self, actor):
         wait = next(actor, None)
-        if isinstance(wait, tuple):  # Wait for something to change, but not for longer than this.
-            self.waiting.append(actor)
+        if isinstance(wait, tuple):  # Wait for news that matters to this role, but not for longer than this.
+            self.waiting[actor] = wait
             self.schedule(actor, wait[1], news=True)
         elif wait is not None:
             self.schedule(actor, wait)
@@ -423,12 +475,16 @@ class Run:
         while self.probes and self.probes[0] <= last:
             self.now = self.probes.pop(0)
             events = self.board.db.execute("SELECT DISTINCT agent, task FROM events").fetchall()
-            self.answers[self.now] = {"state": self.crew.board_state(self.board), "history": {
+            self.answers[self.now] = {"state": self.look(), "history": {
                 f"{kind}={value}": self.crew.board_history(self.board, {kind: value})
                 for kind in ("agent", "task") for value in sorted({row[kind] for row in events} - {None})}}
 
     def record(self):
-        self.steps.append((self.now, self.crew.board_state(self.board)))
+        self.steps.append((self.now, self.look()))
+
+    def look(self):
+        """What the board shows now. The project is not on GitHub, so its address would lead nowhere."""
+        return {**self.crew.board_state(self.board), "repo": None}
 
     def moment(self, name, about):
         """Marks a key moment, once."""
@@ -478,45 +534,48 @@ class Run:
             self.command("lead", "join", name)
             self.start(self.helper(name), 95 - i * 2 + self.random.randint(0, 50))
             yield self.random.randint(4, 8)
+        self.start(self.lead_reviews())
+        self.start(self.start_reviewers())
         yield 6
         for title, names in ASSIGN:
             self.command("lead", "assign", self.ids[title], *names.split())
             yield 3
         while not {"Two-factor sign-in", "Reindex only what changed"} <= self.begun:
-            yield ("news", 60)
+            yield ("lead", 60)
         yield 5
         self.command("lead", "assign", self.ids["Two-factor sign-in"], "radia")
         self.command("lead", "assign", self.ids["Reindex only what changed"], "margaret", "alan")
         while "Recovery codes" not in self.begun or not self.board.db.execute(
                 "SELECT 1 FROM subtasks WHERE parent = ?", (self.ids["Recovery codes"],)).fetchone():
-            yield ("news", 60)
+            yield ("lead", 60)
         yield 5
         self.command("lead", "assign", self.ids["Recovery codes"], "radia", "hedy")
         self.command("lead", "announce", "Recovery codes and reindexing have the most steps left."
                      " hedy and radia stay on the first, alan and margaret on the second.")
         while not self.is_done("Number invoices without gaps"):
-            yield ("news", 300)
+            yield ("lead", 300)
         self.add("lead", "Leave out products that are sold out", "Merchandising asked for this today.", "Search")
         while not self.is_done("Issue credit notes"):
-            yield ("news", 300)
+            yield ("lead", 300)
         yield 60
         self.command("lead", "announce", "Credit notes are on main. If your area has nothing ready, claim with --any.")
-        while sum(actor is not self.leader for actor in self.waiting) < 3 or not self.stopped:
-            yield ("news", 60)
-        yield from self.add_area(*LATER)
+        while sum(who == "helper" for who, _ in self.waiting.values()) < 3 or not self.stopped:
+            yield ("lead", 60)
+        for _ in self.add_area(*LATER):
+            pass  # All at once, or someone who is waiting claims the area before its subtasks are there.
         areas = [title for title, _, _, children in PLAN if children and title != "Release candidate"] + ["Polish"]
         self.command("lead", "after", self.ids["Release candidate"], *(self.ids[title] for title in areas))
         self.command("lead", "announce", "Three of you are waiting for others, so I added Polish. It needs none of the open"
                      " branches. The release now waits for it too.")
         while not all(self.is_done(title) for title in areas):
-            yield ("news", 300)
+            yield ("lead", 300)
         self.moment("The release opens", "Every area is on main, so all the release checks become ready at once.")
         yield 5
         self.command("lead", "announce", "Every area is on main. Everyone on the release checks now. No new features.")
         for name in TEAM:
             self.command("lead", "assign", self.ids["Release candidate"], name)
         while not self.is_done("Ship 2.0"):
-            yield ("news", 300)
+            yield ("lead", 300)
         self.moment("Everything landed", "The last task is on main. Every task is done.")
         yield 25
         self.command("lead", "announce", "Storefront 2.0 is out. Every task is on main. Thank you, everyone.")
@@ -526,7 +585,7 @@ class Run:
         while not self.is_done("Ship 2.0"):
             if self.now - seen < 240 and not self.board.db.execute(
                     f"SELECT 1 FROM subtasks t WHERE {self.crew.READY}", {"now": START + self.now}).fetchone():
-                yield ("news", 280)  # Nothing to claim. Crew still hears from it every few minutes.
+                yield ("helper", 280)  # Nothing to claim. Crew still hears from it every few minutes.
                 continue
             seen = self.now
             try:
@@ -534,12 +593,97 @@ class Run:
             except self.crew.CrewError as error:
                 if "no task is ready" not in str(error):
                     raise
-                yield ("news", 280)
+                yield ("helper", 280)
                 continue
             held = crew.held()
-            self.git(crew.here, "merge", "-q", "--no-edit", "main")
-            yield from self.work(name, held["id"], held["title"], crew.here)
+            if held["title"] in self.returned:
+                yield from self.fix(name, held, crew.here)
+            else:
+                yield from self.work(name, held["id"], held["title"], crew.here)
             yield self.random.randint(15, 80)
+
+    def lead_reviews(self):
+        """The lead's other half: a few central reviews, one that it asks a person for, and some when they pile up."""
+        asked = None
+        while not self.is_done("Ship 2.0"):
+            if asked and self.now >= asked[1]:
+                yield from self.land("lead", asked[0])
+                asked = None
+            elif task := self.to_review("lead"):
+                yield self.random.randint(20, 50)
+                yield from self.review("lead", task)
+            elif task := not asked and self.to_review(more_than=3):
+                yield from self.review("lead", task)
+            elif task := self.to_review("person"):
+                yield 25
+                self.command("lead", "review", task["id"], "--person")
+                self.moment("A person reviews", "This task moves money, so the lead asks a person to review it.")
+                asked = task, self.now + 10 * 60
+            else:
+                yield ("lead", 60)
+
+    def start_reviewers(self):
+        """The lead starts a reviewer when a task waits for one and all the others are busy."""
+        for name in REVIEWERS:
+            while not self.to_review() or any(who == "reviewer" for who, _ in self.waiting.values()):
+                yield ("lead", 60)
+            yield self.random.randint(10, 30)
+            self.command("lead", "join", name, "--reviewer")
+            self.start(self.reviewer(name), self.random.randint(50, 80))
+            yield 120
+
+    def reviewer(self, name):
+        seen = self.now
+        while not self.is_done("Ship 2.0"):
+            if task := self.to_review():
+                yield from self.review(name, task)
+                seen = self.now
+                yield self.random.randint(10, 40)
+                continue
+            if self.now - seen >= 240:
+                self.command(name, "status")
+                seen = self.now
+            yield ("reviewer", 280)
+
+    def to_review(self, by=None, more_than=0):
+        """The task that has waited longest for this reviewer: the lead, a person, or anyone who joined as a reviewer.
+        With `more_than`, only if more than that many wait."""
+        waiting = self.board.db.execute("SELECT s.* FROM subtasks s WHERE state = 'review' AND owner IS NULL ORDER BY"
+                                        " (SELECT MAX(id) FROM events WHERE task = s.id AND action = 'submit')")
+        waiting = [task for task in waiting.fetchall() if WORK[task["title"]].by == by]
+        return waiting[0] if len(waiting) > more_than else None
+
+    def review(self, who, task):
+        number, title, plan, again = task["id"], task["title"], WORK[task["title"]], task["title"] in self.returned
+        self.command(who, "review", number)
+        self.moment("First review", f"A task is ready, so {who} reviews its pull request. {task['author']}, who wrote it, goes on"
+                                    " with another task.")
+        length = 60 * (4 if again else min(8.5, max(3.5, plan.minutes / 4))) * self.random.uniform(.85, 1.1)
+        yield length / 2
+        self.command(who, "show", number)
+        yield length / 2
+        if "returned" in plan.story and not again:
+            if "fails" in plan.story:
+                yield from self.land(who, task, fails="check failed")
+                self.moment("A check fails", "The check fails, so nothing reaches main. The task goes back with the reason.")
+                yield 40
+            self.returned.add(title)
+            self.command(who, "return", number, plan.story["returned"][1])
+            self.moment("A task is returned", f"{who} found a mistake. The task goes back to be fixed, on the same branch.")
+            return
+        if "conflicts" in plan.story:
+            minutes, note = plan.story["conflicts"]
+            yield from self.land(who, task, fails="does not merge cleanly")
+            self.moment("A conflict", "Two tasks changed the same line. Main stays as it was until the reviewer resolves it.")
+            yield 60 * minutes
+            desk = self.root / ".crew/worktrees" / who
+            with contextlib.suppress(self.crew.CrewError):  # Landing proved that this merge conflicts.
+                self.git(desk, "merge", "-q", "--no-ff", "origin/main")
+            self.commit(desk, plan.story["touches"], "both\n", "Merge main")
+            self.git(desk, "push", "-q", "origin", "HEAD")
+            self.command(who, "note", note)
+            yield 20
+        yield from self.land(who, task)
 
     def idle_area(self, name):
         """Whether nothing is ready in the agent's own area, so that it should look everywhere."""
@@ -572,6 +716,7 @@ class Run:
             self.command(name, "release", question)
             yield 140
             self.command("lead", "note", answer, "--task", number)
+            self.command("lead", "requeue", number)
             return
         if "silent" in story:
             minutes, away, back = story["silent"]
@@ -600,29 +745,23 @@ class Run:
         if not plan.code:
             self.command(name, "done", plan.summary)
             return
-        if "fails" in story:
-            minutes, note = story["fails"]
-            self.commit(here, f"task-{number}", "FAILS\n", title)
-            yield from self.land(name, plan.summary, fails="check failed")
-            self.moment("A check fails", "The check fails, so nothing reaches main. The agent fixes it and lands again.")
-            yield 50
-            self.command(name, "note", note)
-            yield self.around(minutes)
-        self.commit(here, f"task-{number}", f"{title}\n", title)
+        self.commit(here, f"task-{number}", "FAILS\n" if "fails" in story else f"{title}\n", title)
         if "touches" in story:
             self.commit(here, story["touches"], f"{title}\n", "Add it to the index")
-        if "conflicts" in story:
-            minutes, note = story["conflicts"]
-            yield from self.land(name, plan.summary, fails="does not merge cleanly")
-            self.moment("A conflict", "Two agents changed the same line. Main stays as it was until one of them resolves it.")
-            yield self.around(minutes)
-            with contextlib.suppress(self.crew.CrewError):  # Landing proved that this merge conflicts.
-                self.git(here, "merge", "-q", "main")
-            self.commit(here, story["touches"], "both\n", "Merge main")
-            self.command(name, "note", note)
-            yield 20
-        yield from self.land(name, plan.summary)
-        self.moment("First landing", "The first task is done and merged into main.")
+        yield self.random.randint(5, 15)
+        self.git(here, "push", "-q", "-u", "origin", "HEAD")
+        address = self.crew.gh(here, "pr", "create", "--base", "main", "--title", title, "--body", f"Crew task {number}")
+        yield self.random.randint(15, 40)
+        self.command(name, "submit", address.strip(), *([plan.asks] if plan.asks else []))
+
+    def fix(self, name, task, here):
+        """Changes what a reviewer asked for, on the same branch and for the same pull request."""
+        minutes, _, said = WORK[task["title"]].story["returned"]
+        yield self.around(minutes)
+        self.commit(here, f"task-{task['id']}", f"{task['title']}, fixed\n", "Change what the review found")
+        self.git(here, "push", "-q", "-u", "origin", "HEAD")
+        yield 20
+        self.command(name, "submit", task["pr"], said)
 
     def stay_busy(self, name, length, notes):
         """Works for `length` seconds, and runs crew every few minutes. The lead gives it more time if it needs that."""
@@ -669,20 +808,21 @@ class Run:
         self.git(here, "add", ".")
         self.git(here, "commit", "-qm", message)
 
-    def land(self, name, summary, fails=None):
+    def land(self, who, task, fails=None):
         while self.landing:  # Landing takes a lock, so wait for whoever has it.
             yield 5
-        self.landing = Landing(self, name, summary)
+        self.landing = Landing(self, who, "land", task["id"], WORK[task["title"]].summary)
         try:
             self.landing.step()
-            yield self.random.randint(55, 110)
+            yield self.random.randint(40, 80)
             self.landing.step()
         except self.crew.CrewError as error:
             if not fails or fails not in str(error):
                 raise
         else:
             if fails:
-                raise RuntimeError(f"{name}'s landing was meant to fail: {fails}")
+                raise RuntimeError(f"the landing of {task['title']} was meant to fail: {fails}")
+            self.moment("First landing", "The first task passed its review and the check, and is merged into main.")
         finally:
             self.landing = None
 
@@ -759,7 +899,7 @@ def compact(run):
         elif change:
             steps.append([at, change])
     return {"start": START, "length": steps[-1][0] + 20, "open": seconds(LIVELY), "moments": run.moments,
-            "base": {key: base[key] for key in ("designs", "project", "main")}, "steps": steps}
+            "base": {key: base[key] for key in ("designs", "project", "main", "repo")}, "steps": steps}
 
 
 def merge(into, change):

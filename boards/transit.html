@@ -10,15 +10,19 @@
     <script src="/time.js"></script>
     <script src="/common.js"></script>
     <style>
-      /* A metro map. Main is the trunk, each agent is a line, a claim is a stretch of that line, and a
-   landing is where the line joins the trunk. At the now edge each train carries its agent's name. Line colours always travel with a name, and after eight
-   lines they repeat with a white core. Red is kept for things that have gone wrong. */
+      /* A metro map. Every agent is a line, a claim is a stretch of that line, and main is the trunk that all lines run
+   towards. Reviewers have their own lines next to the trunk, edged in ink. When a task is sent to review, a thin track leads
+   from its author's line over to the reviewer's, dotted for as long as it waits. There it keeps its author's colour inside
+   the ink, and a landing is where it joins the trunk. At the now edge each train carries its agent's name. Line colours
+   always travel with a name, and after eight lines they repeat with a white core. Red is kept for things that have gone
+   wrong. */
       :root {
         color-scheme: light;
         --ground: #ffffff;
         --zone: #eff1f6;
         --page: #dfe3ec;
         --rule: #d5dae5;
+        --rail-off: #d5dae5;
         --hover: #e9edf6;
         --ink: #14172b;
         --ink-2: #565c74;
@@ -75,23 +79,7 @@
         background: var(--ink);
         color: var(--ground);
       }
-      [data-theme="dark"] :is(.plate.none, .band.boss) {
-        --l: var(--ink);
-        --t: var(--ground);
-      }
-      [data-theme="dark"] .stoprow > .railbar:not(.gap):not(.cored) {
-        background: var(--rail, var(--rail-off));
-      }
-      [data-theme="dark"] .stoprow.done > .railbar:not(.gap):not(.cored) {
-        background: var(--ink);
-      }
-      [data-theme="dark"] .stoprow > .railbar.gap {
-        background: repeating-linear-gradient(var(--rail-off) 0 5px, transparent 5px 9px);
-      }
-      [data-theme="dark"] .route .r {
-        stroke: var(--rail-off);
-      }
-      [data-theme="dark"] .map svg .core {
+      [data-theme="dark"] .map svg .core:not(.thin) {
         stroke-width: 4px;
       }
       [data-theme="dark"] svg .idle {
@@ -313,9 +301,10 @@
         background: var(--ground);
         color: var(--ink);
       }
-      .plate.none {
-        --l: var(--sign);
-        --t: var(--on-sign);
+      .plate.reviewer {
+        border: 3px double;
+        padding: 0 5px 1px;
+        line-height: 11px;
       }
       a.plate:hover,
       .bullet:hover {
@@ -539,11 +528,9 @@
         --hole: var(--alarm);
         font-size: 13.5px;
       }
-      .notice a:not(.plate) {
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-      .inline {
+      .notice a,
+      .band a,
+      a.out {
         text-decoration: underline;
         text-underline-offset: 2px;
       }
@@ -602,7 +589,7 @@
       }
       .key {
         display: flex;
-        gap: 2px 16px;
+        gap: 2px 12px;
         flex-wrap: wrap;
         color: var(--ink-2);
         font-size: 11.5px;
@@ -613,7 +600,7 @@
         gap: 5px;
       }
       .key svg {
-        width: 30px;
+        width: 26px;
         height: 14px;
       }
       .mapbox {
@@ -694,7 +681,8 @@
       svg .crossbg {
         fill: var(--ground);
       }
-      svg .train {
+      svg .train,
+      svg .arrow {
         fill: var(--l);
         stroke: var(--ground);
         stroke-width: 1.5;
@@ -702,10 +690,20 @@
       svg .win {
         fill: var(--ground);
       }
-      svg .hollow {
-        fill: var(--ground);
+      svg .edge {
+        stroke: var(--ink);
+        fill: none;
+      }
+      svg .over {
         stroke: var(--l);
         stroke-width: 2.5;
+        fill: none;
+        stroke-dasharray: 2.5 2.5;
+      }
+      svg .change {
+        fill: var(--ground);
+        stroke: var(--ink);
+        stroke-width: 2;
       }
       svg .ahead {
         stroke: var(--l);
@@ -782,6 +780,16 @@
         outline-offset: -2px;
         z-index: 2;
       }
+      /* The way of a task can be pointed at. On the map this is a wide, clear path on top of it, as other claims cover it. */
+      .map .link {
+        fill: none;
+        stroke: transparent;
+        stroke-width: 8;
+        pointer-events: stroke;
+      }
+      .map .link:hover {
+        stroke: color-mix(in srgb, var(--l) 30%, transparent);
+      }
       .lane {
         position: absolute;
         right: 0;
@@ -820,8 +828,20 @@
         color: var(--ink-2);
         font-size: 11.5px;
       }
+      .lane.head > b {
+        padding-left: 6px;
+      }
+      .lane.head b {
+        color: var(--ink);
+      }
       .lane.gone {
         color: var(--ink-2);
+      }
+      .lane .cut .cut {
+        display: block;
+      }
+      .lane .num {
+        justify-self: end;
       }
       .lane .state {
         display: flex;
@@ -861,7 +881,8 @@
         max-width: 700px;
         font-size: 14px;
       }
-      code {
+      code,
+      .commit {
         font:
           12px/1.4 "Ubuntu Sans Mono",
           ui-monospace,
@@ -881,7 +902,9 @@
         display: grid;
         gap: 8px;
         padding: 8px;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 0.86fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1.24fr);
+        grid-template-columns:
+          minmax(0, 0.98fr) minmax(0, 0.84fr) minmax(0, 1.2fr) minmax(0, 1.25fr) minmax(0, 1.03fr)
+          minmax(0, 1.24fr);
       }
       .col {
         background: var(--ground);
@@ -949,13 +972,22 @@
         top: 0;
         bottom: 0;
         width: 5px;
-        background: var(--rail, var(--rule));
+        background: var(--rail, var(--rail-off));
       }
       .stoprow > .railbar.gap {
-        background: repeating-linear-gradient(var(--rule) 0 5px, transparent 5px 9px);
+        background: repeating-linear-gradient(var(--rail-off) 0 5px, transparent 5px 9px);
       }
       .stoprow > .railbar.cored {
         background: linear-gradient(90deg, var(--rail) 1.5px, var(--ground) 1.5px 3.5px, var(--rail) 3.5px);
+      }
+      .stoprow > .railbar.review {
+        left: 12px;
+        width: 9px;
+        border: solid var(--ink);
+        border-width: 0 2px;
+      }
+      .stoprow > .railbar.queue {
+        background: repeating-linear-gradient(var(--rail) 0 3px, transparent 3px 6px);
       }
       .stoprow > svg.mark {
         position: absolute;
@@ -1097,9 +1129,16 @@
         min-width: 60px;
       }
       .meta .plate {
-        flex: none;
         max-width: 104px;
         vertical-align: 0;
+      }
+      .meta > a {
+        position: relative;
+        z-index: 1;
+        flex: none;
+      }
+      .meta .returned {
+        color: var(--ink);
       }
       .meta .wrong,
       .meta .state {
@@ -1128,7 +1167,7 @@
         min-width: 0;
       }
       .route .r {
-        stroke: var(--rule);
+        stroke: var(--rail-off);
         stroke-width: 3;
       }
       .route .open {
@@ -1277,9 +1316,8 @@
         border: 7px solid var(--l);
         padding: 3px 11px 4px;
       }
-      .band.boss {
-        --l: var(--sign);
-        --t: var(--on-sign);
+      .band.reviewer {
+        border-style: double;
       }
       .band :focus-visible {
         outline-color: currentColor;
@@ -1293,8 +1331,6 @@
       .band .back {
         display: inline-block;
         font-weight: 700;
-        text-decoration: underline;
-        text-underline-offset: 2px;
         margin-bottom: 3px;
       }
       .control {
@@ -1323,7 +1359,6 @@
         line-height: 1.2;
       }
       .control .big a {
-        text-decoration: underline;
         text-underline-offset: 3px;
         text-decoration-thickness: 1px;
       }
@@ -1410,12 +1445,26 @@
       .linemap .run .o.wrong {
         color: var(--alarm);
       }
+      .linemap svg .over {
+        stroke-width: 5;
+      }
+      .linemap svg .change {
+        stroke-width: 3.5;
+      }
       svg .sha {
         font-size: 12px;
         fill: var(--ink-2);
         text-anchor: middle;
       }
-      svg .wait {
+      svg .who {
+        font-size: 12px;
+        font-weight: 700;
+        fill: var(--ink);
+        stroke: var(--ground);
+        stroke-width: 4;
+        paint-order: stroke;
+      }
+      svg text.wait {
         font-size: 11px;
         fill: var(--ink-2);
         text-anchor: middle;
@@ -1454,7 +1503,7 @@
         overflow-wrap: anywhere;
       }
       td.nowrap,
-      td code {
+      td .commit {
         white-space: nowrap;
       }
       tbody tr:hover {
@@ -1507,7 +1556,7 @@
         display: none;
       }
 
-      @media (min-width: 1281px) {
+      @media (min-width: 1441px) {
         #top,
         #counts {
           flex-wrap: nowrap;
@@ -1532,6 +1581,20 @@
           flex: none;
         }
       }
+      @media (min-width: 1441px) and (max-width: 1720px) {
+        #progress {
+          display: none;
+        }
+        #filter {
+          margin-left: auto;
+        }
+        #top {
+          column-gap: 12px;
+        }
+        #counts {
+          column-gap: 11px;
+        }
+      }
       @media (max-width: 1440px) {
         .meta .spare {
           display: none;
@@ -1550,22 +1613,13 @@
           font-size: 12px;
         }
         #progress {
-          display: none;
-        }
-        #filter {
-          margin-left: auto;
+          flex-basis: 300px;
         }
         #fresh {
           min-width: 0;
         }
         .figures {
           column-gap: 18px;
-        }
-      }
-      @media (max-width: 1280px) {
-        #progress {
-          display: block;
-          flex-basis: 300px;
         }
       }
       @media (max-width: 1000px) {
@@ -1735,7 +1789,7 @@
     <div id="tip" role="tooltip"></div>
     <script>
       "use strict";
-      const COLUMNS = ["waiting", "ready", "claimed", "done"];
+      const COLUMNS = ["waiting", "ready", "claimed", "review", "done"];
       // An expired claim can be taken by anyone, unless the task has come to wait for something since.
       const columnOf = t =>
         t.state === "expired"
@@ -1743,16 +1797,16 @@
             ? "waiting"
             : "ready"
           : t.state === "landing"
-            ? "claimed"
+            ? "review"
             : t.state;
-      const ORDER = ["expired", "landing"];
-      // The sign for how a claim ended.
-      const ENDS = {
+      // The signs of what has another name: how a claim ended, how an agent is doing, and what went wrong.
+      const SIGNS = {
         live: "claimed",
-        landing: "landing",
+        working: "claimed",
+        submit: "review",
+        reviewing: "review",
         land: "landing",
-        done: "done",
-        split: "split",
+        failed: "landing",
         release: "left",
         stop: "left",
         expire: "expired",
@@ -1760,44 +1814,36 @@
       const DONE_LIMIT = 100,
         LINES = 8,
         AXIS = 20,
+        SECOND = 22, // The heading of the reviewers.
         TRUNK = 34;
 
-      let hot = null; // The agent whose line is brought forward.
+      let hot = null; // The agent whose line is brought forward, or a task, such as #12.
       let lines = new Map(); // The line of each agent, counted from 0.
 
       // Lines and plates
 
+      // How an agent and its work are drawn. Only who writes code has a colour. Reviewers and the lead are in ink, because what
+      // they hold has the colour of its author. `look` is for a plate, and there a reviewer has a double edge.
       function lineOf(name) {
-        const index = lines.get(name);
-        return index === undefined
-          ? null
-          : {
-              style: { "--l": `var(--l${(index % LINES) + 1})`, "--t": `var(--t${(index % LINES) + 1})` },
-              cored: Math.floor(index / LINES) % 2 === 1,
-            };
+        const index = lines.get(name),
+          n = (index % LINES) + 1,
+          cored = Math.floor(index / LINES) % 2 === 1;
+        if (index !== undefined)
+          return { style: { "--l": `var(--l${n})`, "--t": `var(--t${n})` }, cored, look: cored ? " cored" : "" };
+        const reviewer = data.agents.some(a => a.name === name && a.role === "reviewer");
+        return { style: { "--l": "var(--ink)", "--t": "var(--ground)" }, look: reviewer ? " cored reviewer" : "" };
       }
+      const lineOfTask = t => lineOf(inReview(t) ? t.author : t.owner);
       function plate(name, key) {
-        const line = lineOf(name);
-        if (!line)
-          return h(
-            isBoss(name) ? "a" : "span",
-            { class: "plate none", href: isBoss(name) && agentHref(name), "data-key": key && `p-${key}` },
-            name,
-          );
+        const known = isKnown(name),
+          { style, look } = lineOf(name);
         return h(
-          "a",
-          {
-            class: `plate${line.cored ? " cored" : ""}`,
-            style: line.style,
-            href: agentHref(name),
-            "data-key": key && `p-${key}`,
-          },
+          known ? "a" : "span",
+          { class: `plate${look}`, style, href: known && agentHref(name), "data-key": key && `p-${key}` },
           name,
         );
       }
-      // A name inside a sentence on a coloured band, where a plate would clash.
-      const person = (name, key) =>
-        isKnown(name) ? h("a", { class: "inline", href: agentHref(name), "data-key": key }, name) : name;
+      const person = (name, key) => (isKnown(name) ? h("a", { href: agentHref(name), "data-key": key }, name) : name);
       const codeOf = name => (name.match(/\d+$/) || [name.slice(0, 2)])[0].slice(-2);
 
       const GLYPHS = {
@@ -1835,26 +1881,31 @@
         ],
         idle: () => [s("path", { d: "M1 11H13" }), s("circle", { class: "f", cx: 7, cy: 5, r: 2.4 })],
         left: () => [s("path", { d: "M0 7H11M11 2V12" })],
+        review: () => [
+          s("circle", { cx: 5.8, cy: 5.8, r: 4.6, "stroke-width": 2 }),
+          s("circle", { class: "f", cx: 5.8, cy: 5.8, r: 1.7 }),
+          s("path", { d: "M9 9L13 13", "stroke-width": 2.8 }),
+        ],
+        return: () => [
+          s("path", { d: "M13 11.5H8.5Q4 11.5 4 7V6", "stroke-width": 2.4 }),
+          s("path", { class: "f", d: "M4 0.5L8 6.5H0z" }),
+        ],
       };
-      const glyph = name =>
-        s(
+      function glyph(name) {
+        const sign = SIGNS[name] ?? name;
+        return s(
           "svg",
           {
-            class: `glyph${name === "expired" || name === "stopped" ? " bad" : ""}`,
+            class: `glyph${sign === "expired" || sign === "stopped" ? " bad" : ""}`,
             viewBox: "0 0 14 14",
             "aria-hidden": "true",
           },
-          GLYPHS[name](),
+          GLYPHS[sign](),
         );
+      }
 
       // Facts about the team
 
-      // The sign and the words for how a claim ended, and for how an agent is doing.
-      const outcomeOf = c => [ENDS[endOf(c)], OUTCOME[endOf(c)]];
-      function stateOf(agent) {
-        const word = condition(agent);
-        return [word === "working" ? "claimed" : word, CrewWords.agent[word]];
-      }
       function family(task) {
         const found = new Set([task.id]);
         for (const id of found) for (const kid of children.get(id) || []) found.add(kid.id);
@@ -1867,9 +1918,10 @@
       // Drawing
 
       function draw() {
-        // Join order never changes, so an agent keeps its colour for good.
+        // Join order never changes, so a helper keeps its colour for good.
         lines = new Map(
-          [...data.agents]
+          data.agents
+            .filter(a => !isReviewer(a))
             .sort((a, b) => a.joined_at - b.joined_at || (a.name < b.name ? -1 : 1))
             .map((a, i) => [a.name, i]),
         );
@@ -1902,7 +1954,7 @@
         ]);
         fill($("counts"), [
           h("span", {}, h("b", {}, CrewWords.share(done, total)), total === 1 ? ONE.done : FIGURE.done),
-          ...["claimed", "landing", "ready", "expired", "waiting"].map(state =>
+          ...["claimed", "review", "landing", "ready", "expired", "waiting"].map(state =>
             h(
               "span",
               { class: state === "expired" && of(state) ? "hit" : null },
@@ -1933,7 +1985,6 @@
           return i === 0 || kind === "alarm" ? h("b", {}, said) : said;
         });
       const stopWords = (stop, key) => onBand(CrewWords.stopped(stop, stopper(stop), now), key);
-      const SIGNS = { stopped: "stopped", expired: "expired", failed: "landing" };
       function drawNotices() {
         fill(
           $("notices"),
@@ -1950,7 +2001,7 @@
               h(
                 "div",
                 { class: `notice ${kind}`, "data-key": key },
-                glyph(SIGNS[kind]),
+                glyph(kind),
                 h("p", { class: "cut", "data-tip": CrewWords.plain(words) }, onBand(words, key)),
               ),
             ),
@@ -1982,7 +2033,6 @@
             s("svg", { viewBox: "0 0 30 14", "aria-hidden": "true", style: { "--l": "var(--ink-2)" } }, marks),
             label,
           );
-        const rail = d => s("path", { class: "rail", d, "stroke-width": 5 });
         return h(
           "div",
           { class: "strip", "data-key": "strip" },
@@ -1995,15 +2045,18 @@
           h(
             "div",
             { class: "key" },
-            key(lower(OUTCOME.live), rail("M6 7H30"), s("circle", { class: "stop", cx: 6, cy: 7, r: 4 })),
+            key(lower(OUTCOME.live), rail("M6 7H30", 5), s("circle", { class: "stop", cx: 6, cy: 7, r: 4 })),
+            key(lower(CrewWords.noReviewer), rail("M0 3H8", 5), dotted("M8 3L13 8H28"), ring(8, 3.5, 2.8)),
+            key(lower(STATE.review), rail("M6 7H30", 6, {}, true), ring(6, 7, 4)),
+            key(lower(OUTCOME.return), rail("M0 11H12", 5, {}, true), rail("M12 11H15L20 8V6", 3), arrow(20, 0)),
             key(
               FIGURE.landed,
-              rail("M0 2H9L18 11"),
+              rail("M0 2H9L18 11", 5, {}, true),
               s("path", { d: "M0 11H30", stroke: "var(--ink)", "stroke-width": 6 }),
               s("circle", { class: "station", cx: 20, cy: 11, r: 3.2 }),
             ),
-            key(lower(OUTCOME.done), rail("M0 7H20"), s("circle", { class: "end", cx: 21, cy: 7, r: 5.5 })),
-            key(lower(OUTCOME.release), rail("M0 7H20"), buffer(22, 7)),
+            key(lower(OUTCOME.done), rail("M0 7H20", 5), s("circle", { class: "end", cx: 21, cy: 7, r: 5.5 })),
+            key(lower(OUTCOME.release), rail("M0 7H20", 5), buffer(22, 7)),
             key(lower(OUTCOME.split), ...fork(16, 7, "M0 7H16")),
             key(
               lower(OUTCOME.expire),
@@ -2018,6 +2071,17 @@
           ),
         );
       }
+      // A stretch of a line. A review has ink on either side of its author's colour.
+      const rail = (d, width, { cored } = {}, review, extra) => [
+        s("path", { class: "case", d, "stroke-width": width + (review ? 7 : 4) }),
+        review && s("path", { class: "edge", d, "stroke-width": width + 3 }),
+        s("path", { class: "rail", d, "stroke-width": review ? width - 1 : width, ...extra }),
+        cored && s("path", { class: review || width < 6 ? "core thin" : "core", d, "stroke-width": width * 0.36 }),
+      ];
+      // Where a task waits for a reviewer, and where it changes lines.
+      const dotted = d => s("path", { class: "over", d });
+      const ring = (x, y, r) => s("circle", { class: "change", cx: x, cy: y, r });
+      const arrow = (x, y) => s("path", { class: "arrow", d: `M${x} ${y}l5 7h-10z` });
       const buffer = (x, y, size = 7) =>
         s("path", { class: "rail", d: `M${x} ${y - size}v${size * 2}`, "stroke-width": size * 0.6 });
       const fork = (x, y, lead = "") => [
@@ -2042,10 +2106,10 @@
       function drawMap(open) {
         const start = now - range,
           width = $("view").clientWidth,
-          step = CrewTime.step(range, 8);
-        const agents = data.agents.filter(
-          a => a.active || data.claims.some(c => c.agent === a.name && (c.end || now) > start),
-        );
+          step = CrewTime.step(range, 8),
+          isSeen = c => (c.end || now) > start,
+          agents = data.agents.filter(a => a.active || data.claims.some(c => c.agent === a.name && isSeen(c))),
+          reviewer = agents.find(isReviewer); // The first one. All after it are reviewers too.
         const board = width > 1500 ? 610 : width > 1150 ? 500 : width > 900 ? 384 : Math.min(270, width * 0.4),
           ahead = width > 900 ? 74 : 32,
           gutter = 34;
@@ -2056,60 +2120,189 @@
         const nowX = Math.round(width - board - ahead - berth),
           nose = nowX + berth,
           X = at => gutter + ((Math.max(at, start) - start) / range) * (nowX - gutter);
-        const n = agents.length,
-          upper = Math.ceil(n / 2),
-          room = innerHeight * 0.395 - AXIS - TRUNK;
-        const H = Math.round(Math.min(60, Math.max(24, room / Math.max(n, 1)))),
-          blank = n ? 0 : 60;
-        const trunkTop = AXIS + upper * H,
-          trunkY = trunkTop + TRUNK / 2,
-          height = AXIS + n * H + TRUNK + 6 + blank;
-        const laneTop = i => AXIS + i * H + (i < upper ? 0 : TRUNK);
-        const lit = open && litBy(open, start),
-          landings = data.claims.filter(c => c.outcome === "land" && c.end > start);
-        const packed = landings.length && (nowX - gutter) / landings.length < 12,
-          W = H < 27 ? 6 : H < 40 ? 8 : 11,
-          text = H < 40 ? 14 : 18;
 
-        const joins = [],
+        // Only the lead can hold several reviews at once. Its line then has a track for each of them.
+        const counts = agents.map(a => layTracks(data.claims.filter(c => c.agent === a.name && isSeen(c)))),
+          total = counts.reduce((sum, x) => sum + x, 0),
+          room = innerHeight * 0.395 - AXIS - (reviewer ? SECOND : 0) - TRUNK,
+          H = Math.round(Math.min(60, Math.max(22, room / Math.max(total, 1))));
+        let bottom = AXIS;
+        const tops = agents.map((agent, i) => {
+          if (agent === reviewer) bottom += SECOND;
+          bottom += counts[i] * H;
+          return bottom - counts[i] * H;
+        });
+        const trunkTop = bottom + 2,
+          trunkY = trunkTop + TRUNK / 2,
+          height = trunkTop + TRUNK + (agents.length ? 4 : 64);
+        const lit = open && litBy(open, start),
+          ways = passed.filter(isSeen),
+          packed = (nowX - gutter) / ways.filter(x => x.kind === "land").length < 16,
+          W = H < 27 ? 6 : H < 40 ? 8 : 11,
+          big = W > 8,
+          text = H < 40 ? 14 : 18,
+          BEND = Math.min(9, H / 3),
+          SIDING = W / 2 + 3; // How far below a line its work waits for a reviewer.
+        const railAt = Math.round(Math.min(H - W / 2 - 5, (H + text) / 2)),
+          placeOf = new Map(agents.map((agent, i) => [agent.name, i]));
+        // The height of a claim or review. A person has no line, so its review stays beside the author's.
+        function levelOf(c) {
+          const i = placeOf.get(c.agent),
+            author = placeOf.get(writerOf(c));
+          if (i !== undefined) return tops[i] + (c.track || 0) * H + railAt;
+          return author === undefined ? null : tops[author] + railAt + SIDING;
+        }
+        const bendOf = c => Math.min(BEND, (X(c.end) - X(c.start)) / 2);
+
+        const idles = [],
+          joins = [],
           tracks = [],
+          changes = [],
           losses = [],
           going = [],
           runs = [],
+          links = [],
           rows = [],
           bullets = [],
           stations = [];
-        agents.forEach((agent, i) => {
-          const { style, cored } = lineOf(agent.name),
-            y = laneTop(i) + Math.round(Math.min(H - W / 2 - 5, (H + text) / 2)),
-            down = i < upper ? 1 : -1;
-          const task = taskOf(agent.name),
-            stop = agent.active && stopFor(agent.name),
-            [look, word] = stateOf(agent);
-          const mine = data.claims.filter(c => c.agent === agent.name && (c.end || now) > start),
-            last = lastClaim(agent.name);
-          const rail = (d, w, extra) => [
-            s("path", { class: "case", d, "stroke-width": w + 4 }),
-            s("path", { class: "rail", d, "stroke-width": w, ...extra }),
-            cored ? s("path", { class: "core", d, "stroke-width": w * 0.36 }) : null,
-          ];
-          const born = Math.max(X(agent.joined_at), gutter);
-          tracks.push(
-            s(
-              "g",
-              { "data-line": agent.name, style, "data-key": `g-${agent.name}` },
-              s("path", {
-                class: "idle",
-                d: `M${gutter - 12} ${y}H${agent.active ? nowX : last ? X(last.end) : born}`,
-              }),
+        // What all parts of a stretch or a way have in common: who it is about, for pointing, and the colour of its author.
+        const partOf = (task, author, ...names) => ({
+          "data-line": [...names, author].join(" "),
+          "data-task": task,
+          style: lineOf(author).style,
+          class: matches(...names, taskText(tasks.get(task))) && (!lit || lit.has(task)) ? "" : "off",
+        });
+
+        for (const c of data.claims.filter(isSeen)) {
+          const y = levelOf(c);
+          if (y === null) continue;
+          const author = writerOf(c),
+            review = c.kind === "review",
+            a = X(c.start),
+            b = X(c.end || now),
+            props = partOf(c.task, author, c.agent);
+          // It ends earlier where there is a sign, or a turn to where the task goes next.
+          const room = { release: 5, split: 9, return: bendOf(c), land: 2 * bendOf(c) }[c.outcome] ?? 0,
+            d = `M${a} ${y}H${Math.max(a + 2, b - room)}`;
+          if (!placeOf.has(c.agent)) {
+            tracks.push(s("g", props, rail(d, 3, lineOf(author))));
+            continue;
+          }
+          const body = rail(d, W, lineOf(author), review, {
+            "stroke-dasharray": c.outcome === "expire" && "7 3",
+            opacity: !review && resultOf(c) === "return" && 0.45, // It did not get to main.
+          });
+          if (c.outcome === "release") body.push(buffer(b - 5, y, big ? 11 : 8));
+          if (c.outcome === "split") body.push(fork(b - 9, y));
+          if (c.outcome === "done") body.push(s("circle", { class: "end", cx: b - 5, cy: y, r: big ? 9 : 6 }));
+          if (c.outcome === "expire") losses.push(s("g", props, cross(b - 3, y)));
+          if (!review && a > gutter + 1 && (b - a > 12 || c.outcome === "live"))
+            body.push(s("circle", { class: "stop", cx: a, cy: y, r: big ? 6 : 4 }));
+          tracks.push(s("g", props, body));
+
+          const size = b - a;
+          runs.push(
+            h(
+              "a",
+              {
+                ...props,
+                class: `run ${props.class}`,
+                href: taskHref(c.task),
+                "data-key": `c-${c.task}-${c.start}`,
+                style: {
+                  left: a - 2,
+                  top: y - railAt,
+                  width: Math.max(size - 8, 7),
+                  height: H,
+                  "padding-top": Math.max(0, railAt - W / 2 - text),
+                },
+                "aria-label": `${c.agent}, ${claimText(c, ", ")}`,
+                "data-tip": claimText(c),
+              },
+              h(
+                "span",
+                { class: "name" },
+                size > 17 + 6 * String(c.task).length ? h("b", {}, `#${c.task}`) : null,
+                size > 62 ? ` ${tasks.get(c.task).title}` : null,
+              ),
             ),
           );
+        }
+
+        // The ways between lines. Work that is sent to review waits beside its author's line until a reviewer takes it.
+        for (const x of ways) {
+          const y = levelOf(x.before);
+          if (y === null) continue;
+          const line = lineOf(x.author),
+            props = partOf(x.task, x.author, x.from, x.to),
+            a = X(x.start),
+            bend = bendOf(x.before);
+          const thin = d => (packed ? rail(d, 2) : rail(d, 3, line));
+          let d;
+          if (x.kind === "land") {
+            d = `M${a - 2 * bend - 1} ${y}h1l${bend} ${bend}V${trunkY - bend}l${bend} ${bend}`;
+            // A crowded map keeps every landing but thins the part that crosses other lines.
+            const wide = !packed && placeOf.has(x.from);
+            joins.push(s("g", props, wide ? rail(d, W, line, x.before.kind === "review") : thin(d)));
+            stations.push(a);
+          } else if (x.kind === "return") {
+            if (!placeOf.has(x.to)) continue;
+            const end = tops[placeOf.get(x.to)] + railAt + W / 2 + 1;
+            d = `M${a - bend - 1} ${y}h1l${bend} ${-bend}V${end + 6}`;
+            joins.push(s("g", props, thin(d)));
+            changes.push(s("g", props, arrow(a, end)));
+          } else {
+            const b = x.end ? X(x.end) : nowX - 6,
+              side = Math.min(SIDING, b - a),
+              end = (x.after && levelOf(x.after)) ?? y + side,
+              turn = Math.min(BEND, Math.abs(end - y - side), b - a - side),
+              wait = `M${a} ${y}l${side} ${side}H${b - turn}`,
+              over = `l${turn} ${end < y + side ? -turn : turn}V${end}`;
+            d = wait + over;
+            joins.push(s("g", props, thin(`M${b - turn} ${y + side}${over}`), dotted(wait)));
+            changes.push(
+              s("g", props, x.start > start && ring(a, y, big ? 5 : 3.6), ring(b, end, !x.end ? 2.8 : big ? 5 : 3.6)),
+            );
+          }
+          links.push(
+            s(
+              "a",
+              { ...props, ...linkTo(x), class: `link ${props.class}`, "data-key": `l-${x.kind}-${x.task}-${x.start}` },
+              s("path", { d }),
+            ),
+          );
+        }
+
+        agents.forEach((agent, i) => {
+          const { style, look } = lineOf(agent.name),
+            helper = !isReviewer(agent),
+            tall = (counts[i] - 1) * H, // How much higher a line with several tracks is.
+            y = tops[i] + railAt,
+            middle = y + tall / 2;
+          const held = tasksOf(agent.name),
+            task = held[0],
+            stop = agent.active && stopFor(agent.name),
+            doing = condition(agent),
+            last = lastClaim(agent.name),
+            on = held.length ? held.some(t => matches(agent.name, taskText(t))) : matches(agent.name);
+          const born = Math.max(X(agent.joined_at), gutter),
+            until = agent.active ? nowX : last ? X(last.end) : born;
+          for (let k = 0; k < counts[i]; k++)
+            idles.push(
+              s(
+                "g",
+                { "data-line": agent.name, style },
+                (helper ? [0] : [-2, 2]).map(d =>
+                  s("path", { class: "idle", d: `M${gutter - 12} ${y + k * H + d}H${until}` }),
+                ),
+              ),
+            );
           bullets.push(
             h(
               "a",
               {
-                class: `bullet${cored ? " cored" : ""}`,
-                style: { ...style, top: `${y - 12}px` },
+                class: `bullet${look}`,
+                style: { ...style, top: middle - 12 },
                 href: agentHref(agent.name),
                 "aria-label": agent.name,
                 "data-tip": agent.name,
@@ -2120,84 +2313,15 @@
             ),
           );
 
-          for (const c of mine) {
-            const t = tasks.get(c.task),
-              a = X(c.start),
-              b = X(c.end || now),
-              on = matches(agent.name, taskText(t)) && (!lit || lit.has(c.task));
-            const props = { "data-line": agent.name, style, class: on ? null : "off" },
-              [, outcome] = outcomeOf(c);
-            const bend = Math.min(9, Math.abs(trunkY - y) / 2),
-              body = [],
-              stopped = a > gutter + 1;
-            if (c.outcome === "land") {
-              const from = Math.min(b - 2 * bend, Math.max(a, b - 2 * bend));
-              const path = `M${Math.min(a, from)} ${y}H${from}l${bend} ${bend * down}V${trunkY - bend * down}l${bend} ${bend * down}`;
-              // A crowded map keeps every landing but thins the part that crosses other lines.
-              joins.push(
-                s("g", props, packed ? s("path", { class: "rail", d: path, "stroke-width": 2 }) : rail(path, W)),
-              );
-              body.push(rail(`M${Math.min(a, from)} ${y}H${from}l${bend} ${bend * down}`, W));
-              stations.push(b);
-            } else {
-              body.push(
-                rail(
-                  `M${a} ${y}H${Math.max(a + 2, b - (c.outcome === "release" ? 5 : c.outcome === "split" ? 9 : 0))}`,
-                  W,
-                  c.outcome === "expire" ? { "stroke-dasharray": "7 3" } : {},
-                ),
-              );
-              if (c.outcome === "release") body.push(buffer(b - 5, y, W > 8 ? 11 : 8));
-              if (c.outcome === "split") body.push(fork(b - 9, y));
-              if (c.outcome === "done") body.push(s("circle", { class: "end", cx: b - 5, cy: y, r: W > 8 ? 9 : 6 }));
-              if (c.outcome === "expire") losses.push(s("g", props, cross(b - 3, y)));
-            }
-            if (stopped && (b - a > 12 || c.outcome === "live"))
-              body.push(s("circle", { class: "stop", cx: a, cy: y, r: W > 8 ? 6 : 4 }));
-            tracks.push(s("g", props, body));
-            const size = b - a;
-            runs.push(
-              h(
-                "a",
-                {
-                  class: `run${on ? "" : " off"}`,
-                  href: taskHref(c.task),
-                  "data-line": agent.name,
-                  "data-key": `c-${c.task}-${c.start}`,
-                  style: {
-                    left: `${a - 2}px`,
-                    top: `${laneTop(i)}px`,
-                    width: `${Math.max(size - 8, 7)}px`,
-                    height: `${H}px`,
-                    "padding-top": `${Math.max(0, y - laneTop(i) - W / 2 - text)}px`,
-                  },
-                  "aria-label": `${agent.name}, #${c.task} ${t.title}, ${CrewWords.took(outcome, (c.end || now) - c.start, when(c.start))}`,
-                  "data-tip": `#${c.task} ${t.title}\n${CrewWords.took(outcome, (c.end || now) - c.start, when(c.start))}`,
-                },
-                h(
-                  "span",
-                  { class: "name" },
-                  size > 17 + 6 * String(c.task).length ? h("b", {}, `#${c.task}`) : null,
-                  size > 62 ? ` ${t.title}` : null,
-                ),
-              ),
-            );
-          }
-
           // What is ahead of the train: time left on the claim, the turn into main, or the reason it is not moving.
           const track = [],
             moving = agent.active && task,
             claim = task && CrewWords.claim(task, data);
-          if (stop) track.push(halt(nose + 13, y, 8));
-          else if (agent.active && task?.state === "expired") track.push(cross(nose + 12, y));
+          if (stop) track.push(halt(nose + 13, middle, 8));
+          else if (agent.active && task?.state === "expired") track.push(cross(nose + 12, middle));
           else if (task?.state === "landing")
-            track.push(
-              s("path", {
-                class: "signal",
-                d: `M${nose + 2} ${y}h4l8 ${8 * down}V${trunkY - 14 * down}l8 ${8 * down}`,
-              }),
-            );
-          else if (moving) {
+            track.push(s("path", { class: "signal", d: `M${nose + 2} ${middle}h4l8 8V${trunkY - 14}l8 8` }));
+          else if (moving && helper) {
             const end = nose + 5 + claim.part * (ahead - 14);
             track.push(
               s("path", { class: "ahead", d: `M${nose + 3} ${y}H${end}` }),
@@ -2209,8 +2333,8 @@
               "g",
               {
                 "data-line": agent.name,
-                style,
-                class: matches(agent.name, task ? taskText(task) : "") ? null : "off",
+                style: task ? lineOfTask(task).style : style,
+                class: on ? null : "off",
                 "data-key": `t-${agent.name}`,
               },
               track,
@@ -2227,21 +2351,21 @@
             h(
               "div",
               {
-                class: `lane${agent.active ? "" : " gone"}${matches(agent.name, task ? taskText(task) : "") ? "" : " unlit"}`,
+                class: `lane${agent.active ? "" : " gone"}${on ? "" : " unlit"}`,
                 "data-line": agent.name,
                 "data-key": `r-${agent.name}`,
                 style: {
                   ...grid(width, berth, ahead),
-                  top: `${laneTop(i)}px`,
-                  height: `${H}px`,
-                  left: `${nowX}px`,
-                  "padding-top": `${2 * (y - laneTop(i)) - H}px`,
+                  top: tops[i],
+                  height: H + tall,
+                  left: nowX,
+                  "padding-top": 2 * railAt - H,
                 },
               },
               h(
                 "a",
                 {
-                  class: `plate train${cored ? " cored" : ""}${agent.active ? (moving ? " moving" : "") : " gone"}${look === "expired" ? " lost" : ""}`,
+                  class: `plate train${look}${agent.active ? (moving ? " moving" : "") : " gone"}${doing === "expired" ? " lost" : ""}`,
                   style,
                   href: agentHref(agent.name),
                   "data-key": `lane-${agent.name}`,
@@ -2252,21 +2376,27 @@
               h("span"),
               h(
                 "span",
-                { class: `state${look === "expired" || look === "stopped" ? " wrong" : ""}` },
-                glyph(look),
-                word,
+                { class: `state${doing === "expired" || doing === "stopped" ? " wrong" : ""}` },
+                glyph(doing),
+                CrewWords.agent[doing],
               ),
               task
                 ? h(
-                    "a",
-                    {
-                      class: "cut",
-                      href: taskHref(task.id),
-                      "data-key": `w-${agent.name}`,
-                      "data-tip": `#${task.id} ${task.title}`,
-                    },
-                    h("b", {}, `#${task.id}`),
-                    ` ${task.title}`,
+                    "span",
+                    { class: "cut" },
+                    held.map((t, k) =>
+                      h(
+                        "a",
+                        {
+                          class: "cut",
+                          href: taskHref(t.id),
+                          "data-key": `w-${agent.name}-${k}`,
+                          "data-tip": [`#${t.id} ${t.title}`, ...peopleText({ author: t.author })].join("\n"),
+                        },
+                        h("b", {}, `#${t.id}`),
+                        ` ${t.title}`,
+                      ),
+                    ),
                   )
                 : last?.end
                   ? h(
@@ -2280,17 +2410,7 @@
                       lastWords,
                     )
                   : h("span", { class: "cut dim" }, NONE.claims),
-              h(
-                "span",
-                { class: `num${claim?.alarm ? " wrong" : ""}`, "data-tip": claim?.tip },
-                claim?.look === "expired"
-                  ? CrewWords.expiredAgo(now - task.lease_until)
-                  : claim
-                    ? claim.text
-                    : agent.active
-                      ? CrewWords.active(agent.seen_at, now)
-                      : `${span(now - agent.seen_at)} ago`,
-              ),
+              h("span", { class: `num${claim?.alarm ? " wrong" : ""}`, "data-tip": claim?.tip }, lifeText(agent)),
               area
                 ? h(
                     "a",
@@ -2303,7 +2423,7 @@
                     `#${area.id}`,
                   )
                 : h("span"),
-              h("span", { class: "num" }, String(data.landed.filter(l => l.agent === agent.name).length)),
+              h("span", { class: "num" }, scoreOf(agent)),
             ),
           );
         });
@@ -2330,6 +2450,16 @@
           } else groups.push([x, x, 1]);
         }
         const recent = data.landed[0];
+        const heading = (key, top, ...names) =>
+          h(
+            "div",
+            {
+              class: "lane head",
+              "data-key": `lane-${key}`,
+              style: { ...grid(width, berth, ahead), top, height: AXIS, left: nowX },
+            },
+            names.map((name, i) => (name instanceof Node ? name : h("span", { class: i > 3 && "num" }, name))),
+          );
         return h(
           "div",
           { class: "mapbox", "data-key": "mapbox", "data-scroll": "map" },
@@ -2340,31 +2470,49 @@
               "aria-label": "Map of claims and landings",
               style: { height: `${height}px` },
             },
-            h(
-              "div",
-              {
-                class: "lane head",
-                "data-key": "lane-head",
-                style: { ...grid(width, berth, ahead), top: 0, height: `${AXIS}px`, left: `${nowX}px` },
-              },
+            heading(
+              "head",
+              0,
               h("span", { class: "nowsign" }, `Now ${clock(now)}`),
-              ...(n
+              ...(agents.length
                 ? [
-                    h("span"),
-                    h("span", {}, LABEL.state),
-                    h("span", {}, LABEL.workingOn),
-                    h("span", { class: "num" }, LABEL.life),
-                    h("span", { class: "num" }, width > 1500 ? LABEL.assigned : "Assigned"),
-                    h("span", { class: "num" }, LABEL.landed),
+                    "",
+                    LABEL.state,
+                    LABEL.workingOn,
+                    LABEL.life,
+                    width > 1500 ? LABEL.assigned : "Assigned",
+                    LABEL.landed,
                   ]
                 : []),
             ),
+            reviewer &&
+              heading(
+                "reviewers",
+                tops[placeOf.get(reviewer.name)] - AXIS + 3,
+                h("b", {}, LABEL.reviewers),
+                "",
+                "",
+                h(
+                  "span",
+                  { class: "cut", style: { "grid-column": "4 / span 2" } },
+                  queueText(t => h("b", {}, ref(t, `q-${t.id}`))),
+                ),
+                "",
+                LABEL.reviewed,
+              ),
             rows,
             s(
               "svg",
               { width, height, "aria-hidden": "true", "data-key": "map-svg" },
               zones,
               labels,
+              reviewer &&
+                s("path", {
+                  d: `M0 ${tops[placeOf.get(reviewer.name)] - SECOND / 2}H${nowX}`,
+                  stroke: "var(--ink-2)",
+                  "stroke-dasharray": "1 4",
+                }),
+              s("g", {}, idles),
               s("g", {}, joins),
               s("path", { class: "trunk", d: `M0 ${trunkY}H${nose + ahead - 8}` }),
               packed
@@ -2381,6 +2529,7 @@
                     }),
                   ),
               s("g", {}, tracks),
+              s("g", {}, changes),
               s("g", {}, losses),
               s("path", { class: "now", d: `M${nowX} 1V${height}` }),
               s("g", {}, going),
@@ -2422,7 +2571,8 @@
             ),
             bullets,
             runs,
-            n
+            s("svg", { width, height, "data-key": "map-links" }, links),
+            agents.length
               ? null
               : h(
                   "p",
@@ -2458,7 +2608,7 @@
         for (const map of document.querySelectorAll(".map")) {
           map.classList.toggle("hot", !!hot);
           for (const node of map.querySelectorAll("[data-line]"))
-            node.classList.toggle("on", node.dataset.line === hot);
+            node.classList.toggle("on", `#${node.dataset.task}` === hot || node.dataset.line.split(" ").includes(hot));
         }
       }
 
@@ -2466,9 +2616,14 @@
 
       function marker(t, line, linked) {
         const box = (...marks) =>
-          s("svg", { class: "mark", viewBox: "0 0 19 19", "aria-hidden": "true", style: line?.style }, marks);
+          s("svg", { class: "mark", viewBox: "0 0 19 19", "aria-hidden": "true", style: line.style }, marks);
         if (t.state === "expired") return box(cross(9.5, 9.5));
-        if (t.state === "claimed" || t.state === "landing")
+        if (inReview(t))
+          return box(
+            s("circle", { class: "change", cx: 9.5, cy: 9.5, r: 7, "stroke-dasharray": t.owner ? null : "3.4 2.1" }),
+            s("circle", { class: line.cored ? "stop" : "end", cx: 9.5, cy: 9.5, r: line.cored ? 2.4 : 3.2 }),
+          );
+        if (t.state === "claimed")
           return box(
             s("circle", {
               cx: 9.5,
@@ -2514,26 +2669,20 @@
             "data-tip": kids
               .map(
                 k =>
-                  `#${k.id} ${k.title}: ${lower(STATE[k.state])}${k.owner && k.state !== "expired" ? `, ${k.owner}` : ""}`,
+                  `#${k.id} ${k.title}: ${lower(stateWord(k))}${k.owner && k.state !== "expired" && !withLead(k) ? `, ${k.owner}` : ""}`,
               )
               .join("\n"),
           },
           s("path", { class: "r", d: `M6 ${y}H${(shown.length - 1) * gap + 7}` }),
           shown.map((k, i) => {
             const x = i * gap + 7,
-              line = lineOf(k.owner),
-              style = line?.style;
+              { style, cored } = lineOfTask(k);
             if (k.state === "done")
-              return s("circle", {
-                class: line?.cored ? "hollow" : "end",
-                style: style || { "--l": "var(--ink)" },
-                cx: x,
-                cy: y,
-                r: line?.cored ? 4 : 5,
-              });
+              return s("circle", { class: cored ? "stop" : "end", style, cx: x, cy: y, r: cored ? 4 : 5 });
             if (k.state === "expired")
               return s("path", { class: "cross", d: `M${x - 3.5} ${y - 3.5}l7 7m0 -7l-7 7`, "stroke-width": 2.5 });
-            if (k.state === "claimed" || k.state === "landing")
+            if (inReview(k)) return [ring(x, y, 5), s("circle", { class: "end", style, cx: x, cy: y, r: 2.4 })];
+            if (k.state === "claimed")
               return s("path", { class: "train", style, d: `M${x - 6} ${y - 5}h5q6 0 6 10h-11z` });
             return s("circle", { class: "open", cx: x, cy: y, r: 3.6 });
           }),
@@ -2544,13 +2693,8 @@
         const title = STATE[look];
         let list = shown.filter(t => columnOf(t) === look);
         const total = list.length;
-        if (look === "done") list = list.sort((a, b) => b.since - a.since || b.id - a.id).slice(0, DONE_LIMIT);
-        else
-          list.sort(
-            (a, b) =>
-              ORDER.includes(b.state) - ORDER.includes(a.state) ||
-              (look === "claimed" ? a.lease_until - b.lease_until : a.id - b.id),
-          );
+        list.sort(byUrgency);
+        if (look === "done") list = list.slice(0, DONE_LIMIT);
         const none = filterText()
           ? NONE.match
           : !data.tasks.length && look === "ready"
@@ -2572,12 +2716,13 @@
 
       function drawStop(t, open) {
         const kids = children.get(t.id) || [],
-          line = lineOf(t.owner),
+          line = lineOfTask(t),
           held = isActive(t),
-          links = connections(t);
+          review = inReview(t),
+          links = connections(t),
+          returned = returnedLink(t, { class: "returned", "data-key": `kr-${t.id}` });
         const parent = t.parent && tasks.get(t.parent),
-          done = t.state === "done",
-          lined = held ? line : null;
+          done = t.state === "done";
         const claim = held && CrewWords.claim(t, data),
           aside = h(
             "span",
@@ -2590,7 +2735,7 @@
                   ? t.state === "landing"
                     ? null
                     : h("span", { class: claim.alarm ? "wrong" : null, "data-tip": claim.tip }, claim.text)
-                  : done
+                  : done || returned
                     ? null
                     : span(now - t.since),
               ].filter(Boolean),
@@ -2600,24 +2745,21 @@
         return h(
           "div",
           {
-            class: `stoprow${done ? " done" : ""}${held ? " timed" : ""}${links.length ? " linked" : ""}${open === t ? " open" : ""}`,
+            class: `stoprow${done ? " done" : ""}${t.state === "claimed" ? " timed" : ""}${links.length ? " linked" : ""}${open === t ? " open" : ""}`,
             "data-key": `k-${t.id}`,
-            style: held ? { "--rail": line.style["--l"], ...line.style } : null,
+            style: (held || review) && { "--rail": line.style["--l"], ...line.style },
           },
-          h("i", { class: `railbar${columnOf(t) === "ready" ? " gap" : lined?.cored ? " cored" : ""}` }),
+          h("i", {
+            class: `railbar${columnOf(t) === "ready" ? " gap" : ""}${review ? (t.owner ? " review" : " queue") : ""}${held && line.cored ? " cored" : ""}`,
+          }),
           done
             ? [
                 time(t.since),
                 s(
                   "svg",
-                  {
-                    class: "mark",
-                    viewBox: "0 0 28 28",
-                    "aria-hidden": "true",
-                    style: line?.style || { "--l": "var(--ink)" },
-                  },
+                  { class: "mark", viewBox: "0 0 28 28", "aria-hidden": "true", style: line.style },
                   s("path", { class: "rail", d: "M28 27L15 14", "stroke-width": 5 }),
-                  line?.cored ? s("path", { class: "core", d: "M28 27L15 14", "stroke-width": 1.8 }) : null,
+                  line.cored ? s("path", { class: "core", d: "M28 27L15 14", "stroke-width": 1.8 }) : null,
                   s("circle", { class: "station", cx: 14, cy: 14, r: 6 }),
                 ),
               ]
@@ -2636,6 +2778,7 @@
                 ` ${t.title}`,
               ),
             ),
+            withLead(t) ? h("div", { class: "needs" }, stateWord(t)) : null,
             links.length
               ? h(
                   "div",
@@ -2649,14 +2792,19 @@
             ? null
             : h(
                 "div",
-                { class: `meta${t.state === "expired" ? " wrap" : ""}` },
-                t.owner ? plate(t.owner, `k-${t.id}`) : null,
+                { class: `meta${t.state === "expired" || review ? " wrap" : ""}` },
+                review && [
+                  plate(t.author, `ka-${t.id}`),
+                  h("a", { ...linkTo(sentOver(t)), "data-key": `kt-${t.id}`, style: { margin: "0 -3px" } }, "→"),
+                ],
+                t.owner && !withLead(t) ? plate(t.owner, `k-${t.id}`) : review && CrewWords.noReviewer,
                 t.state === "expired" ? h("span", { class: "wrong" }, lower(STATE.expired)) : null,
+                returned,
                 t.state === "landing"
                   ? h("span", { class: "state" }, glyph("landing"), ` ${lower(STATE.landing)}`)
                   : null,
                 kids.length ? routeOf(kids) : null,
-                parent
+                parent && !review && !returned
                   ? h(
                       "span",
                       {
@@ -2668,7 +2816,9 @@
                   : null,
                 aside,
               ),
-          held ? h("div", { class: "left" }, h("i", { style: { width: `${claim.part * 100}%` } })) : null,
+          t.state === "claimed"
+            ? h("div", { class: "left" }, h("i", { style: { width: `${claim.part * 100}%` } }))
+            : null,
         );
       }
 
@@ -2781,7 +2931,7 @@
       }
 
       function treeRow(t, where, last) {
-        const line = lineOf(t.owner);
+        const line = lineOfTask(t);
         return h(
           "div",
           { class: `stoprow ${where}${last ? " last" : ""}`, "data-key": `tree-${t.id}` },
@@ -2846,10 +2996,8 @@
       function drawTask(t) {
         const above = parentsOf(t);
         const kids = children.get(t.id) || [],
-          past = record("task", t.id),
-          landed = data.landed.find(l => l.task === t.id);
-        const claims = data.claims.filter(c => c.task === t.id).reverse(),
-          claim = t.lease_until && CrewWords.claim(t, data);
+          past = record("task", t.id);
+        const claims = data.claims.filter(c => c.task === t.id).reverse();
         const links = connections(t),
           open = kids.filter(k => k.state !== "done").length,
           lit = litBy(t, now - range),
@@ -2880,36 +3028,20 @@
                 { class: "facts" },
                 fact(
                   LABEL.state,
-                  h("span", { class: t.state === "expired" ? "wrong" : null }, STATE[t.state]),
+                  h("span", { class: t.state === "expired" ? "wrong" : null }, stateWord(t)),
                   !isActive(t) && waits.length
-                    ? [t.state === "waiting" ? " for " : `, and ${lower(LABEL.waiting)} `, listed(waits, " and ")]
+                    ? [
+                        t.state === "waiting" && !withLead(t) ? " for " : `, and ${lower(LABEL.waiting)} `,
+                        listed(waits, " and "),
+                      ]
                     : null,
                 ),
-                t.owner
-                  ? fact(
-                      t.state === "expired" ? LABEL.wasWith : t.state === "done" ? LABEL.doneBy : LABEL.agent,
-                      plate(t.owner, "task-owner"),
-                    )
-                  : null,
-                claim
-                  ? fact(
-                      LABEL.claim,
-                      h("span", { class: claim.alarm ? "wrong" : null, "data-tip": claim.tip }, claim.full),
-                    )
-                  : null,
+                taskFacts(t, plate, "wrong").map(x => fact(...x)),
                 lit && (kids.length || links.length)
                   ? fact(
                       "Lit on map",
                       `This task${kids.length ? (links.length ? ", its subtasks" : " and its subtasks") : ""}${links.length ? " and what it waits for" : ""}`,
                     )
-                  : null,
-                fact(LABEL.addedBy, plate(t.created_by, "task-by"), ` at ${when(t.created_at)}`),
-                landed
-                  ? [
-                      fact(LABEL.landed, `${when(landed.at)} from ${landed.branch}`),
-                      fact(LABEL.commit, h("code", {}, landed.commit_sha.slice(0, 12))),
-                      landed.summary === t.title ? null : fact(LABEL.summary, landed.summary),
-                    ]
                   : null,
               ),
             ),
@@ -2949,8 +3081,8 @@
                         h(
                           "span",
                           { class: c.outcome === "expire" ? "wrong" : null },
-                          glyph(outcomeOf(c)[0]),
-                          ` ${outcomeOf(c)[1]}`,
+                          glyph(endOf(c)),
+                          ` ${OUTCOME[endOf(c)]}`,
                         ),
                         h("span", { class: "dim" }, ` ${c.end ? "after" : "for"} ${span((c.end || now) - c.start)}`),
                       ),
@@ -2970,8 +3102,6 @@
 
       // One agent
 
-      const figure = (value, label) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
-      const tally = (n, name) => figure(String(n), n === 1 ? ONE[name] : FIGURE[name]);
       const drawNotes = (name, past) =>
         h(
           "section",
@@ -2998,22 +3128,34 @@
         );
 
       function drawBoss(name) {
-        const past = record("agent", name),
-          of = action => tally(past.events.filter(e => e.action === action).length, action);
+        const past = record("agent", name);
         return h(
           "div",
-          { class: "page", "data-key": `view-agent-${name}` },
+          { class: "page", "data-key": `view-agent-${name}`, style: lineOf(name).style },
           h(
             "header",
-            { class: "band boss" },
+            { class: "band" },
             h(
               "div",
               {},
               h("a", { class: "back", href: "#board", "data-key": "back" }, LABEL.back),
               h("h1", { tabindex: -1, "data-head": "" }, name),
             ),
-            h("div", { class: "control" }, h("p", {}, CrewWords.boss[name])),
-            h("dl", { class: "figures" }, of("add"), of("announce"), of("stop")),
+            h(
+              "div",
+              { class: "control" },
+              h(
+                "p",
+                {},
+                CrewWords.boss[name],
+                h(
+                  "span",
+                  { class: "more" },
+                  reviewsText(name, t => taskLink(t, `br-${t.id}`)),
+                ),
+              ),
+            ),
+            figures(name, past.events),
           ),
           h("div", { class: "record boss" }, drawNotes(name, past), drawHistory(name, past.events, past.error)),
         );
@@ -3021,7 +3163,7 @@
 
       function drawAgent(name) {
         const agent = data.agents.find(a => a.name === name);
-        if (!agent && isBoss(name)) return drawBoss(name);
+        if (isBoss(name)) return drawBoss(name);
         if (!agent)
           return h(
             "div",
@@ -3033,17 +3175,13 @@
               h("a", { class: "rowlink", href: "#board" }, LABEL.back),
             ),
           );
-        const { style, cored } = lineOf(name),
+        const { style, cored, look } = lineOf(name),
           task = taskOf(name),
-          stop = agent.active && stopFor(agent.name),
-          [look, word] = stateOf(agent);
+          stop = agent.active && stopFor(name),
+          doing = condition(agent);
         const claims = data.claims.filter(c => c.agent === name),
-          past = agentHistory(agent),
-          landed = new Map(data.landed.filter(l => l.agent === name).map(l => [l.task, l]));
+          past = agentHistory(agent);
         const length = c => (c.end || now) - c.start,
-          of = (...kinds) => claims.filter(c => kinds.includes(c.outcome));
-        const { done, median, busy } = figuresOf(agent);
-        const failed = past.events.filter(e => e.action === "land-failed").length,
           area = agent.assigned && tasks.get(agent.assigned);
         const longest = Math.max(1, ...claims.map(length));
         const seen = claims.filter(c => matches(taskText(tasks.get(c.task)))),
@@ -3054,7 +3192,7 @@
           { class: "page", "data-key": `view-agent-${name}`, style },
           h(
             "header",
-            { class: `band${cored ? " cored" : ""}` },
+            { class: `band${look}` },
             h(
               "div",
               {},
@@ -3069,17 +3207,17 @@
             h(
               "div",
               { class: "control" },
-              glyph(look),
+              glyph(doing),
               h(
                 "p",
                 {},
                 h(
                   "span",
                   { class: "big" },
-                  word,
+                  CrewWords.agent[doing],
                   task
                     ? [
-                        stop ? ", holding " : look === "landing" ? " " : " on ",
+                        stop ? ", holding " : inReview(task) ? " " : " on ",
                         h("a", { href: taskHref(task.id), "data-key": "agent-task" }, `#${task.id} ${task.title}`),
                       ]
                     : null,
@@ -3096,37 +3234,22 @@
                         ". ",
                       ]
                     : null,
-                  `${claim && claim.look !== "expired" ? "" : `${LABEL.seen} ${span(now - agent.seen_at)} ago. `}${LABEL.joined} ${when(agent.joined_at)} on ${agent.branch}. `,
+                  `${claim && claim.look !== "expired" ? "" : `${LABEL.seen} ${span(now - agent.seen_at)} ago. `}${LABEL.joined} ${when(agent.joined_at)}. `,
+                  agent.branch ? `${LABEL.branch} ${agent.branch}. ` : null,
+                  isReviewer(agent) && `${LABEL.reviewer}. `,
                   area
                     ? [
                         `${LABEL.assigned} `,
-                        h(
-                          "a",
-                          {
-                            href: taskHref(area.id),
-                            "data-key": "agent-area",
-                            style: { "text-decoration": "underline" },
-                          },
-                          `#${area.id} ${area.title}`,
-                        ),
+                        h("a", { href: taskHref(area.id), "data-key": "agent-area" }, `#${area.id} ${area.title}`),
                         ".",
                       ]
                     : null,
                 ),
               ),
             ),
-            h(
-              "dl",
-              { class: "figures" },
-              tally(done, "done"),
-              figure(median === null ? NONE.median : span(median), FIGURE.median),
-              tally(of("expire").length, "expired"),
-              figure(String(of("release", "split").length), FIGURE.released),
-              failed ? tally(failed, "failed") : null,
-              figure(`${Math.min(100, Math.round(busy * 100))}%`, FIGURE.busy),
-            ),
+            figures(name, past.events),
           ),
-          drawLine(agent, claims, landed),
+          drawLine(agent, claims),
           h(
             "div",
             { class: "record" },
@@ -3157,8 +3280,7 @@
                         {},
                         [...seen].reverse().map(c => {
                           const t = tasks.get(c.task),
-                            l = c.outcome === "land" && landed.get(c.task),
-                            [mark, text] = outcomeOf(c);
+                            l = landingOf(c);
                           return h(
                             "tr",
                             { "data-key": `tr-${c.task}-${c.start}` },
@@ -3177,8 +3299,8 @@
                             h(
                               "td",
                               { class: `nowrap${c.outcome === "expire" ? " wrong" : ""}` },
-                              glyph(mark),
-                              ` ${text}`,
+                              glyph(endOf(c)),
+                              ` ${OUTCOME[endOf(c)]}`,
                             ),
                             h(
                               "td",
@@ -3197,7 +3319,7 @@
                                 ),
                               ),
                             ),
-                            h("td", {}, l ? h("code", { "data-tip": l.commit_sha }, l.commit_sha.slice(0, 10)) : null),
+                            h("td", {}, l ? commitLink(l) : null),
                           );
                         }),
                       ),
@@ -3211,10 +3333,10 @@
         );
       }
 
-      // The agent's own line: every claim in order, leaving main and, when it landed, joining it again.
-      function drawLine(agent, claims, landed) {
-        const { cored } = lineOf(agent.name),
-          width = $("view").clientWidth,
+      // The agent's own line, with every claim in order. A helper's leaves main, and at a review the reviewer's goes on from
+      // there: into main, or back. A reviewer's begins where the author's line ends.
+      function drawLine(agent, claims) {
+        const width = $("view").clientWidth,
           T = 48,
           D = 54,
           Y = T + D,
@@ -3226,72 +3348,96 @@
           sum = want.reduce((a, b) => a + b, 0);
         const scale = sum ? Math.min(1.7, Math.max(1, (width - pad - tail) / sum)) : 1,
           full = Math.max(width, pad + sum * scale + tail);
-        const rail = (d, extra) => [
-          s("path", { class: "case", d, "stroke-width": 20 }),
-          s("path", { class: "rail", d, "stroke-width": 14, "stroke-linejoin": "round", ...extra }),
-          cored ? s("path", { class: "core", d, "stroke-width": 5.5 }) : null,
-        ];
+        const at = (x, y, scale, ...marks) => s("g", { transform: `translate(${x} ${y}) scale(${scale})` }, marks);
         const under = [],
           over = [],
           runs = [],
-          stopped = agent.active && stopFor(agent.name),
-          task = taskOf(agent.name);
+          stopped = agent.active && stopFor(agent.name);
         let x = pad;
         claims.forEach((c, i) => {
           const t = tasks.get(c.task),
             w = want[i] * scale,
             a = x + 12,
             b = x + w - 12,
-            l = c.outcome === "land" && landed.get(c.task),
-            [, outcome] = outcomeOf(c);
-          const off = matches(taskText(t)) ? null : "off",
+            review = c.kind === "review",
+            from = review ? a + 30 : a,
             low = b - D,
-            leave = `M${a} ${T}l${D} ${D}`,
-            body = [],
-            landing = c.outcome === "live" && t.state === "landing";
-          if (c.outcome === "land") body.push(rail(`${leave}H${Math.max(low, a + D)}L${b} ${T}`));
-          else {
-            const end = c.outcome === "live" ? b - 34 : b - 16;
+            live = c.outcome === "live",
+            line = lineOf(writerOf(c)),
+            off = matches(taskText(t)) ? "" : " off",
+            body = [];
+          // How the work came back or got to main, or else who reviews it.
+          const after = c.outcome === "submit" ? x => x.task === c.task && x.start >= c.end : x => x.before === c,
+            next = passed.find(x => x.kind !== "review" && after(x)) || (c.outcome === "submit" && sentOver(t)),
+            landed = next?.kind === "land" && data.landed.find(l => l.task === c.task);
+          const draw = (d, review, extra) => rail(d, review ? 11 : 14, line, review, extra);
+          const way = (x, name, left, top, anchor, ...marks) =>
             body.push(
-              rail(
-                `${leave}H${c.outcome === "live" ? end - 8 : end}`,
-                c.outcome === "expire" ? { "stroke-dasharray": "14 5" } : {},
+              s(
+                "a",
+                { ...linkTo(x), class: "link", "data-key": `ll-${x?.kind}-${c.start}` },
+                marks,
+                s("text", { class: "who", x: left, y: top, "text-anchor": anchor }, name),
               ),
             );
-            if (c.outcome === "expire")
-              body.push(s("g", { transform: `translate(${end} ${Y}) scale(1.9)` }, cross(0, 0)));
-            if (c.outcome === "release") body.push(buffer(end, Y, 15));
-            if (c.outcome === "split")
-              body.push(
-                s("path", { class: "rail", d: `M${end - 3} ${Y}l11 -11h7M${end - 3} ${Y}l11 11h7`, "stroke-width": 8 }),
-              );
-            if (c.outcome === "done") body.push(s("circle", { class: "end", cx: end, cy: Y, r: 13 }));
-            if (c.outcome === "live") {
-              const far = (task ? CrewWords.claim(task, data).part : 0) * 62;
-              body.push(
-                stopped
-                  ? null
-                  : landing
-                    ? s("path", { class: "signal", d: `M${end} ${Y}l${D} ${-D}` })
-                    : [
-                        s("path", { class: "ahead", d: `M${end + 4} ${Y}h${far}`, "stroke-width": 4 }),
-                        s("path", { class: "rail", d: `M${end + 6 + far} ${Y - 9}v18`, "stroke-width": 4 }),
-                      ],
-                s("g", { transform: `translate(${end} ${Y}) scale(1.9)` }, train(0, 0)),
-                stopped ? halt(end + 19, Y, 13) : null,
-              );
-            }
+
+          if (review) {
+            const before = passed.find(x => x.after === c);
+            way(before, before?.from, from - 28, Y - 30, "start", rail(`M${from - 24} ${Y - 24}L${from} ${Y}`, 5));
           }
-          under.push(s("g", { class: off }, body));
-          over.push(s("circle", { class: "stop", cx: a, cy: T, r: 7, "stroke-width": 4 }));
-          if (l)
+          if (next) {
+            const back = next.kind === "return";
+            way(
+              next,
+              !review && (next.kind === "review" ? next.to : next.from),
+              low + 6,
+              Y - 22,
+              "end",
+              next.kind === "land"
+                ? draw(`M${low - 1} ${Y}h1L${b} ${T}`, next.before.kind === "review")
+                : review
+                  ? [rail(`M${low} ${Y}h6l10 -10v-10`, 5), at(low + 16, Y - 24, 1.8, arrow(0, -4))]
+                  : [
+                      next.to ? draw(`M${low} ${Y}l28 -28`, true) : dotted(`M${low} ${Y}l28 -28`),
+                      back ? at(low + 28, Y - 28, "1.8 -1.8", arrow(0, -4)) : ring(low + 28, Y - 28, 8),
+                    ],
+            );
+          }
+          const end = live ? b - 34 : next ? low : b - 16;
+          body.push(
+            draw(`${review ? `M${from} ${Y}` : `M${a} ${T}l${D} ${D}`}H${live ? end - 8 : end}`, review, {
+              "stroke-dasharray": c.outcome === "expire" && "14 5",
+            }),
+          );
+          if (c.outcome === "submit") over.push(ring(low, Y, 8));
+          if (c.outcome === "expire") body.push(at(end, Y, 1.9, cross(0, 0)));
+          if (c.outcome === "release") body.push(buffer(end, Y, 15));
+          if (c.outcome === "split") body.push(at(end, Y, 2.2, fork(0, 0)));
+          if (c.outcome === "done") body.push(s("circle", { class: "end", cx: end, cy: Y, r: 13 }));
+          if (live) {
+            const far = CrewWords.claim(t, data).part * 62;
+            body.push(
+              stopped
+                ? halt(end + 19, Y, 13)
+                : t.state === "landing"
+                  ? s("path", { class: "signal", d: `M${end} ${Y}l${D} ${-D}` })
+                  : !review && [
+                      s("path", { class: "ahead", d: `M${end + 4} ${Y}h${far}`, "stroke-width": 4 }),
+                      s("path", { class: "rail", d: `M${end + 6 + far} ${Y - 9}v18`, "stroke-width": 4 }),
+                    ],
+              s("g", { style: lineOf(agent.name).style }, at(end, Y, 1.9, train(0, 0))),
+            );
+          }
+          under.push(s("g", { class: off, style: line.style }, body));
+          over.push(review ? ring(from, Y, 8) : s("circle", { class: "stop", cx: a, cy: T, r: 7, "stroke-width": 4 }));
+          if (landed)
             over.push(
               s("circle", { class: "station", cx: b, cy: T, r: 11, "stroke-width": 5 }),
-              s("text", { class: "sha", x: b, y: T - 21 }, l.commit_sha.slice(0, 7)),
+              s("text", { class: "sha", x: b, y: T - 21 }, landed.commit_sha.slice(0, 7)),
             );
           const before = claims[i - 1],
             idle = before?.end && c.start - before.end;
-          if (idle > 60 && c.outcome)
+          if (idle > 60 && !review)
             over.push(
               s("text", { class: "wait", x: x + 1, y: T + 34 }, `${span(idle)}`),
               s("text", { class: "wait", x: x + 1, y: T + 45 }, lower(CrewWords.agent.idle)),
@@ -3301,14 +3447,14 @@
             h(
               "a",
               {
-                class: `run${off ? " off" : ""}`,
+                class: `run${off}`,
                 href: taskHref(t.id),
                 "data-key": `s-${c.task}-${c.start}`,
                 style: { left: `${a + 20}px`, top: `${Y + 17}px`, width: `${w - 18}px` },
               },
               h("span", { class: "n" }, `#${t.id}`),
               h("span", { class: "t" }, t.title),
-              h("span", { class: `o${c.outcome === "expire" ? " wrong" : ""}` }, outcome),
+              h("span", { class: `o${c.outcome === "expire" ? " wrong" : ""}` }, OUTCOME[endOf(c)]),
               h("span", { class: "o" }, `${when(c.start)}, ${long}`),
             ),
           );
@@ -3330,7 +3476,7 @@
             { class: "linemap", style: { width: `${full}px` } },
             s(
               "svg",
-              { width: full, height: 236, "aria-hidden": "true" },
+              { width: full, height: 236 },
               s("path", { class: "trunk", d: `M0 ${T}H${full}`, style: { "stroke-width": "18" } }),
               under,
               over,
@@ -3351,22 +3497,18 @@
         );
       }
 
-      // Pointing at an agent on the map, or tabbing to it, brings its line forward.
+      // Pointing at an agent on the map, or tabbing to it, brings its line forward, and a connection everything of its task.
       function point(target) {
-        const next = target?.closest?.(".map [data-line]")?.dataset.line || null;
+        const node = target?.closest?.(".map [data-line]"),
+          next = node?.matches(".link") ? `#${node.dataset.task}` : node?.dataset.line.split(" ")[0] || null;
         if (next === hot) return;
         hot = next;
         light();
       }
-      document.addEventListener("pointerover", event => point(event.target));
-      document.addEventListener("focusin", event => {
-        if (event.target.matches(":focus-visible")) point(event.target);
-      });
-      document.addEventListener("focusout", () => point(null));
-
       startBoard({
         design: "transit",
         draw,
+        point,
         offline: drawNotices,
         leave: () => {
           hot = null;
