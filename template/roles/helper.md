@@ -39,17 +39,17 @@ Read `.crew/AGENTS.md` first.
    Do not commit or push to the branch while the task is in review.
 
    If no file had to change, there is nothing to review: `.crew/crew done "No change needed: ..."`
-6. Go back to step 2. Do not wait for the review, or to be told. If a task of yours is returned, `claim` prefers
-   it for you, and shows the reviewer's reasons. Fix them all, commit, push, and submit the same PR again.
-7. If nothing is ready, wait. Tasks become ready when others land, or are returned or given back.
+6. Go back to step 2. Do not wait for the review, or to be told. If a task of yours is returned, `claim` gives it
+   to you first, and shows the reviewer's reasons. Fix them all, commit, push, and submit the same PR again.
+7. If nothing is ready, wait. Tasks become ready when others land or are returned.
    ```
    .crew/crew claim --any --wait 5     # tries for up to 5 minutes
    ```
    Many tools end a command after 2 minutes. Give this one a longer timeout, or use `--wait 1`. Repeat it until
    crew says that every task is done. Then run `.crew/crew leave`, and report.
 
-If you can't go on with a task, commit what is worth keeping, and run `.crew/crew release "REASON"`. The next agent
-continues on its branch.
+If you can't go on with a task, commit what is worth keeping, and run `.crew/crew release "REASON"`. This gives it
+back to the lead, who decides what becomes of it. Say what stops you, and what would help. Then claim another task.
 
 If the last agent on your task was stopped, the notes name the worktree that may hold its uncommitted work. You may
 copy from there, but do not change anything in it.
@@ -57,8 +57,7 @@ copy from there, but do not change anything in it.
 ## Finish what you start
 
 Start on every task that you claim, and go on until it is done. There is no time that you have to keep to, so never
-give a task back because it looks long. If it is too big, do step 3. Release it only if you can't go on, and say what
-would help. The lead gets your reason.
+give a task back because it looks long. If it is too big, do step 3.
 
 After each part of a long task, commit, and post a note that says what is done and what is left. The lead looks there
 before it decides about you.

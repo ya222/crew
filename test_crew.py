@@ -308,9 +308,10 @@ class CrewTest(unittest.TestCase):
         self.crew("claim", "2", cwd=ada)
         number = self.submit(ada)
         self.crew("review", "2", cwd=lin)
-        self.assertIn("ada's `claim` prefers it", self.crew("return", "2", "An empty file crashes it", cwd=lin))
-        self.assertEqual(self.task(2), ["open", "", "ada"])
-        self.assertIn("ready", self.crew("show", "2"))
+        self.assertIn("For 2m, only ada can claim it", self.crew("return", "2", "An empty file crashes it", cwd=lin))
+        self.assertIn("ready, but ada can claim it first", self.crew("show", "2"))
+        self.assertIn("ready, but ada can claim it first", self.crew("claim", "2", cwd=grace, ok=False))
+        self.assertIn("two (ready, but ada", self.crew("status"))
         self.crew("assign", "3", "ada")  # Even an assignment to something else does not keep it from its author.
         told = self.crew("claim", cwd=ada)
         for text in ("Claimed #2 two", "note from lin: Returned: An empty file crashes it", f"submit {number}",
@@ -327,6 +328,63 @@ class CrewTest(unittest.TestCase):
         self.assertEqual((self.root / "feature.txt").read_text(), "better\n")
         self.assertEqual(self.sql("SELECT summary FROM landed"), ["two"])
         self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE action = 'submit'"), ["2"])
+
+    def test_others_can_claim_a_returned_task_if_its_author_does_not(self):
+        self.crew("add", "one")
+        ada, grace, lin = self.join("ada"), self.join("grace"), self.join("lin", "--reviewer")
+        self.crew("claim", cwd=ada)
+        number = self.submit(ada)
+        self.crew("review", "1", cwd=lin)
+        self.crew("return", "1", "Add a test", cwd=lin)
+        self.assertIn("no task is ready yet", self.crew("claim", cwd=grace, ok=False))
+        # The log refuses changes, so instead of the return, the clock of crew moves.
+        later = self.root.parent / "later"
+        later.mkdir()
+        (later / "sitecustomize.py").write_text("import time\nreal = time.time\ntime.time = lambda: real() + 121\n")
+        self.assertIn("Claimed #1", self.crew("claim", cwd=grace, env={"PYTHONPATH": str(later)}))
+        self.push(grace)
+        self.crew("submit", number, cwd=grace)
+        self.crew("review", "1", cwd=lin)
+        # An author that is gone has nothing kept for it.
+        self.crew("leave", cwd=grace)
+        self.assertIn("Anyone can claim it", self.crew("return", "1", "Add a better test", cwd=lin))
+        self.assertIn("Claimed #1", self.crew("claim", cwd=ada))
+
+    def test_the_lead_decides_about_a_task_that_was_given_back(self):
+        self.crew("add", "one", "--minutes", "45")
+        self.crew("add", "two")
+        ada, grace = self.join("ada"), self.join("grace")
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.crew("claim", cwd=ada)
+        self.commit(ada, "half.txt")
+        self.assertIn("The lead decides", self.crew("release", "Too big, please split it", cwd=ada))
+        # The lead hears it at once, and nobody else gets the task.
+        heard = self.lead_hears()
+        for text in ('ada gave back #1 one: "Too big, please split it"', "add --parent 1", "requeue 1"):
+            self.assertIn(text, heard)
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.assertIn("Claimed #2", self.crew("claim", cwd=ada))
+        self.assertIn("no task is ready yet", self.crew("claim", cwd=grace, ok=False))
+        self.assertIn("given back, waiting for the lead", self.crew("claim", "1", cwd=grace, ok=False))
+        self.assertIn("Given back, waiting for the lead\n  #1 one", self.crew("status"))
+        self.assertIn("only the lead", self.crew("requeue", "1", cwd=grace, ok=False))
+        self.assertIn("#2 was not given back to you: ada", self.crew("requeue", "2", ok=False))
+        self.assertEqual([(t["state"], t["owner"]) for t in self.board_state()["tasks"]], [("waiting", "lead"), ("claimed", "ada")])
+        # It can change the task and split it before anyone starts.
+        self.assertIn("still with the lead", self.crew("edit", "1", "--body", "Only the parser"))
+        self.assertIn("still with the lead", self.crew("add", "part", "--parent", "1"))
+        self.assertIn("becomes ready after #3", self.crew("requeue", "1"))
+        self.assertIn("Claimed #3", self.crew("claim", cwd=grace))
+        self.crew("done", "Not needed", cwd=grace)
+        told = self.crew("claim", cwd=grace)
+        self.assertIn("Claimed #1", told)
+        self.assertIn("Only the parser", told)
+        self.assertTrue((grace / "half.txt").exists())
+        # If a helper says what its task waits for, there is nothing to decide.
+        self.crew("after", "1", "2", cwd=grace)
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.crew("done", "Not needed", cwd=ada)
+        self.assertIn("Claimed #1", self.crew("claim", cwd=ada))
 
     def test_submit_takes_only_a_pull_request_that_is_ready(self):
         self.crew("add", "one")
@@ -807,12 +865,14 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         ada, grace = self.join("ada"), self.join("grace")
         self.crew("claim", cwd=ada)
         self.crew("release", "wrong one", cwd=ada)
+        self.crew("requeue", "1")
         (self.root / "new.txt").write_text("x\n")
         self.push_main("someone else")
         self.assertNotIn("has moved on", self.crew("claim", cwd=ada))  # Nobody worked on it, so it starts from main again.
         self.assertTrue((ada / "new.txt").exists())
         self.commit(ada, "half.txt")
         self.crew("release", "half done", cwd=ada)
+        self.crew("requeue", "1")
         (self.root / "newer.txt").write_text("x\n")
         self.push_main("someone else")
         self.assertIn("main has moved on. Run `git merge --no-ff origin/main`", self.crew("claim", cwd=grace))
@@ -820,6 +880,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         # Uncommitted work is never carried over to another task.
         (grace / "draft.txt").write_text("x\n")
         self.crew("release", "no", cwd=grace)
+        self.crew("requeue", "1")
         self.assertIn("has uncommitted changes", self.crew("claim", "2", cwd=grace, ok=False))
         self.crew("claim", "1", cwd=ada)
         self.assertTrue((grace / "draft.txt").exists())
@@ -1159,13 +1220,13 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("claim", "1", cwd=ada)
         self.crew("note", 'The "parser" drops comments', cwd=ada)
         self.crew("release", "Too big.\nPlease split it", cwd=ada)
-        self.assertEqual(self.lead_hears(ok=True), "")
+        self.assertIn("ada gave back #1", self.lead_hears())
+        self.crew("requeue", "1")
         time_passes()
         heard = self.lead_hears()
         self.assertIn("what the others did in the last 3m:\n  Claimed #1.\n", heard)
-        self.assertIn(r'Given back: #1 by ada: "Too big.\nPlease split it"', heard)
         self.assertIn(r'Note: #1 by ada: "The \"parser\" drops comments"', heard)
-        self.assertEqual(heard.count("Too big"), 1)  # Not also as the note that a release posts.
+        self.assertNotIn("Too big", heard)  # The lead heard it when it happened.
         self.assertEqual(self.lead_hears(ok=True), "")
         # Nothing happened, or only what the lead did itself.
         self.lead("edit", "3", "--title", "tree")

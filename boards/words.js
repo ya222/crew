@@ -31,6 +31,7 @@ const CrewWords = (() => {
     edit: "edited",
     claim: "claimed",
     release: "released",
+    requeue: "requeued",
     "land-start": "started landing",
     "land-failed": "failed to land",
     land: "landed",
@@ -452,6 +453,7 @@ const CrewWords = (() => {
     free: "Free for anyone",
     allowed: "Allowed to work", // An agent that nobody has stopped.
     noReviewer: "Waiting for a reviewer", // A task in review that nobody has taken.
+    withLead: "Waiting for the lead", // A task that a helper gave back, until the lead has decided about it.
     reviewing: "Reads what others wrote, and lands or returns it.", // What a reviewer does.
     roles: ROLES,
     times: n => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`), // How often a task was returned.

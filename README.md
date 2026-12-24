@@ -148,6 +148,8 @@ To stop agents, or start them again, use the following commands:
   what the others did since the last update, with their notes and reasons. In Claude Code, this arrives after the
   lead's current step. In an interactive session, it also wakes the lead when it is idle. Anywhere else, such as
   in `claude -p`, the lead runs `crew watch`, which returns when there is news.
+- **Giving up** a task with `crew release` hands it to the lead, with the reason. No helper can claim it until the
+  lead has made it clearer, split it, or left it as it is, and runs `crew requeue`.
 - **Splitting** a task creates subtasks and releases it. The parent is ready again when they are done.
 - **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's
   subtasks wait for them too, and crew refuses any that would deadlock.
@@ -158,8 +160,8 @@ To stop agents, or start them again, use the following commands:
 - **Review** starts when the author runs `crew submit` with the number of its pull request. crew then asks the
   lead who reviews it. The reviewer takes the task with `crew review`, and approves it or sends it back with
   `crew return`. It lands what it approves only if the lead said that it may. If not, it hands the task back with
-  `crew release`, and the lead lands it. A returned task keeps its branch and pull request. Its author's next claim
-  prefers it, unless another helper takes it sooner. Because all agents use your account, and GitHub doesn't let an
+  `crew release`, and the lead lands it. A returned task keeps its branch and pull request. For two minutes, only
+  its author can claim it, and then any helper. Because all agents use your account, and GitHub doesn't let an
   account approve its own pull request, a verdict is a comment on the pull request.
 - **Landing** takes a lock, and refuses if the reviewer doesn't have the latest commit of the pull request. It
   merges main into the pull request in the reviewer's worktree, runs the check there, then has GitHub merge the

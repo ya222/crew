@@ -2352,6 +2352,7 @@
               ids,
             );
         }
+        if (withLead(t)) add(lower(stateWord(t)), h("b", {}, lower(stateWord(t))), lower(stateWord(t)));
         const back = returnedLink(t, { "data-key": `${key}-back` });
         if (back) add(back.textContent, back);
         else if (t.state === "ready") add(lower(STATE.ready), lower(STATE.ready));
@@ -2471,7 +2472,11 @@
           // Who has it, or what it waits for, may cost the title some size. The rest only appears where there is room to spare.
           let shown = Math.min(
               most.length,
-              beside || (!bold && !t.waiting_for.length) ? 0 : isActive(t) && t.waiting_for.length ? 2 : 1,
+              beside || (!bold && !t.waiting_for.length && !withLead(t))
+                ? 0
+                : isActive(t) && t.waiting_for.length
+                  ? 2
+                  : 1,
             ),
             set = attempt(shown);
           while (shown && (!set || (set.cut && (shown > 1 || (!bold && !attempt(0).cut))))) set = attempt(--shown);
@@ -2495,6 +2500,10 @@
           const people = inReview(t) && most.find((l, i) => i >= shown && l.text.includes(" → "));
           if (people && textWidth(`#${t.id} ${people.text}`, sub, true) + 14 < width) {
             beside = people;
+            note = "";
+          }
+          if (withLead(t) && !shown && !beside && textWidth(`#${t.id} ${most[0].text}`, sub, true) + 14 < width) {
+            beside = most[0];
             note = "";
           }
           const used = most.slice(0, shown).reduce((sum, l) => sum + l.rows * line, 0),
@@ -2553,8 +2562,8 @@
               "data-head": heading ? "" : null,
               "data-key": `${prefix}l-${t.id}`,
               "data-tip":
-                set.cut || (!shown && !beside && !outside && t.waiting_for.length)
-                  ? `${t.title}${t.waiting_for.length ? `\n${LABEL.waiting} ${t.waiting_for.map(id => `#${id}`).join(", ")}` : ""}`
+                set.cut || (!shown && !beside && !outside && (t.waiting_for.length || withLead(t)))
+                  ? `${t.title}${withLead(t) ? `\n${stateWord(t)}` : ""}${t.waiting_for.length ? `\n${LABEL.waiting} ${t.waiting_for.map(id => `#${id}`).join(", ")}` : ""}`
                   : null,
               "aria-label":
                 set.cut || set.lines.length > 1 ? `#${t.id} ${t.title}, ${STATE[t.state].toLowerCase()}` : null,
@@ -3170,10 +3179,10 @@
                   { class: "facts" },
                   fact(
                     LABEL.state,
-                    h("span", { class: t.state === "expired" ? "alert" : null }, STATE[t.state]),
+                    h("span", { class: t.state === "expired" ? "alert" : null }, stateWord(t)),
                     !isActive(t) && waits.length
                       ? [
-                          t.state === "waiting" ? " for " : `, and ${lower(LABEL.waiting)} `,
+                          t.state === "waiting" && !withLead(t) ? " for " : `, and ${lower(LABEL.waiting)} `,
                           listed(
                             [
                               ...waits.filter(x => x.parent !== t.id).map(x => ref(x, `tw-${x.id}`)),

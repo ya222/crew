@@ -1180,7 +1180,7 @@
           ? h("a", { href: agentHref(name), class: "who", "data-key": key }, name)
           : h("span", { class: "who" }, name);
       const idList = (ids, key) => listed(ids.map(n => idLink(n, `${key}-${n}`)));
-      const standing = t => stateText(t) + (t.owner ? `, ${t.owner}` : "");
+      const standing = t => stateText(t) + (t.owner && !withLead(t) ? `, ${t.owner}` : "");
 
       // Facts about the team
 
@@ -1509,6 +1509,7 @@
               ` ${t.title}`,
             ),
           ),
+          withLead(t) ? h("div", { class: "needs" }, stateWord(t)) : null,
           waits.length ? h("div", { class: "needs" }, `${LABEL.waiting} `, idList(waits, `w-${t.id}`)) : null,
           h(
             "div",
@@ -1528,7 +1529,7 @@
                     h("a", { ...linkTo(sentOver(t)), class: "to", "data-key": `to-${t.id}` }, "→"),
                     t.owner ? who(t.owner, `o-${t.id}`) : CrewWords.noReviewer,
                   )
-                : t.owner && who(t.owner, `o-${t.id}`),
+                : t.owner && !withLead(t) && who(t.owner, `o-${t.id}`),
             returned,
             t.state === "landing" ? h("span", { class: "state" }, dot("landing"), STATE.landing.toLowerCase()) : null,
             kids.length
@@ -1653,7 +1654,12 @@
             { class: "link", "data-key": `${list}-${k.id}` },
             dot(LOOK[k.state]),
             h("span", { class: "cut", "data-tip": k.title }, taskLink(k, `${list}-${k.id}-t`)),
-            h("span", { class: "right" }, STATE[k.state], k.owner ? [" ", who(k.owner, `${list}-${k.id}-a`)] : null),
+            h(
+              "span",
+              { class: "right" },
+              stateWord(k),
+              k.owner && !withLead(k) ? [" ", who(k.owner, `${list}-${k.id}-a`)] : null,
+            ),
           );
         const section = (title, ...rows) => (rows.flat().length ? [h("h3", { class: "sub" }, title), rows] : null);
         const above = parentsOf(t);
@@ -1677,13 +1683,13 @@
         const facts = [
           [
             LABEL.state,
-            t.state === "waiting"
+            t.state === "waiting" && !withLead(t)
               ? [`${LABEL.waiting} `, waiting]
               : t.state === "expired"
                 ? h("span", { class: "late" }, STATE.expired)
-                : STATE[t.state],
+                : stateWord(t),
           ],
-          [LABEL.waiting, t.state === "expired" && waiting],
+          [LABEL.waiting, (t.state === "expired" || withLead(t)) && waiting],
           ...taskFacts(t, who, "late"),
         ];
         return h(

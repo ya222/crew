@@ -79,9 +79,15 @@ BLOCKERS = """WITH RECURSIVE up(id) AS (
     SELECT c.id FROM subtasks c WHERE c.parent = {task} AND c.state <> 'done'
     UNION SELECT n.id FROM up JOIN depends d ON d.task = up.id JOIN subtasks n ON n.id = d.needs
         WHERE n.state <> 'done'"""
-# A task is ready when nobody holds a live claim on it and nothing blocks it.
-READY = f"""(t.state = 'open' OR (t.state = 'claimed' AND t.lease_until <= :now))
+AUTHOR_FIRST = 2 * 60  # How long only its author can claim a returned task.
+# A task is ready when nobody holds a live claim on it and nothing blocks it. An open task can still have an owner: the lead,
+# until it requeues what a helper gave back, or the author of returned work, who gets to claim it first.
+READY = f"""((t.state = 'open' AND t.owner IS NOT 'lead') OR (t.state = 'claimed' AND t.lease_until <= :now))
     AND NOT EXISTS ({BLOCKERS.format(task='t.id')})"""
+
+# Whether only its author can claim an open task yet, because it was returned a moment ago.
+KEPT = f"""(t.state = 'open' AND t.owner = t.author AND :now - (SELECT MAX(at) FROM events e WHERE e.task = t.id
+    AND e.action = 'return') < {AUTHOR_FIRST})"""
 
 # The reviewer of a task is landing it when nothing has happened to it since the landing started.
 LANDING = """(SELECT e.action FROM events e WHERE e.task = t.id AND e.action IN
@@ -146,13 +152,14 @@ AGENT_HOOKS = {
 WARNING = 10 * 60  # The lead hears this long before a claim expires, or halfway through a claim under 20 minutes.
 QUIET = 15 * 60  # The lead hears when an agent with a task has shown no sign of life for this long.
 UPDATES = 3 * 60  # How often the lead hears what the others did.
+REMINDER = 10 * 60  # How often the lead hears again of a task that was given back and still waits for it.
 # What an update quotes in full. Of the rest, it only gives the tasks.
-QUOTED = {"release": "Given back", "return": "Returned by the reviewer", "land-failed": "Failed to land",
+QUOTED = {"return": "Returned by the reviewer", "land-failed": "Failed to land",
           "done": "Done without a PR", "add": "Added", "split": "Split", "after": "Now comes after", "edit": "Edited", "announce": "Announced",
           "assign": "Assigned", "renew": "Given more time", "stop": "Stopped", "resume": "Resumed"}
 COUNTED = {"land": "Landed", "claim": "Claimed", "submit": "Sent to review", "review": "Taken for review"}
 # Commands that only a lead runs, and tools that a stopped agent still needs to report back.
-LEAD_COMMANDS = r"\.crew/crew\s+(add|announce|assign|edit|renew|review|stop|watch)\b"
+LEAD_COMMANDS = r"\.crew/crew\s+(add|announce|assign|edit|renew|requeue|review|stop|watch)\b"
 REPORTING = ("SubagentHandback", "StructuredOutput", "SendMessage")
 
 
@@ -723,7 +730,7 @@ def end_messages(crew):
 
 def holdings(crew, name):
     """The tasks and reviews an agent holds, expired claims included."""
-    return crew.db.execute("SELECT * FROM subtasks WHERE owner = ? AND state <> 'done'", (name,)).fetchall()
+    return crew.db.execute("SELECT * FROM subtasks WHERE owner = ? AND state IN ('claimed', 'review')", (name,)).fetchall()
 
 
 def cmd_announce(crew, args):
@@ -811,6 +818,8 @@ def cmd_add(crew, args):
         if not args.minutes and not parent:
             raise CrewError("say how long an agent may take, such as --minutes 45")
         crew.add_task(args.title, args.body, args.parent, args.minutes or parent["minutes"], args.after)
+        if parent:
+            say_with_lead(parent)
         if crew.name == LEAD:
             (crew.dir / "runs").mkdir(exist_ok=True)  # Lets the hooks find out which session leads.
 
@@ -889,7 +898,8 @@ def try_claim(crew, args):
         # An agent whose time ran out cannot give itself more by claiming the task again. The lead decides that.
         row = crew.db.execute(
             f"SELECT t.* FROM subtasks t WHERE {READY} AND {scope}"
-            " AND NOT (t.state = 'claimed' AND t.owner = :agent) ORDER BY t.author IS :agent DESC, t.id LIMIT 1",
+            " AND NOT (t.state = 'claimed' AND t.owner = :agent)"
+            f" AND (t.author IS :agent OR {KEPT} IS NOT TRUE) ORDER BY t.author IS :agent DESC, t.id LIMIT 1",
             {"now": now, "task": args.task, "agent": crew.name}).fetchone()
         if row is None:
             if args.task and crew.task(args.task)["owner"] == crew.name and crew.task(args.task)["state"] == "claimed":
@@ -928,10 +938,11 @@ def cmd_show(crew, args):
         print(f"  subtask #{child['id']} {child['title']} [{describe(crew, child)}]")
 
 
-def give_up(crew, task_id, action, detail):
-    """Nobody holds the task any more. One in review still needs a reviewer."""
+def give_up(crew, task_id, action, detail, to=None):
+    """Nobody holds the task any more, or the lead does, `to` decide what becomes of it. One in review still needs a
+    reviewer."""
     crew.db.execute("UPDATE subtasks SET state = CASE state WHEN 'review' THEN 'review' ELSE 'open' END,"
-                    " owner = NULL, lease_until = NULL WHERE id = ?", (task_id,))
+                    " owner = ?, lease_until = NULL WHERE id = ?", (to, task_id))
     log(crew.db, crew.actor, action, task_id, detail)
 
 
@@ -954,11 +965,30 @@ def cmd_edit(crew, args):
         for key, value in new.items():
             crew.db.execute(f"UPDATE subtasks SET {key} = ? WHERE id = ?", (value, task["id"]))
         log(crew.db, crew.actor, "edit", task["id"], "; ".join(old))
-        if task["owner"] and (task["state"] == "review" or task["lease_until"] > time.time()):
+        if task["owner"] and (task["state"] == "review" or task["state"] == "claimed" and task["lease_until"] > time.time()):
             add_note(crew, task["id"], f"This task changed while {task['owner']} was working on it."
                                        f" Read it again with `.crew/crew show {task['id']}`.")
             print(f"{task['owner']} is working on this. A note on the task says that it changed.")
+        say_with_lead(task)
     print(f"Edited #{task['id']}")
+
+
+def say_with_lead(task):
+    if task["state"] == "open" and task["owner"] == LEAD:
+        print(f"#{task['id']} is still with the lead. When it is ready to be claimed, run `.crew/crew requeue {task['id']}`.")
+
+
+def cmd_requeue(crew, args):
+    crew.lead()
+    with transaction(crew.db):
+        task = crew.task(args.task)
+        if task["state"] != "open" or task["owner"] != LEAD:
+            raise CrewError(f"#{task['id']} was not given back to you: {describe(crew, task)}")
+        crew.db.execute("UPDATE subtasks SET owner = NULL WHERE id = ?", (task["id"],))
+        log(crew.db, crew.actor, "requeue", task["id"])
+        blockers = crew.blockers(task["id"])
+    print(f"Requeued #{task['id']}. " + (f"It becomes ready after {', '.join(f'#{blocker}' for blocker in blockers)}."
+                                        if blockers else "Any helper can claim it."))
 
 
 def cmd_split(crew, args):
@@ -980,9 +1010,10 @@ def cmd_release(crew, args):
         if args.task not in (None, task["id"]):
             raise CrewError(f"you hold #{task['id']}, not #{args.task}")
         refuse_while_landing(crew, task)
-        give_up(crew, task["id"], "release", args.reason)
+        give_up(crew, task["id"], "release", args.reason, None if task["state"] == "review" else LEAD)
         add_note(crew, task["id"], f"Released: {args.reason}")
-    print(f"Released {'the review of ' if task['state'] == 'review' else ''}#{task['id']}")
+    print(f"Released the review of #{task['id']}" if task["state"] == "review" else
+          f"Gave #{task['id']} back. The lead decides what becomes of it. Claim another task.")
 
 
 def cmd_renew(crew, args):
@@ -1100,10 +1131,14 @@ def cmd_return(crew, args):
     with transaction(crew.db):
         task = crew.reviewing(args.task)
         refuse_while_landing(crew, task)
-        crew.db.execute("UPDATE subtasks SET state = 'open', owner = NULL WHERE id = ?", (task["id"],))
+        there = crew.db.execute("SELECT 1 FROM agents WHERE name = ? AND active AND name NOT IN (SELECT target FROM stops)",
+                                (task["author"],)).fetchone()
+        crew.db.execute("UPDATE subtasks SET state = 'open', owner = ? WHERE id = ?",
+                        (task["author"] if there else None, task["id"]))
         add_note(crew, task["id"], f"Returned: {args.reason}")
         log(crew.db, crew.actor, "return", task["id"], args.reason)
-    print(f"Returned #{task['id']}. Anyone can claim it, and {task['author']}'s `claim` prefers it to other tasks.")
+    print(f"Returned #{task['id']}. " + (f"For {span(AUTHOR_FIRST)}, only {task['author']} can claim it, and then anyone."
+                                        if there else "Anyone can claim it."))
     say_waiting(crew)
 
 
@@ -1385,6 +1420,15 @@ def lead_news(db):
         elif quiet >= QUIET:
             news.append((f"quiet {name} {task['seen_at']}", f"{name} has shown no sign of life for {quiet // 60} minutes."
                          f" It holds {work} until {clock(task['lease_until'])}. Check on it.{choice}"))
+    for task in db.execute("SELECT s.*, e.id AS event, e.at, e.agent, e.detail FROM subtasks s JOIN events e ON e.id = ("
+                           " SELECT MAX(id) FROM events WHERE task = s.id AND action = 'release')"
+                           " WHERE s.state = 'open' AND s.owner = ?", (LEAD,)):
+        task_id = task["id"]
+        news.append((f"back {task['event']} {(now - task['at']) // REMINDER}", f"{task['agent']} gave back #{task_id}"
+                     f" {task['title']}: {json.dumps(task['detail'], ensure_ascii=False)}. Nobody can claim it until you decide."
+                     f" Read its notes with `.crew/crew show {task_id}`. Then make it clearer with `edit`, split it with"
+                     f" `add --parent {task_id}`, change what it comes after with `after`, or leave it as it is. To let"
+                     f" helpers claim it again, run `.crew/crew requeue {task_id}`. Work on its branch is kept."))
     for task in tasks_in(db, "review"):
         name, work, review = task["owner"], f"#{task['id']} {task['title']}", f"`.crew/crew review {task['id']}"
         if name is None:
@@ -1420,26 +1464,21 @@ def lead_update(db, folder):
         db.execute("BEGIN")
         events = db.execute("SELECT * FROM events WHERE id > ? ORDER BY id", (event,)).fetchall()
         notes = db.execute("SELECT * FROM notes WHERE id > ? ORDER BY id", (note,)).fetchall()
-        # When a review is given up, the lead hears at once that the task waits for a reviewer, and why.
-        reviews = {row["id"] for row in db.execute(
-            "SELECT id FROM events e WHERE action = 'release' AND 'review' = (SELECT action FROM events WHERE task = e.task"
-            " AND id < e.id AND action IN ('claim', 'review') ORDER BY id DESC LIMIT 1)")}
         db.execute("COMMIT")
         file.truncate(0)
         file.write(f"{now} {events[-1]['id'] if events else event} {notes[-1]['id'] if notes else note}")
     if not at:
         return []  # The lead has only just started.
-    lines = what_others_did([row for row in events if row["agent"] != LEAD], [row for row in notes if row["agent"] != LEAD],
-                            reviews)
+    lines = what_others_did([row for row in events if row["agent"] != LEAD], [row for row in notes if row["agent"] != LEAD])
     return ["\n  ".join([f"what the others did in the last {span(now - at)}:", *lines])] if lines else []
 
 
-def what_others_did(events, notes, told):
-    """Lines of an update. `told` has the IDs of events that the lead has already heard of."""
+def what_others_did(events, notes):
+    """The lines of an update. What was given back is not in it, because the lead hears of that at once."""
     def quote(row, words):
         return f"{'#' + str(row['task']) + ' ' if row['task'] else ''}by {row['agent']}: {json.dumps(words, ensure_ascii=False)}"
 
-    done = {action: [row for row in events if row["action"] == action] for action in (*COUNTED, *QUOTED, "join", "leave")}
+    done = {action: [row for row in events if row["action"] == action] for action in (*COUNTED, *QUOTED, "release", "join", "leave")}
     # Giving back, returning and finishing a task also post their reason as a note.
     reasons = {(row["task"], words + row["detail"]) for action, words in
                (("release", "Released: "), ("return", "Returned: "), ("done", "")) for row in done[action]}
@@ -1449,7 +1488,7 @@ def what_others_did(events, notes, told):
             for action, words in (("join", "Joined:"), ("leave", "Left:")) if done[action]]
     return ([". ".join(counted + team) + "."] if counted or team else []) + [
         f"{words}: {quote(row, row['detail'])}" for action, words in QUOTED.items()
-        for row in done[action] if row["id"] not in told] + [
+        for row in done[action]] + [
         f"Note: {quote(row, row['body'])}" for row in notes if (row["task"], row["body"]) not in reasons]
 
 
@@ -1483,12 +1522,17 @@ def ago(at):
 
 
 def describe(crew, task):
+    if task["state"] == "open" and task["owner"] == LEAD:
+        return "given back, waiting for the lead"
     if task["state"] == "open" and crew.blockers(task["id"]):
         return "waiting for " + ", ".join(f"#{blocker}" for blocker in crew.blockers(task["id"]))
     if task["state"] == "review":
         return (f"in review with {task['owner']}{', landing' if is_landing(crew, task) else ''}" if task["owner"]
                 else "waiting for a reviewer") + f", PR {task['pr']}"
     if task["state"] != "claimed":
+        if crew.db.execute(f"SELECT {KEPT} FROM subtasks t WHERE t.id = :task",
+                           {"task": task["id"], "now": int(time.time())}).fetchone()[0]:
+            return f"ready, but {task['owner']} can claim it first, because its work was returned"
         return "ready" if task["state"] == "open" else task["state"]
     left = task["lease_until"] - int(time.time())
     if left <= 0:
@@ -1521,7 +1565,11 @@ def cmd_status(crew, args):
     print("\nReady")
     for task in crew.db.execute(f"SELECT t.* FROM subtasks t WHERE {READY} ORDER BY t.id",
                                 {"now": int(time.time())}):
-        print(f"  #{task['id']} {task['title']}")
+        print(f"  #{task['id']} {task['title']}" + (f" ({describe(crew, task)})" if task["owner"] else ""))
+    if back := crew.db.execute("SELECT * FROM subtasks WHERE state = 'open' AND owner = ? ORDER BY id", (LEAD,)).fetchall():
+        print("\nGiven back, waiting for the lead")
+        for task in back:
+            print(f"  #{task['id']} {task['title']}")
     print("\nIn review")
     for task in crew.db.execute("SELECT * FROM subtasks WHERE state = 'review' ORDER BY id"):
         print(f"  #{task['id']} {task['title']} ({describe(crew, task)})")
@@ -1610,7 +1658,7 @@ def board_state(crew):
             for claim in open_claims.values():
                 claim.update(end=event["at"], outcome="release")
             open_claims.clear()
-        if action in ("add", "claim", "done", "submit", "review", "return", "land", "split", "release", "expire"):
+        if action in ("add", "claim", "done", "submit", "review", "return", "land", "split", "release", "requeue", "expire"):
             changed[task] = event["at"]
 
     for task in tasks:
@@ -1625,6 +1673,8 @@ def board_state(crew):
             task["state"] = "landing"
         elif task["state"] == "open":
             task["state"] = "ready" if task["id"] in ready else "waiting"
+            if task["owner"] != LEAD:  # Its author, who may claim it first but does not have it.
+                task["owner"] = None
 
     state = {
         "designs": [{"name": name, "label": label} for name, label in DESIGNS.items()],
@@ -1790,9 +1840,11 @@ def parse(argv):
     sub.add_argument("titles", nargs="+")
     sub.add_argument("--body", action="append", default=[], metavar="DESCRIPTION",
                      help="description of a subtask: one for each title, in the same order")
-    sub = command("release", cmd_release, "release your task or review, so that anyone can take it")
+    sub = command("release", cmd_release, "give your task back to the lead, or a review to whoever takes it next")
     sub.add_argument("reason")
     sub.add_argument("--task", type=int, help="which one, for a lead that holds several reviews")
+    sub = command("requeue", cmd_requeue, "lead: let helpers claim a task again that was given back")
+    sub.add_argument("task", type=int)
     sub = command("renew", cmd_renew, "lead: give the agent on a task more minutes, from now")
     sub.add_argument("task", type=int)
     sub.add_argument("minutes", type=int)

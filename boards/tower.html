@@ -3011,6 +3011,7 @@
           list.sort(
             (a, b) =>
               states.indexOf(bayState(a)) - states.indexOf(bayState(b)) ||
+              withLead(b) - withLead(a) ||
               (look === "waiting" && !outside(a).length - !outside(b).length) ||
               byUrgency(a, b),
           );
@@ -3020,15 +3021,17 @@
               ? `${STATE.expired}, still waiting`
               : t.state === "expired"
                 ? `${STATE.expired}, ${CrewWords.free.toLowerCase()}`
-                : look === "waiting"
-                  ? outside(t).length
-                    ? "For other tasks"
-                    : "For subtasks only"
-                  : look === "done"
-                    ? t.since > now - range
-                      ? CrewTime.last(data)
-                      : "Earlier"
-                    : stateText(t);
+                : withLead(t)
+                  ? "For the lead"
+                  : look === "waiting"
+                    ? outside(t).length
+                      ? "For other tasks"
+                      : "For subtasks only"
+                    : look === "done"
+                      ? t.since > now - range
+                        ? CrewTime.last(data)
+                        : "Earlier"
+                      : stateText(t);
           const sizes = new Map();
           for (const t of shown.filter(t => states.includes(bayState(t))))
             sizes.set(group(t), (sizes.get(group(t)) || 0) + 1);
@@ -3093,7 +3096,7 @@
             (look === "done"
               ? 26 + 17 * lines(t.title, 6.4, 2)
               : 30 +
-                (look === "review" || returnedOf(t) ? 21 : 0) +
+                (look === "review" || returnedOf(t) || withLead(t) ? 21 : 0) +
                 17 * lines(t.title, 6.4, 2) +
                 (t.waiting_for.length && !underWay(t) && outside(t).length ? 4 + 16 * lines(holdText(t), 6.8, 9) : 0)),
           0,
@@ -3213,7 +3216,9 @@
               )
             : inReview(t)
               ? h("div", { class: "hold baton" }, handed(t))
-              : returnedOf(t) && h("div", { class: "hold baton" }, icon("returned"), returnedLink(t));
+              : withLead(t)
+                ? h("div", { class: "hold" }, icon("after"), h("span", {}, stateWord(t)))
+                : returnedOf(t) && h("div", { class: "hold baton" }, icon("returned"), returnedLink(t));
         const order = ["landing", "review", "claimed", "expired", "ready", "waiting", "done"],
           details = full && t.state !== "waiting" ? detailsOf(t) : [];
         const more = !full
@@ -3232,7 +3237,7 @@
                       { class: "kid" },
                       chip(lookOf(k)),
                       h("span", { class: "cut" }, h("span", { class: "ref" }, `#${k.id}`), ` ${k.title}`),
-                      holder(k) ? h("b", {}, holder(k)) : h("span", { class: "dim" }, STATE[k.state]),
+                      holder(k) && !withLead(k) ? h("b", {}, holder(k)) : h("span", { class: "dim" }, stateWord(k)),
                     ),
                   ),
                 kids.length > 8 ? h("p", {}, `and ${kids.length - 8} more`) : null,
@@ -3771,9 +3776,9 @@
       const whose = k =>
         inReview(k)
           ? h("span", { class: "right" }, handed(k))
-          : k.owner
+          : k.owner && !withLead(k)
             ? agentLink(k.owner)
-            : h("span", { class: "dim" }, STATE[k.state]);
+            : h("span", { class: "dim" }, stateWord(k));
 
       function drawTask(t) {
         const line = k => taskLine(k, whose(k));
@@ -3827,7 +3832,7 @@
                 "div",
                 { class: "top-line" },
                 h("span", { class: "big-no" }, `#${t.id}`),
-                h("span", {}, STATE[t.state]),
+                h("span", {}, stateWord(t)),
                 h("a", { class: "back-link", href: "#", "data-key": "close" }, LABEL.back),
               ),
               h("h2", { tabindex: "-1", "data-head": "" }, t.title),

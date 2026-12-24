@@ -36,8 +36,8 @@ SITE = ROOT / "site"
 REPO = "https://github.com/ya222/crew"
 POST = "https://claude.dev/blog/safely-scaling-multi-agent-teams-with-fable-5-2/"
 URL = "https://ya222.github.io/crew/"  # Previews on other sites need full addresses.
-PICTURED = "1:53:30"  # The moment in the pictures: one agent stopped, and reviews waiting, going on and landing.
-PICTURED_SMALL = "2:10:00"  # The moment in the picture for other sites.
+PICTURED = "1:49:30"  # The moment in the pictures: one agent stopped, and reviews waiting, going on and landing.
+PICTURED_SMALL = "2:13:00"  # The moment in the picture for other sites.
 RANGE = 3600  # A board shows four hours at first, more than twice as long as the run is old where the demo opens.
 SENTENCE = "crew keeps a team of coding agents on track in one GitHub repo."
 

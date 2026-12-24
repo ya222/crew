@@ -1773,7 +1773,7 @@
           `#${t.id} ${t.title}`,
           ...(inReview(t)
             ? [stateText(t), ...peopleText(peopleOf(t))]
-            : [`${STATE[t.state]}${t.owner && t.state !== "expired" ? `, ${t.owner}` : ""}`]),
+            : [`${stateWord(t)}${t.owner && t.state !== "expired" && !withLead(t) ? `, ${t.owner}` : ""}`]),
           connections(t).length && !isActive(t)
             ? `${LABEL.waiting} ${connections(t)
                 .map(x => `#${x.id} ${x.title}`)
@@ -2080,7 +2080,8 @@
           n =>
             !n.pack &&
             ((n.t.notes && !n.kids.length) ||
-              (n.t.state !== "done" && (n.t.state !== "waiting" || n.kids.length || connections(n.t).length))),
+              (n.t.state !== "done" &&
+                (n.t.state !== "waiting" || n.kids.length || withLead(n.t) || connections(n.t).length))),
         );
       const rowWeight = r =>
         Math.max(
@@ -2677,6 +2678,10 @@
             ),
           };
         };
+        if (withLead(t)) {
+          const text = lower(stateWord(t));
+          parts.push({ order: 2, must: true, forms: [{ w: wide(text, 12, 700), node: h("b", {}, text) }] });
+        }
         if (links.length) {
           const it = held && (held === t ? "it" : `#${held.id}`),
             leads = isActive(t)
@@ -3351,10 +3356,13 @@
                 : t.state === "ready"
                   ? `${STATE.ready}, ${lower(CrewWords.free)}`
                   : [
-                      STATE.waiting,
+                      stateWord(t),
                       connections(t).length
-                        ? [" for ", listed(connections(t).map(x => ref(x, `nw-${t.id}-${x.id}`)))]
-                        : kidsOf(t.id).length
+                        ? [
+                            withLead(t) ? ` and ${lower(LABEL.waiting)} ` : " for ",
+                            listed(connections(t).map(x => ref(x, `nw-${t.id}-${x.id}`))),
+                          ]
+                        : kidsOf(t.id).length && !withLead(t)
                           ? " for its subtasks"
                           : "",
                     ];
@@ -3447,7 +3455,7 @@
                 { class: "facts" },
                 fact(
                   LABEL.state,
-                  h("span", { class: t.state === "expired" ? "bad b" : "b" }, STATE[t.state]),
+                  h("span", { class: t.state === "expired" ? "bad b" : "b" }, stateWord(t)),
                   isActive(t)
                     ? held
                       ? [
@@ -3458,7 +3466,7 @@
                       : null
                     : links.length || (open && t.state === "waiting")
                       ? [
-                          t.state === "waiting" ? " for " : `, and ${lower(LABEL.waiting)} `,
+                          t.state === "waiting" && !withLead(t) ? " for " : `, and ${lower(LABEL.waiting)} `,
                           listed(
                             [...links.map(x => ref(x, `fw-${x.id}`)), open ? count(open, "subtask") : null].filter(
                               Boolean,
@@ -3608,7 +3616,7 @@
                               h("p", { class: "dim" }, `${lower(STATE.ready)}, added ${span(now - t.created_at)} ago`),
                             ]
                           : [
-                              h("p", { class: "big" }, `${LABEL.waiting} `, waits()),
+                              h("p", { class: "big" }, withLead(t) ? stateWord(t) : [`${LABEL.waiting} `, waits()]),
                               flow
                                 ? h("p", { class: "live" }, `${count(flow, "agent")} at work on its subtasks`)
                                 : null,

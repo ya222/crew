@@ -2669,7 +2669,7 @@
             "data-tip": kids
               .map(
                 k =>
-                  `#${k.id} ${k.title}: ${lower(STATE[k.state])}${k.owner && k.state !== "expired" ? `, ${k.owner}` : ""}`,
+                  `#${k.id} ${k.title}: ${lower(stateWord(k))}${k.owner && k.state !== "expired" && !withLead(k) ? `, ${k.owner}` : ""}`,
               )
               .join("\n"),
           },
@@ -2778,6 +2778,7 @@
                 ` ${t.title}`,
               ),
             ),
+            withLead(t) ? h("div", { class: "needs" }, stateWord(t)) : null,
             links.length
               ? h(
                   "div",
@@ -2796,7 +2797,7 @@
                   plate(t.author, `ka-${t.id}`),
                   h("a", { ...linkTo(sentOver(t)), "data-key": `kt-${t.id}`, style: { margin: "0 -3px" } }, "→"),
                 ],
-                t.owner ? plate(t.owner, `k-${t.id}`) : review && CrewWords.noReviewer,
+                t.owner && !withLead(t) ? plate(t.owner, `k-${t.id}`) : review && CrewWords.noReviewer,
                 t.state === "expired" ? h("span", { class: "wrong" }, lower(STATE.expired)) : null,
                 returned,
                 t.state === "landing"
@@ -3027,9 +3028,12 @@
                 { class: "facts" },
                 fact(
                   LABEL.state,
-                  h("span", { class: t.state === "expired" ? "wrong" : null }, STATE[t.state]),
+                  h("span", { class: t.state === "expired" ? "wrong" : null }, stateWord(t)),
                   !isActive(t) && waits.length
-                    ? [t.state === "waiting" ? " for " : `, and ${lower(LABEL.waiting)} `, listed(waits, " and ")]
+                    ? [
+                        t.state === "waiting" && !withLead(t) ? " for " : `, and ${lower(LABEL.waiting)} `,
+                        listed(waits, " and "),
+                      ]
                     : null,
                 ),
                 taskFacts(t, plate, "wrong").map(x => fact(...x)),

@@ -47,7 +47,7 @@ FIRST_PR = 212  # The project is older than this run. Higher than every task, so
 CHECK = "! grep -rq FAILS src"  # A task fails its check here by really committing a file that says so.
 TIGHT = ("Index invoices by customer", "Rebuild a shard without downtime", "Write one entry per change", "Load test at twice the peak")
 PACE = 1.1  # Stretches or shrinks the time that all work takes.
-LIVELY = "1:29:30"  # Where the demo opens.
+LIVELY = "1:30:30"  # Where the demo opens.
 
 # The plan. Each task is (title, body, titles it comes after), and the lists under it are its subtasks.
 PLAN = [
@@ -103,7 +103,7 @@ TEAM = "ada grace alan edsger barbara donald radia ken margaret dennis hedy linu
 REVIEWERS = "katherine niklaus frances".split()  # The lead starts each one when a task waits and the others are busy.
 
 # What wakes someone who has nothing to do, by role.
-NEWS = {"helper": {"land", "done", "split", "release", "after", "add", "resume", "return"}, "reviewer": {"submit", "release"}}
+NEWS = {"helper": {"land", "done", "split", "release", "requeue", "after", "add", "resume", "return"}, "reviewer": {"submit", "release"}}
 NEWS["lead"] = NEWS["helper"] | NEWS["reviewer"]
 
 
@@ -716,6 +716,7 @@ class Run:
             self.command(name, "release", question)
             yield 140
             self.command("lead", "note", answer, "--task", number)
+            self.command("lead", "requeue", number)
             return
         if "silent" in story:
             minutes, away, back = story["silent"]

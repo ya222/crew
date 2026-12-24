@@ -143,6 +143,7 @@ const STORY = [
   file(177, "ada", "parse"),
   ...land(170, "ada", "lin", 2, "Parses all 214 sample files"),
   [165, "grace", "release", "Needs the external id, which #999 was to add"],
+  [163, "lead", "requeue", "4"],
   [160, "dennis", "claim", "9"],
   [150, "dennis", "done", "The old keys were already gone"],
   [149, "dennis", "leave"],
@@ -283,7 +284,13 @@ export async function startProject() {
       state,
       stop,
       project,
-      act: (who, ...args) => run(project, crew, args, who === "lead" ? { env: { AI_AGENT: "1" } } : {}),
+      act: (who, ...args) =>
+        run(
+          ["lead", "person"].includes(who) ? project : join(project, ".crew/worktrees", who),
+          crew,
+          args,
+          who === "person" ? {} : { env: { AI_AGENT: "1" } },
+        ),
     };
   } catch (error) {
     await stop();
@@ -941,6 +948,7 @@ async function main() {
     // Many problems share lines, and the page still fits.
     for (const name of ["radia", "alan"]) board.act("lead", "stop", "Going in circles", "--agent", name);
     board.act("lead", "return", "20", "Écija comes after Zamora"); // And a returned task says so until it is sent again.
+    board.act("ada", "release", "It does not say how many is too many"); // And one that was given back waits for the lead.
     for (const name of names) {
       const { page, check, attempt, open } = done.get(name);
       await open();
@@ -953,10 +961,25 @@ async function main() {
       await attempt("a returned task that is free again says that it was returned", () =>
         page.until(`/returned(\\d+sago|,)/.test(${TEXT})`, "the words", 2000),
       );
+      await attempt("a task that was given back waits for the lead", () =>
+        page.until(`/waitingforthelead/.test(${TEXT})`, "the words", 2000),
+      );
       check(
         "fits the window with many problems",
         await page.js("document.documentElement.scrollHeight <= innerHeight"),
       );
+      if (folder)
+        writeFileSync(join(folder, `${name}-problems.webp`), Buffer.from(await page.picture("webp"), "base64"));
+      await open("#task-17");
+      await attempt("the page of a task that was given back says so, and why", () =>
+        page.until(
+          `/waitingforthelead/.test(${TEXT}) && /itdoesnotsayhowmanyistoomany/.test(${TEXT}) && !/waitingfor(null|undefined|\\.)/.test(${TEXT})`,
+          "the words",
+          2000,
+        ),
+      );
+      if (folder)
+        writeFileSync(join(folder, `${name}-given-back.webp`), Buffer.from(await page.picture("webp"), "base64"));
     }
     let failed = 0;
     for (const name of names) {

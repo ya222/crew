@@ -234,8 +234,11 @@ const peopleOf = t => ({
 // The same as lines for a tooltip.
 const peopleText = ({ author, reviewer }) =>
   [author && `${LABEL.author}: ${author}`, reviewer && `${LABEL.reviewer}: ${reviewer}`].filter(Boolean);
-// The state of a task in words, which for one in review also says that nobody has taken it.
-const stateText = t => (t.state === "review" && !t.owner ? CrewWords.noReviewer : STATE[t.state]);
+// Whether a helper gave the task back and the lead has not decided about it yet. Only then has a waiting task an owner.
+const withLead = t => t.state === "waiting" && t.owner !== null;
+// The state of a task in words. The second also says of one in review that nobody has taken it.
+const stateWord = t => (withLead(t) ? CrewWords.withLead : STATE[t.state]);
+const stateText = t => (t.state === "review" && !t.owner ? CrewWords.noReviewer : stateWord(t));
 const isLastSent = c => c === data.claims.findLast(x => x.task === c.task && x.outcome === "submit");
 // The landing that a claim led to, if it did: the review that ended with it, and the work that this review was about.
 const landingOf = c => (c.outcome === "land" || isLastSent(c) ? data.landed.find(l => l.task === c.task) : undefined);

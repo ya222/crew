@@ -3487,11 +3487,11 @@
               href: taskHref(t.id),
               "data-key": `tile-${t.id}`,
               class: `tile ${look}${manned ? " manned" : small ? " small" : ""}${off ? " off" : ""}${t === task ? " on" : awaited.has(t.id) ? " awaited" : ""}`,
-              "aria-label": `#${t.id} ${t.title}, ${STATE[t.state].toLowerCase()}${waitingFor(t)}`,
+              "aria-label": `#${t.id} ${t.title}, ${stateWord(t).toLowerCase()}${waitingFor(t)}`,
               "data-tip":
                 [
                   `#${t.id} ${t.title}`,
-                  inReview(t) || !t.owner ? stateText(t) : `${STATE[t.state]}, ${t.owner}`,
+                  inReview(t) || !t.owner || withLead(t) ? stateText(t) : `${STATE[t.state]}, ${t.owner}`,
                   ...(inReview(t) ? peopleText(peopleOf(t)) : []),
                 ].join("\n") + waitingFor(t),
             },
@@ -3686,6 +3686,7 @@
                 h("span", { class: "bad" }, upper(CrewWords.expiredAgo(now - t.lease_until))),
                 h("span", { class: "cut" }, lower(LABEL.wasWith), " ", agentLink(t.owner)),
               ),
+            withLead(t) && h("div", { class: "meta held" }, door(true), h("span", {}, stateWord(t))),
             !busy &&
               outside(t).length > 0 &&
               h("div", { class: "meta held" }, door(true), h("span", {}, `${LABEL.waiting} `, ids(outside(t)))),
@@ -4366,11 +4367,12 @@
           expired: () => wording(CrewWords.expired(t, now)),
           ready: () => ["Anyone can claim it."],
           waiting: () => [
-            `${LABEL.waiting} `,
+            withLead(t) && `${stateWord(t)}. `,
+            (held.length > 0 || unfinished > 0) && `${LABEL.waiting} `,
             held.length > 0 && ids(held),
             held.length > 0 && unfinished > 0 && " and ",
             unfinished > 0 && count(unfinished, "subtask"),
-            ".",
+            (held.length > 0 || unfinished > 0) && ".",
           ],
         }[t.state]();
         // What it comes after itself, then what it inherits from the tasks above it, nearest first.
@@ -4417,7 +4419,7 @@
             { class: "branch", "data-key": `b${k.id}`, style: { "padding-left": `${8 + depth * 18}px` } },
             mark(LOOK[k.state]),
             taskLink(k, { class: "cut" }),
-            h("span", { class: "dim push" }, k.owner ? agentLink(k.owner) : STATE[k.state].toLowerCase()),
+            h("span", { class: "dim push" }, k.owner && !withLead(k) ? agentLink(k.owner) : stateWord(k).toLowerCase()),
           ),
           (children.get(k.id) || []).map(c => branch(c, depth + 1)),
         ];
@@ -4430,7 +4432,7 @@
               "data-key": `sheet-${t.id}`,
             },
             back(),
-            t.owner
+            t.owner && !withLead(t)
               ? stand(
                   look,
                   claim?.part || 0,
@@ -4460,7 +4462,7 @@
                   h("span", { class: "pixel" }, `#${t.id}`),
                   ` ${t.title}`,
                 ),
-                badge(LOOK[t.state], STATE[t.state]),
+                badge(LOOK[t.state], stateWord(t)),
               ),
               h("div", { class: "says" }, says),
               active &&

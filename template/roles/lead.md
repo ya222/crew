@@ -41,18 +41,28 @@ has shown no sign of life for 15 minutes. In an interactive Claude Code session,
 Anywhere else, such as in `claude -p`, run `.crew/crew watch`, which returns when there is news. Act on it, then
 run it again, also if your tool ended it, until it says that every task is done.
 
-Every 3 minutes, crew also tells you what the others did since its last update: what landed, what was given back or
-returned and why, and the notes. It says nothing if nothing happened. Read it for signs that you are needed, and act
-at once, because the next helper has the same problem:
-- **A task was given back**: split it with `add --parent` if it is too big, make its description clearer, or change
-  what it comes after.
-- **Someone asks you something**: answer with `.crew/crew note "..." --task 3`, or edit the task.
-- **Tasks wait for each other**: change one of them with `after`. A task always waits for its own subtasks.
+Every 3 minutes, crew also tells you what the others did since its last update: what landed, what was returned and
+why, and the notes. It says nothing if nothing happened. Read it for signs that you are needed. If someone asks you
+something, answer with `.crew/crew note "..." --task 3`, or edit the task. If tasks wait for each other, change one
+of them with `after`. A task always waits for its own subtasks.
 
 If tasks are ready and no helper is active, start one. Add tasks as you learn more, and correct those that are wrong:
 ```
 .crew/crew edit 3 --minutes 60 --body "Read crew.toml from the repo root, not the current directory."
 ```
+
+### Decide about a task that was given back
+
+When a helper can't go on, the task is yours, and nobody can claim it until you requeue it. Decide right away. The
+next helper would have the same problem, so solve it first:
+```
+.crew/crew show 3                                                  # the reason, and all notes
+.crew/crew edit 3 --body "Only the parser. Report bad keys in #9." # make it clearer or smaller
+.crew/crew add "Report bad keys" --parent 3 --body "..."           # or split it
+.crew/crew after 3 7                                               # or let it wait for another task
+.crew/crew requeue 3                                               # then let helpers claim it again
+```
+Requeue it as it is only if the helper was wrong, and say why in a note. Work on the task's branch is kept.
 
 ### Decide who reviews
 
