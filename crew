@@ -1257,16 +1257,11 @@ def cmd_pulse(args):
         return  # A fresh clone, where nobody has set up a team.
     db = open_db(folder / "live.db")
     migrate(db)
-    # Claude Code gives each subagent an ID. Without one, the call is from the session itself.
-    run = folder / "runs" / re.sub(r"[^\w-]", "", call.get("agent_id") or call["session_id"])
-    known = run.read_text() if run.exists() else None
-    name = caller(db, root, call) or known
-    if name == LEAD and known:
-        name = known  # A helper stays a helper, whatever it runs.
-    if name != known:
-        run.parent.mkdir(exist_ok=True)
-        run.write_text(name)
+    name, subagent = identify(db, root, folder / "runs", call)
     if not name:
+        return
+    if subagent:
+        help_out(db, folder, name, subagent, call)
         return
     finishing = event in ("Stop", "SubagentStop")
     if name == LEAD:
@@ -1295,6 +1290,40 @@ def cmd_pulse(args):
         sys.exit(2)
 
 
+def identify(db, root, runs, call):
+    """The agent that makes a call, and the ID of its subagent if one makes it. That one is not on the team."""
+    # Claude Code gives each subagent an ID. Without one, the call is from the session itself.
+    session, subagent = (re.sub(r"[^\w-]", "", call.get(key) or "") for key in ("session_id", "agent_id"))
+    run = runs / (subagent or session)
+    known, parent = name_of(run), name_of(runs / session) if subagent else None
+    name = joined_as(call) or known  # An agent stays who it is, wherever it looks and whatever it runs.
+    if not name:
+        if parent and parent != LEAD:
+            return parent, subagent
+        # Subagents start where the session is. The lead may be looking at anyone's work, so there it means nothing.
+        name = caller(db, root, {**call, "cwd": ""} if parent == LEAD else call)
+        if name and subagent and (
+                parent == LEAD if name == LEAD else any(name_of(other) == name for other in runs.glob("*"))):
+            return name, subagent
+    if name and name != known:
+        runs.mkdir(exist_ok=True)
+        run.write_text(name)
+    return name, None
+
+
+def name_of(run):
+    return run.read_text() if run.is_file() else None
+
+
+def help_out(db, folder, name, subagent, call):
+    """A subagent of an agent is a sign of life of it, and has to stop with it. The agent's other news is not for it."""
+    if not db.execute("SELECT 1 FROM agents WHERE name = ? AND active", (name,)).fetchone():
+        return  # Such as the lead, which nobody waits for or stops here.
+    saw(db, name)
+    if call["hook_event_name"] == "PreToolUse":
+        end_if_stopped(db, folder, name, call["tool_name"], subagent)
+
+
 def others_are_busy(db):
     """Whether the lead has someone to wait for. It has to end its turn to hear from a person, about a review or a stop."""
     if team_is_done(db) or db.execute("SELECT 1 FROM stops WHERE target = ?", (TEAM,)).fetchone():
@@ -1314,12 +1343,21 @@ def first_to_tell(folder, name, key):
     return True
 
 
-def caller(db, root, call):
-    """The agent that made a tool call, if the call shows it: by joining, by using crew from its worktree, or by leading."""
-    response, command = call.get("tool_response"), (call.get("tool_input") or {}).get("command", "")
+def command_of(call):
+    return (call.get("tool_input") or {}).get("command", "")
+
+
+def joined_as(call):
+    """The name that an agent got with this call, if it joined."""
+    response = call.get("tool_response")
     output = response.get("stdout", "") if isinstance(response, dict) else ""
-    if ".crew/crew" in command and (joined := re.search(r"^Joined as ([a-z0-9-]+)", output, re.M)):
-        return joined[1]
+    joined = ".crew/crew" in command_of(call) and re.search(r"^Joined as ([a-z0-9-]+)", output, re.M)
+    return joined[1] if joined else None
+
+
+def caller(db, root, call):
+    """The agent that a tool call looks like: by where it is made, by using crew from a worktree, or by leading."""
+    command = command_of(call)
     for agent in db.execute("SELECT name, worktree FROM agents WHERE active"):
         worktree = os.path.normpath(root / agent["worktree"])
         inside = f"{call.get('cwd', '')}/".startswith(f"{worktree}/")
@@ -1330,15 +1368,17 @@ def caller(db, root, call):
     return LEAD if re.search(LEAD_COMMANDS, command) else None
 
 
-def end_if_stopped(db, folder, name, tool):
-    """A stopped agent has been told so once. If it goes on instead of reporting, Claude Code ends it."""
+def end_if_stopped(db, folder, name, tool, subagent=""):
+    """A stopped agent has been told so once. If it goes on instead of reporting, Claude Code ends it. A subagent of it is
+    told and ended by itself, and that is not on record, because the agent may still go on."""
+    who = f"{name} {subagent}".strip()
     for stop in db.execute("SELECT * FROM stops WHERE target IN (?, ?)", (TEAM, name)):
         key = f"stop {stop['target']} {stop['at']}"
-        if first_to_tell(folder, name, key):
+        if first_to_tell(folder, who, key):
             print(f"crew: {stopped_message(stop)}", file=sys.stderr)
             sys.exit(2)
         if tool not in REPORTING:
-            if first_to_tell(folder, name, f"ended {key}"):
+            if not subagent and first_to_tell(folder, name, f"ended {key}"):
                 log(db, name, "end", detail=stop["reason"])
             reason = f"crew ended {name}, which was stopped: {stop['reason']}"
             print(json.dumps({"continue": False, "stopReason": reason, "hookSpecificOutput": {

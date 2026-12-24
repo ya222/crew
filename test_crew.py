@@ -1133,7 +1133,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
     def pulse(self, event, run="r1", ok=True, **call):
         """Sends what Claude Code sends its hooks. An agent sees the output when the hook does not exit with 0."""
         call = {"hook_event_name": event, "session_id": "s", "agent_id": run, "cwd": str(self.root), **call}
-        return self.crew("pulse", input=json.dumps(call), ok=ok, env={"CLAUDE_PROJECT_DIR": str(self.root)})
+        return self.crew("pulse", input=json.dumps(call), ok=ok, env={"CLAUDE_PROJECT_DIR": str(self.root)}, timeout=30)
 
     def bash(self, command, output=""):
         return {"tool_name": "Bash", "tool_input": {"command": command}, "tool_response": {"stdout": output}}
@@ -1441,6 +1441,66 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("done", "ok", cwd=ada)
         self.crew("leave", cwd=ada)
         self.assertFalse((self.root / ".crew/runs").exists())
+
+    def test_subagents_of_an_agent_are_not_taken_for_it(self):
+        self.crew("add", "one")
+        ada, grace = self.join("ada"), self.join("grace")
+        self.crew("claim", cwd=ada)
+        self.pulse("PostToolUse", None, cwd=str(ada))  # ada is a session of its own, and its subagents start where it is.
+        self.assertEqual(self.pulse("SubagentStop", "sub", cwd=str(ada)), "")
+        # Nor is a subagent of someone else that looks around there.
+        self.assertEqual(self.pulse("SubagentStop", "look", session_id="other", cwd=str(ada)), "")
+        self.assertIn("you still hold #1 one", self.pulse("Stop", None, ok=False, cwd=str(ada)))
+        self.set_left(1, -5)
+        self.assertEqual(self.pulse("PostToolUse", "sub", cwd=str(ada)), "")
+        self.assertIn("your time for #1 one is over", self.pulse("PostToolUse", None, ok=False, cwd=str(ada)))
+        # An agent that waits for its subagents is not gone, wherever they work.
+        self.change("UPDATE agents SET seen_at = NOW - 960 WHERE name = 'ada'")
+        self.pulse("PostToolUse", "sub")
+        self.assertEqual(self.sql("SELECT seen_at > strftime('%s', 'now') - 60 FROM agents WHERE name = 'ada'"), ["1"])
+        # grace is a subagent itself, and one of its own uses crew from its worktree.
+        self.crew("add", "two")
+        self.crew("claim", "2", cwd=grace)
+        self.pulse("PostToolUse", "r2", **self.bash(".crew/crew join grace", "Joined as grace. Run every command from:"))
+        self.assertEqual(self.pulse("PostToolUse", "sub2", **self.bash(f"cd {grace} && .crew/crew show 2")), "")
+        self.assertEqual(self.pulse("SubagentStop", "sub2", cwd=str(grace)), "")
+        # `/clear` gives the session a new ID, while its subagents go on.
+        self.assertIn("you still hold #2 two", self.pulse("SubagentStop", "r2", ok=False, session_id="cleared"))
+
+    def test_stopping_an_agent_stops_its_subagents_too(self):
+        self.crew("add", "one")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.pulse("PostToolUse", None, cwd=str(ada))
+        self.crew("stop", "off task", "--agent", "ada")
+        # Each is told first, whichever comes first. Only the end of the agent itself is on record.
+        for who, ends in (("sub", "0"), (None, "1")):
+            self.assertIn("STOPPED", self.pulse("PreToolUse", who, tool_name="Edit", ok=False, cwd=str(ada)))
+            self.assertFalse(json.loads(self.pulse("PreToolUse", who, tool_name="Edit", cwd=str(ada)))["continue"])
+            self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE action = 'end'"), [ends])
+        # But not one that the lead starts while it looks at what ada left behind.
+        self.pulse("PostToolUse", None, session_id="lead", **self.bash(".crew/crew stop 'off task' --agent ada"))
+        self.assertEqual(self.pulse("PreToolUse", "new", session_id="lead", tool_name="Read", cwd=str(ada)), "")
+
+    def test_the_lead_stays_the_lead_wherever_it_looks_and_its_subagents_do_not_wait(self):
+        self.crew("add", "one", "--minutes", "45")
+        self.crew("add", "two", "--minutes", "45")
+        ada, grace = self.join("ada"), self.join("grace")
+        self.crew("claim", cwd=ada)
+        self.submit(ada)
+        self.crew("claim", cwd=grace)
+        self.lead("review", "1")
+        desk = str(self.root / ".crew/worktrees/lead")
+        self.pulse("PostToolUse", None, **self.bash(".crew/crew review 1"))
+        self.assertEqual(self.pulse("SubagentStop", "sub", cwd=desk), "")  # Although grace holds a task.
+        self.set_left(2, 300)
+        self.assertEqual(self.pulse("PostToolUse", "sub", cwd=desk, **self.bash(".crew/crew renew --help")), "")
+        self.assertIn("grace has 5 minutes left", self.pulse("PostToolUse", None, ok=False, cwd=str(grace)))
+        # So does a lead that is a subagent, and the one that replaces it.
+        for lead, left in (("first", 260), ("second", 200)):
+            self.set_left(2, left)
+            self.assertIn(f"grace has {left // 60} minutes left", self.pulse(
+                "PostToolUse", lead, ok=False, session_id="other", **self.bash(".crew/crew renew --help")))
 
     def test_agent_hooks_join_existing_settings(self):
         settings = self.root / ".claude/settings.json"
