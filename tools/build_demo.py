@@ -588,7 +588,7 @@ footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; colo
   <div class="stop"><h2>Install</h2>
   <p class="needs">You need Python 3.9 or later, Git, and a project on GitHub, on Linux or macOS. You also need the <a href="https://cli.github.com">GitHub CLI</a>, signed in to your account. There are no packages to install.</p>
   <ol>
-    <li><p><b>Copy crew into your project.</b> The check is the command that must pass before anything lands on main.</p><pre>git clone {{repo}}
+    <li><p><b>Copy crew into your project.</b> The check is the command that must pass before anything lands on main.</p><pre>git clone --depth 1 {{repo}}
 cd crew
 ./crew install ~/workspace/my-project --check "npm test"</pre></li>
     <li><p><b>Commit and push the new files, then start an agent in the project and tell it:</b></p><pre class="say">Read .crew/AGENTS.md. You are the lead. The goal is ...</pre></li>

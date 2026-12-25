@@ -33,7 +33,7 @@ You need the following, on Linux or macOS:
 1. Get crew, and install it in your project:
 
    ```bash
-   git clone https://github.com/ya222/crew
+   git clone --depth 1 https://github.com/ya222/crew
    ./crew/crew install PROJECT_PATH --check "CHECK_COMMAND"
    ```
 
