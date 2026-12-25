@@ -39,6 +39,9 @@ the rest of this repo.
 - Labels and sentences come from `boards/words.js`. A design styles them and never uses other words for the same
   thing. If you need a new word, add it there.
 - `board_state` in `crew` works out each task's state. Pages show it and don't decide it again.
+- A page gets the whole state once, and then only what changed: `Sent` in `crew` works that out, and `merged` in
+  `common.js` puts it together. A row of a table in `Sent.TABLES` needs an `id` that never changes. Rows stay in
+  `data` from one answer to the next, so if a page adds something to a row, it must work that out again on every draw.
 - `words.js` also decides which problems are open and how a claim stands, by the same rules as `lead_news` in
   `crew`. If you change one, change the other.
 - Agents write the titles, notes, and reasons, so treat them as untrusted. Put them in a page only as text nodes,

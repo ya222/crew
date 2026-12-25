@@ -4,6 +4,7 @@
 import argparse
 import contextlib
 import fcntl
+import functools
 import graphlib
 import itertools
 import json
@@ -195,6 +196,7 @@ def gh(root, *args):
     return result.stdout
 
 
+@functools.cache  # The board asks with every answer. If `origin` changes, a board that runs has to start again.
 def github(root):
     """The project's address on GitHub, or None if its `origin` is not there."""
     origin = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True)
@@ -1805,7 +1807,8 @@ def board_state(crew):
     for event in events:
         action, task, agent = event["action"], event["task"], event["agent"]
         if action in ("claim", "review"):
-            open_claims[task] = {"task": task, "agent": PERSON if event["detail"].endswith(FOR_PERSON) else agent,
+            open_claims[task] = {"id": event["id"], "task": task,
+                                 "agent": PERSON if event["detail"].endswith(FOR_PERSON) else agent,
                                  "kind": "work" if action == "claim" else "review",
                                  "start": event["at"], "end": None, "outcome": "live"}
             claims.append(open_claims[task])
@@ -1856,6 +1859,59 @@ def board_state(crew):
     return state
 
 
+class Sent:
+    """What the board server said last, so that a page that asks again only gets what changed since its last answer.
+    Otherwise every answer would have the whole history in it, every two seconds."""
+
+    TABLES = ("tasks", "claims", "events", "announcements", "notes", "landed")  # The parts whose rows have an id.
+    KEPT = 500  # A page that is more versions behind than this gets everything again.
+
+    def __init__(self, lock):
+        self.run, self.version, self.lock = f"{os.getpid()}.{int(time.time())}", 0, lock
+        self.rows = {name: {} for name in self.TABLES}  # By id: the row, and the version in which it changed last.
+        self.gone = {name: {} for name in self.TABLES}  # By id: the version in which the row went.
+        self.rest = {}  # By name: the value, and the version in which it changed last.
+
+    def answer(self, state, since):
+        """The whole state for a page that has none, or one that this server cannot follow. For any other, what changed
+        since the version it has: whole values, and of the tables the rows that are new, different or gone."""
+        with self.lock:
+            version = self.take(state)
+            run, _, had = (since or "").rpartition("-")
+            if run != self.run or not had.isdigit() or not self.version - self.KEPT <= int(had) <= self.version:
+                return {**state, "version": version}
+            had = int(had)
+            rows = {name: [row for row in state[name] if self.rows[name][row["id"]][1] > had] for name in self.TABLES}
+            gone = {name: [key for key, at in self.gone[name].items() if at > had] for name in self.TABLES}
+            names = [name for name in self.TABLES if rows[name] or gone[name]]
+            return {"version": version, "now": state["now"],
+                    **{name: value for name, (value, at) in self.rest.items() if at > had},
+                    "rows": {name: rows[name] for name in names}, "gone": {name: gone[name] for name in names},
+                    "newest_first": [name for name in names
+                                     if len(state[name]) > 1 and state[name][0]["id"] > state[name][-1]["id"]]}
+
+    def take(self, state):
+        """Notes what differs from the state before, as the next version. Returns the name of the version that is now."""
+        new, changed = self.version + 1, False
+        for name, value in state.items():
+            if name in self.TABLES:
+                rows, now = self.rows[name], {row["id"]: row for row in value}
+                for key in rows.keys() - now.keys():
+                    del rows[key]
+                    self.gone[name][key], changed = new, True
+                for key, row in now.items():
+                    if key not in rows or rows[key][0] != row:
+                        rows[key], changed = (row, new), True
+                        self.gone[name].pop(key, None)
+            elif name != "now" and (name not in self.rest or self.rest[name][0] != value):
+                self.rest[name], changed = (value, new), True
+        if changed:
+            self.version = new
+            for name, gone in self.gone.items():  # No page that still gets changes is this far behind.
+                self.gone[name] = {key: at for key, at in gone.items() if at > new - self.KEPT}
+        return f"{self.run}-{self.version}"
+
+
 def board_history(crew, query):
     """Every event and note for one agent or one task. board_state only has the latest events."""
     (kind, value), = query.items()
@@ -1871,6 +1927,7 @@ def board_history(crew, query):
 
 def cmd_board(crew, args):
     # Imported here to keep start-up fast for every other command.
+    import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import parse_qsl, urlsplit
 
@@ -1881,6 +1938,7 @@ def cmd_board(crew, args):
     pages = {"/": default, **{f"/{name}": name for name in DESIGNS}}
     sounds = {f"/{path.relative_to(folder)}": path for path in folder.glob("sounds/*/*.mp3")}
     hosts = {f"127.0.0.1:{args.port}", f"localhost:{args.port}"}
+    sent = Sent(threading.Lock())  # Every request has a thread of its own.
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -1897,7 +1955,7 @@ def cmd_board(crew, args):
             elif url.path in sounds:
                 self.reply("audio/mpeg", sounds[url.path].read_bytes())
             elif url.path == "/api/state":
-                self.reply("application/json", json.dumps(board_state(crew)).encode())
+                self.reply("application/json", json.dumps(sent.answer(board_state(crew), query.get("since"))).encode())
             elif url.path == "/api/history" and list(query) in (["agent"], ["task"]):
                 self.reply("application/json", json.dumps(board_history(crew, query)).encode())
             else:

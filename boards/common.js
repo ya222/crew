@@ -37,7 +37,7 @@ const {
 } = CrewWords;
 
 // The state. poll sets data and failure, and redraw works out the rest before every draw.
-let data = null; // What /api/state said last.
+let data = null; // The state of the project, as /api/state gave it: everything once, and then what changed.
 let now = 0; // The time of that, in seconds.
 let range = 0; // How many seconds the timelines show.
 let failure = null; // Why the board cannot be reached or drawn, or null.
@@ -500,6 +500,21 @@ async function getJson(path) {
 }
 const fetchHistory = (kind, value) => getJson(`/api/history?${kind}=${encodeURIComponent(value)}`);
 
+// The server sends the whole state once, and after that only what changed since the version that the page has. This
+// puts the two together, as a new state: of the parts whose rows have an id, the rows that are new, different or gone,
+// and every other part whole. Nothing in the old state changes, so whatever still looks at it stays right.
+function merged(old, { rows, gone, newest_first, ...rest }) {
+  const next = { ...old, ...rest };
+  for (const [name, fresh] of Object.entries(rows)) {
+    const byId = new Map(old[name].map(row => [row.id, row]));
+    for (const id of gone[name]) byId.delete(id);
+    for (const row of fresh) byId.set(row.id, row);
+    const way = newest_first.includes(name) ? -1 : 1;
+    next[name] = [...byId.values()].sort((a, b) => (a.id - b.id) * way);
+  }
+  return next;
+}
+
 // All events and notes of one task or agent, newest first. The state has only the latest, so this gives those straight away
 // and draws again when the rest arrives. `full` says whether it has, and `error` why it could not. The next poll tries again.
 const histories = new Map();
@@ -576,7 +591,8 @@ function stopper(stop) {
 
 let page = null,
   shown = location.hash || "#board", // What is open, from the address, as far as the page has followed it.
-  lastBody = "",
+  have = null, // The version of the state, for the server to say what changed since. Null to ask for everything.
+  lastBody = "", // The last whole state, to tell whether the next one differs.
   drawnAt = 0;
 const scrolls = new Map(),
   placed = new WeakMap();
@@ -614,22 +630,24 @@ function redraw() {
 
 async function poll() {
   try {
-    const next = await getJson("/api/state"),
-      body = JSON.stringify({ ...next, now: 0 });
+    const answer = await getJson(`/api/state${have ? `?since=${encodeURIComponent(have)}` : ""}`),
+      next = answer.rows ? merged(data, answer) : answer,
+      body = answer.rows ? "" : JSON.stringify({ ...next, now: 0, version: 0 });
+    const changed = answer.rows ? next.version !== have : body !== lastBody;
     const retry = [...histories.values()].filter(entry => entry.error);
     for (const entry of retry) entry.stamp = null;
     // Ages and the time left must stay right, even when nothing happens.
     const stale = failure || retry.length || Date.now() - drawnAt > page.every * 1000;
     data = next;
+    have = next.version;
+    lastBody = body;
     failure = null;
     dispatchEvent(new CustomEvent("crewstate", { detail: next }));
-    if (body !== lastBody || stale) {
-      lastBody = body;
-      redraw();
-    }
+    if (changed || stale) redraw();
     page.fresh(`${LABEL.live}, ${clock(Date.now() / 1000)}`);
   } catch (error) {
     console.error(error);
+    have = null; // Whatever went wrong, the next answer has everything in it again.
     failure = error.message;
     page.fresh(LABEL.notLive);
     page.offline();

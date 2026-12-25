@@ -704,6 +704,21 @@ async function checkDesign(name, { board, browser, folder }) {
     board.act("person", "note", `Fresh news for ${name}`, "--task", String(T.books));
     await page.until(`${TEXT}.includes("freshnewsfor${name}")`, "the new note", 5000);
   });
+  // After its first answer, the page only gets what changed. Put together, that must be what the server has as a whole.
+  // A page may add to the rows that it was given, and it puts the reviewers last.
+  await attempt("has the whole state from the changes alone", async () => {
+    const same = `(async () => {
+      const has = (mine, sent) =>
+        Array.isArray(sent) ? Array.isArray(mine) && mine.length === sent.length && sent.every((x, i) => has(mine[i], x))
+        : sent && typeof sent === "object" ? Boolean(mine) && Object.keys(sent).every(key => has(mine[key], sent[key]))
+        : mine === sent;
+      const plain = state => ({ ...state, now: 0, agents: [...state.agents].sort((a, b) => (a.name < b.name ? -1 : 1)) });
+      const whole = await (await fetch("/api/state")).json();
+      return lastBody === "" && whole.version === have && has(plain(data), plain(whole));
+    })()`;
+    for (const end = Date.now() + 6000; !(await page.js(same)); await sleep(100))
+      if (Date.now() > end) throw new Error("waited in vain for the same state");
+  });
   const other = Object.keys(LOOKS)[(Object.keys(LOOKS).indexOf(name) + 1) % 6];
   await attempt("the design picker opens another design at the same place", async () => {
     await open("#task-3");

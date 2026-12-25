@@ -1842,6 +1842,73 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertEqual(caught.exception.code, 403)
         caught.exception.close()
 
+    def test_the_board_sends_a_page_only_what_changed(self):
+        self.crew("add", "one")
+        self.crew("add", "two")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.lead("announce", "Be careful")
+        server = subprocess.Popen([str(self.root / ".crew/crew"), "board", "--port", "7496"],
+                                  cwd=self.root, env=ENV, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(server.stdout.close)
+        self.addCleanup(server.wait)
+        self.addCleanup(server.terminate)
+        url = re.search(r"http://\S+", server.stdout.readline())[0]
+
+        def state(since=None):
+            return json.load(urllib.request.urlopen(f"{url}/api/state" + (f"?since={since}" if since else "")))
+
+        def merged(old, answer):
+            """What common.js makes of an answer that only has the changes."""
+            new = {**old, **{name: value for name, value in answer.items() if name not in ("rows", "gone", "newest_first")}}
+            for name, rows in answer["rows"].items():
+                by_id = {row["id"]: row for row in old[name] if row["id"] not in answer["gone"][name]}
+                by_id.update({row["id"]: row for row in rows})
+                new[name] = sorted(by_id.values(), key=lambda row: row["id"], reverse=name in answer["newest_first"])
+            return new
+
+        def same(page):
+            self.assertEqual({**page, "now": 0}, {**state(), "now": 0})
+
+        first = state()
+        self.assertEqual(len(first["tasks"]), 2)
+        # Nothing happened, so there is nothing to say but the time.
+        quiet = state(first["version"])
+        self.assertEqual(quiet, {"version": first["version"], "now": quiet["now"], "rows": {}, "gone": {}, "newest_first": []})
+
+        self.crew("note", "Half done", cwd=ada)
+        self.crew("done", "ok", cwd=ada)
+        second = state(first["version"])
+        self.assertNotEqual(second["version"], first["version"])
+        self.assertEqual(sorted(second), ["agents", "gone", "newest_first", "now", "rows", "version"])
+        self.assertEqual({name: [row["id"] for row in rows] for name, rows in second["rows"].items()},
+                         {"tasks": [1], "claims": [first["claims"][0]["id"]], "events": [6, 7], "notes": [2, 1]})
+        self.assertEqual((second["gone"], second["newest_first"]), ({name: [] for name in second["rows"]}, ["notes"]))
+        page = merged(first, second)
+        same(page)
+
+        # A page that is behind gets everything since its own version, and one that is up to date only the latest.
+        self.lead("announce", "Well done")
+        self.crew("claim", cwd=ada)
+        third = state(second["version"])
+        self.assertEqual({name: [row["id"] for row in rows] for name, rows in third["rows"].items()},
+                         {"tasks": [2], "claims": [9], "events": [8, 9], "announcements": [2]})
+        same(merged(page, third))
+        same(merged(first, state(first["version"])))
+
+        # The board only has the latest events, so the older ones go as newer ones come.
+        db = sqlite3.connect(self.root / ".crew/live.db")
+        db.executemany("INSERT INTO events (at, agent, action) VALUES (1, 'ada', 'x')", [()] * 295)
+        db.commit()
+        db.close()
+        fourth = state(third["version"])
+        self.assertEqual((fourth["gone"]["events"], len(fourth["rows"]["events"])), ([1, 2, 3, 4], 295))
+        same(merged(merged(page, third), fourth))
+
+        # A page that this server cannot follow gets everything.
+        for version in ("1.1-3", "x", fourth["version"].rsplit("-", 1)[0] + "-999"):
+            self.assertEqual(len(state(version)["tasks"]), 2)
+
     def test_the_board_shows_reviews(self):
         self.crew("add", "one")
         self.crew("add", "two")

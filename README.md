@@ -199,7 +199,8 @@ To stop agents, or start them again, use the following commands:
 
 ## Adding actions to the board
 
-The pages read `/api/state` and `/api/history`, and take every task's state from there. A button should
+The pages read `/api/state` and `/api/history`, and take every task's state from there. A page gets the whole
+state once. After that it sends the version that it has, and gets only what changed since. A button should
 send a `POST` request that calls the same `cmd_` function as the CLI, so both follow the same rules. That
 endpoint must check the `Origin` header and a per-run token, because any website can send a request to
 localhost.
