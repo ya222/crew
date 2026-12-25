@@ -31,6 +31,9 @@ main. crew updates it when something lands, and says so if it can't. To update i
    > Read `.crew/AGENTS.md` and `.crew/roles/helper.md`. Join as a helper, and work until every task is done.
 
    crew gives each one a name when it joins. To choose it yourself, say "Join as ada".
+
+   Start every agent of the team directly, and not from a workflow script. A script limits how many run at once, and
+   the reviewers that you need later can't be added to it.
 4. If you want, point helpers that have joined at a task and its subtasks: `.crew/crew assign 1 ada grace`. You can
    assign them again. To lift an assignment, tell them to use `claim --any`.
 

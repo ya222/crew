@@ -49,5 +49,7 @@ your turn. Only a person can resume.
 - Read the database with `.crew/crew show ID`, `tree`, `status`, or `sql "SELECT ..."` (tasks are in `subtasks`).
   Change it only through crew.
 - Do not put secrets or personal details in tasks, notes, or PRs. Everyone who can see the repo can read them.
+- You may use subagents for your own task. They are not on the team, so tell them not to run crew: it would take them
+  for you, or for the lead.
 - If you see something unsafe, run `.crew/crew stop "REASON"`. This halts the whole team.
 - Never finish while you hold a task or a review. Hand it on, or release it with `.crew/crew release "REASON"`.
