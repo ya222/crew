@@ -9,7 +9,7 @@
 // in /var/tmp while it runs. CHROME=PATH picks another Chrome.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -327,17 +327,19 @@ export async function startBrowser() {
       "--disable-backgrounding-occluded-windows",
       "about:blank",
     ],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    // In a group of its own, so that it can be ended together with its helpers.
+    { stdio: ["ignore", "ignore", "pipe"], detached: true },
   );
   const stop = async () => {
-    chrome.kill();
-    if (chrome.exitCode === null && !chrome.signalCode) await new Promise(done => chrome.once("exit", done));
-    // Its helpers outlive it for a moment, and may still write to the profile.
-    for (let i = 0; i < 10; i++) {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-      await sleep(100);
-      if (i > 2 && !existsSync(profile)) break;
+    // Chrome's helpers outlive it, and go on writing to the profile, on a slow machine for seconds. So all of them end
+    // at once, and without a chance to write anything more.
+    try {
+      process.kill(-chrome.pid, "SIGKILL");
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error; // They were gone already.
     }
+    if (chrome.exitCode === null && !chrome.signalCode) await new Promise(done => chrome.once("exit", done));
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
   try {
     const address = await new Promise((done, fail) => {
@@ -943,8 +945,14 @@ async function main() {
   if (folder) mkdirSync(folder, { recursive: true });
   const start = Date.now(),
     closing = [];
+  // Everything is closed, also if something before it could not be. If the board went on running, this would never end.
   const close = async () => {
-    while (closing.length) await closing.pop()();
+    const failed = [];
+    while (closing.length)
+      await closing
+        .pop()()
+        .catch(error => failed.push(error));
+    if (failed.length) throw failed[0];
   };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => close().finally(() => process.exit(1)));
   try {
