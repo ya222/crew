@@ -25,4 +25,22 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Run every test, four at a time
-        run: grep -o 'def test_[a-z_]*' test_crew.py | cut -c5- | xargs -P 4 -I{} python3 test_crew.py CrewTest.{}
+        run: grep -o 'def test_[a-z_0-9]*' test_crew.py | cut -c5- | xargs -P 4 -I{} python3 test_crew.py CrewTest.{}
+
+  boards:
+    runs-on: ubuntu-latest  # Has the Chrome that the check of the boards opens.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check that the pages and their scripts are formatted
+        run: npx prettier@3 --check boards tools/check_boards.mjs
+      - name: Check that the demo shows what crew says, and that its site can be built from the pages
+        run: python3 test_demo.py
+      - name: Check every board design in a browser
+        run: node tools/check_boards.mjs

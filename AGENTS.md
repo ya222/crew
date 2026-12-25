@@ -74,3 +74,5 @@ page, look, and width, add `--screenshots FOLDER`.
 ```bash
 node tools/check_boards.mjs
 ```
+
+GitHub runs all of these for every pull request and every push to main, and also checks the formatting.
