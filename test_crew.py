@@ -1569,6 +1569,103 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertIn("already exists", output)
         self.assertFalse((other / ".crew").exists())
 
+    def test_install_only_writes_hooks_inside_the_project(self):
+        other, shared = self.root.parent / "other", self.root.parent / "shared-hooks"
+        self.git("init", "-q", "-b", "main", str(other))
+        shared.mkdir()
+        everyone = self.root.parent / "gitconfig"
+        everyone.write_text(f"[core]\n\thooksPath = {shared}\n")
+        output = run(SOURCE, "./crew", "install", str(other), "--check", "true", ok=False,
+                     env={"GIT_CONFIG_GLOBAL": str(everyone)})
+        self.assertIn("is not in the project", output)
+        self.assertEqual((list(shared.iterdir()), (other / ".crew").exists()), ([], False))
+        # The same folder, chosen for this repo alone, is still not the project's.
+        self.git("config", "core.hooksPath", str(shared), cwd=other)
+        self.assertIn("is not in the project", run(SOURCE, "./crew", "install", str(other), "--check", "true", ok=False))
+        self.git("config", "core.hooksPath", ".githooks", cwd=other)
+        run(SOURCE, "./crew", "install", str(other), "--check", "true", env={"GIT_CONFIG_GLOBAL": str(everyone)})
+        self.assertEqual(sorted(path.name for path in (other / ".githooks").iterdir()), ["pre-push", "reference-transaction"])
+        self.assertEqual(list(shared.iterdir()), [])
+
+    def test_a_project_that_lost_crew_can_still_commit(self):
+        shutil.rmtree(self.root / ".crew")
+        self.git("commit", "-qam", "crew is gone", env=AGENT)
+        self.git("push", "-q", "origin", "main", env=AGENT)
+
+    def test_uninstall_leaves_the_project_as_it_was(self):
+        other = self.root.parent / "other"
+        self.git("init", "-q", "-b", "main", str(other))
+        settings = {"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say hi"}]}]}}
+        (other / ".claude").mkdir()
+        (other / ".claude/settings.json").write_text(json.dumps(settings, indent=2) + "\n")
+        (other / "AGENTS.md").write_text("Be kind.\n")
+        (other / "CLAUDE.md").write_text("Use tabs.\n")
+        self.git("add", ".", cwd=other)
+        self.git("commit", "-qm", "first", cwd=other)
+        run(SOURCE, "./crew", "install", str(other), "--check", "true")
+        self.assertIn("@AGENTS.md", (other / "CLAUDE.md").read_text())
+        self.git("add", ".", cwd=other)
+        self.git("commit", "-qm", "crew", cwd=other)
+        self.assertIn("Removed crew", run(other, str(other / ".crew/crew"), "uninstall"))
+        self.git("add", ".", cwd=other)
+        self.assertEqual(self.git("diff", "--cached", "--stat", "HEAD~1", cwd=other), "")
+        self.assertEqual(self.git("config", "--local", "--get", "core.hooksPath", cwd=other, ok=False), "")
+        self.git("commit", "-qm", "without crew", cwd=other, env=AGENT)
+        self.assertIn("not installed", run(SOURCE, "./crew", "uninstall", str(other), ok=False))
+
+    def test_uninstall_waits_for_agents_and_keeps_work_that_is_nowhere_else(self):
+        self.crew("add", "one")
+        ada = self.join("ada")
+        self.assertIn("agents are active: ada", self.crew("uninstall", ok=False))
+        self.crew("claim", cwd=ada)
+        self.crew("release", "not today", cwd=ada)
+        self.crew("leave", cwd=ada)
+        (ada / "draft.txt").write_text("half\n")
+        self.assertIn(f"{ada}: changes that are not committed", self.crew("uninstall", ok=False))
+        self.assertTrue((self.root / ".crew/crew").exists() and (self.root / ".githooks/pre-push").exists())
+        # A hook of the project's own, with crew's lines in it, is the project's to change.
+        (ada / "draft.txt").unlink()
+        hook = self.root / ".githooks/pre-push"
+        hook.write_text(hook.read_text() + "echo ours\n")
+        self.assertIn("Take these lines out of it", self.crew("uninstall", ok=False))
+        hook.write_text("#!/bin/sh\necho ours\n")
+        run(SOURCE, "./crew", "uninstall", str(self.root))
+        self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
+        self.assertFalse((self.root / ".crew").exists() or (self.root / ".githooks/reference-transaction").exists())
+        self.assertEqual((hook.read_text(), self.git("config", "core.hooksPath").strip()),
+                         ("#!/bin/sh\necho ours\n", ".githooks"))
+        self.assertIn("crew/1-one", self.git("branch", "--list", "crew/*"))
+        # Install made both of these, so they go too.
+        self.assertFalse((self.root / "AGENTS.md").exists() or (self.root / "CLAUDE.md").exists())
+        self.git("commit", "-qam", "without crew", env=AGENT)
+
+    def test_upgrade_replaces_what_an_earlier_version_left(self):
+        version = run(SOURCE, "./crew", "--version").strip()
+        self.assertRegex(version, r"^crew \d+\.\d+\.\d+$")
+        self.assertEqual(self.crew("--version").strip(), version)
+        hooks = [self.root / ".githooks" / name for name in ("pre-push", "reference-transaction")]
+        now = [hook.read_text() for hook in hooks]
+        gone = '[ -f "$root/.crew/crew" ] || exit 0\n'
+        for hook, text in zip(hooks, now):
+            self.assertIn(gone, text)
+            hook.write_text(text.replace(gone, ""))
+        program = self.root / ".crew/crew"
+        program.write_text(program.read_text().replace('VERSION = "', 'VERSION = "0.0.'))
+        for stale in ("boards/gone.html", "boards/sounds/gone/ready.mp3", "roles/gone.md"):
+            (self.root / ".crew" / stale).parent.mkdir(exist_ok=True)
+            (self.root / ".crew" / stale).write_text("old")
+        self.assertIn(f"from crew 0.0.{version[5:]} to {version}", run(SOURCE, "./crew", "upgrade", str(self.root)))
+        self.assertEqual([hook.read_text() for hook in hooks], now)
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=all"), "")
+        # A hook of the project's own has to get crew's new lines by hand, before anything changes.
+        hooks[0].write_text(now[0].replace(gone, "") + "echo ours\n")
+        program.write_text("old")
+        self.assertIn("is not crew's", run(SOURCE, "./crew", "upgrade", str(self.root), ok=False))
+        self.assertEqual(program.read_text(), "old")
+        hooks[0].write_text(now[0] + "echo ours\n")
+        self.assertIn("from a version without a number", run(SOURCE, "./crew", "upgrade", str(self.root)))
+        self.assertIn("echo ours", hooks[0].read_text())
+
     def test_board_design_comes_from_the_config_or_the_command_line(self):
         config = self.root / ".crew/config.json"
         self.assertEqual(json.loads(config.read_text())["board"], "transit")

@@ -17,6 +17,8 @@ import sys
 import time
 from pathlib import Path
 
+VERSION = "0.1.0"  # Of this copy of crew. Goes up with every release.
+
 DEPENDS = """CREATE TABLE depends (  -- task cannot start until needs is done
     task INTEGER NOT NULL REFERENCES subtasks(id), needs INTEGER NOT NULL REFERENCES subtasks(id),
     PRIMARY KEY (task, needs));
@@ -96,6 +98,7 @@ LANDING = """(SELECT e.action FROM events e WHERE e.task = t.id AND e.action IN
 
 LEAD = "lead"
 PERSON = "person"
+UNCOMMITTED, STRAY = "changes that are not committed", "commits that are on no branch"  # What only a worktree has.
 REVIEWER = "reviewer"
 FOR_PERSON = ", for a person"  # Ends the detail of a review event when the lead gave the review to a person.
 TEAM = "*"
@@ -130,8 +133,12 @@ If you are leading or helping a multi-agent team in this repo, read `.crew/AGENT
 GUARD = """refs="$(cat)"
 [[ "$refs" == *refs/heads/{main}* ]] || exit 0
 root="$(git rev-parse --path-format=absolute --git-common-dir)/.."
+[ -f "$root/.crew/crew" ] || exit 0
 python3 "$root/.crew/crew" guard <<< "$refs"
 """
+# Where crew is gone from the main checkout, there is no team to guard. Hooks from before version 0.1.0 lack this line,
+# and failed there.
+IF_INSTALLED = '[ -f "$root/.crew/crew" ] || exit 0\n'
 HOOKS = {
     "reference-transaction": '[ "$1" = prepared ] || exit 0\n' + GUARD,
     "pre-push": GUARD,
@@ -200,6 +207,30 @@ def main_checkout(cwd):
     if common.name != ".git":
         raise CrewError(f"unsupported repository layout: Git directory is {common}")
     return common.parent.resolve()
+
+
+def worktrees(root):
+    """Every worktree of the repo, with the branch that it is on, or None."""
+    found = {}
+    for entry in git(root, "worktree", "list", "--porcelain").split("\n\n"):
+        lines = entry.splitlines()
+        found[Path(lines[0].split(" ", 1)[1]).resolve()] = next(
+            (line.split("refs/heads/", 1)[1] for line in lines if line.startswith("branch refs/heads/")), None)
+    return found
+
+
+def own_worktrees(root):
+    """The worktrees that crew made, for agents and for the lead's reviews."""
+    return [path for path in worktrees(root) if root / ".crew/worktrees" in path.parents and path.exists()]
+
+
+def unsaved(worktree):
+    """What would be lost with a worktree, or None."""
+    if git(worktree, "status", "--porcelain"):
+        return UNCOMMITTED
+    if git(worktree, "rev-list", "-n1", "HEAD", "--not", "--branches", "--remotes=origin"):
+        return STRAY
+    return None
 
 
 def open_db(path, mode="rw"):
@@ -427,10 +458,11 @@ class Crew:
     def require_clean(self):
         """Nothing may get lost when a worktree moves on."""
         desk = self.desk()
-        if git(desk, "status", "--porcelain"):
+        only = unsaved(desk)
+        if only == UNCOMMITTED:
             raise CrewError(f"{desk} has uncommitted changes. Commit them if they are worth keeping, and remove them if"
                             " not. `git merge --abort` undoes a merge that is not finished")
-        if git(desk, "rev-list", "-n1", "HEAD", "--not", "--branches", "--remotes=origin"):
+        if only == STRAY:
             raise CrewError(f"{desk} has commits that are on no branch. Keep them with `git branch NAME`, or drop them with"
                             f" `git switch --detach origin/{self.main}`")
 
@@ -440,9 +472,8 @@ class Crew:
         self.fetch(*[branch] if task["pr"] else [])
         # A worktree that stays on a branch while it moves on would undo the new commits with its next one. So whoever was
         # on it before is taken off it, without touching any file. In the middle of a rebase Git refuses the switch.
-        for entry in git(self.root, "worktree", "list", "--porcelain").split("\n\n"):
-            path = entry.splitlines()[0].split(" ", 1)[1]
-            if f"branch refs/heads/{branch}" in entry.splitlines() and Path(path).resolve() != desk:
+        for path, on in worktrees(self.root).items():
+            if on == branch and path != desk:
                 git(path, "update-ref", "--no-deref", "HEAD", "HEAD")
         if not git(self.root, "branch", "--list", branch):
             git(self.root, "branch", "--no-track", branch, pushed if task["pr"] else main)
@@ -494,11 +525,23 @@ class Crew:
 # Setup
 
 
-def hooks_dir(root):
-    result = subprocess.run(["git", "-C", str(root), "config", "--get", "core.hooksPath"],
+def hooks_path(root, *scope):
+    result = subprocess.run(["git", "-C", str(root), "config", *scope, "--get", "core.hooksPath"],
                             capture_output=True, text=True)
-    if result.returncode == 0:
-        return root / Path(result.stdout.strip()).expanduser()
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def hooks_dir(root):
+    """The folder for the project's Git hooks. It is always in the project, so that crew's hooks run nowhere else."""
+    own, used = hooks_path(root, "--local"), hooks_path(root)
+    if used:
+        folder = (root / Path(used).expanduser()).resolve()
+        if used != own or root not in folder.parents:
+            raise CrewError(f"Git takes the hooks for this repo from {folder}, which is not in the project. crew does not"
+                            " write there, because its hooks would then run in other repos too. To give the project a"
+                            f" folder of its own, run `git -C {root} config --local core.hooksPath .githooks`, then run"
+                            f" this again. The hooks in {folder} then no longer run in this project")
+        return folder
     default = root / ".git" / "hooks"
     active = [p.name for p in default.glob("*") if p.suffix != ".sample"]
     if active:
@@ -507,18 +550,40 @@ def hooks_dir(root):
     return root / ".githooks"
 
 
+def hook_texts(name, main):
+    """What crew writes into a hook, and what an earlier version wrote."""
+    text = "#!/usr/bin/env bash\nset -euo pipefail\n" + HOOKS[name].format(main=main)
+    return text, text.replace(IF_INSTALLED, "")
+
+
 def check_hooks(folder, main):
+    """A hook that crew did not write is the project's own, and has to have crew's lines in it."""
     for name, content in HOOKS.items():
-        path = folder / name
-        if path.exists() and ".crew/crew" not in path.read_text():
-            raise CrewError(f"{path} already exists. Add these lines to it, then run this again"
-                            f" (crew reads the hook's stdin):\n\n{content.format(main=main)}")
+        path, lines = folder / name, content.format(main=main)
+        if not path.exists() or path.read_text() in hook_texts(name, main):
+            continue
+        if any(line not in path.read_text() for line in lines.splitlines()):
+            raise CrewError(f"{path} already exists, and is not crew's. Make sure that it has these lines, in place of"
+                            f" any from an earlier crew, then run this again (crew reads the hook's stdin):\n\n{lines}")
+
+
+def write_hooks(folder, main):
+    """Writes crew's hooks, also over those of an earlier version. A hook of the project's own stays as it is."""
+    folder.mkdir(exist_ok=True)
+    for name in HOOKS:
+        path, (text, earlier) = folder / name, hook_texts(name, main)
+        if not path.exists() or path.read_text() == earlier:
+            path.write_text(text)
+            path.chmod(0o755)
 
 
 def copy_program(folder):
     source = Path(__file__).resolve().parent
     shutil.copy(source / "crew", folder / "crew")
-    shutil.copytree(source / "boards", folder / "boards", dirs_exist_ok=True)
+    for name in ("boards", "roles"):  # Emptied first, so that nothing stays that this version no longer has.
+        if (folder / name).exists():
+            shutil.rmtree(folder / name)
+    shutil.copytree(source / "boards", folder / "boards")
     (folder / "board.html").unlink(missing_ok=True)  # Earlier versions had a single board.
     shutil.copytree(source / "template", folder, dirs_exist_ok=True)  # The guide.
 
@@ -531,17 +596,32 @@ def ignore_local_files(folder):
 def add_agent_hooks(root):
     """Add crew's hooks to the project's Claude Code settings, and leave everything else there alone."""
     path = root / ".claude/settings.json"
-    try:
-        settings = json.loads(path.read_text()) if path.exists() else {}
-    except json.JSONDecodeError as error:
-        raise CrewError(f"{path} is not valid JSON ({error}); fix it, then run this again") from error
-    hooks = settings.setdefault("hooks", {})
+    settings = read_settings(path)
+    hooks = without_agent_hooks(settings).setdefault("hooks", {})
     for event, hook in AGENT_HOOKS.items():
-        groups = hooks.setdefault(event, [])
-        ours = [group for group in groups if any("/.crew/crew pulse" in old.get("command", "") for old in group["hooks"])]
-        groups[:] = [group for group in groups if group not in ours] + [{"hooks": [hook]}]
+        hooks.setdefault(event, []).append({"hooks": [hook]})
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(settings, indent=2) + "\n")
+
+
+def read_settings(path):
+    try:
+        return json.loads(path.read_text()) if path.exists() else {}
+    except json.JSONDecodeError as error:
+        raise CrewError(f"{path} is not valid JSON ({error}); fix it, then run this again") from error
+
+
+def without_agent_hooks(settings):
+    """Takes crew's hooks out of Claude Code settings, and everything that is empty without them."""
+    hooks = settings.get("hooks", {})
+    for event in list(hooks):
+        hooks[event] = [group for group in hooks[event]
+                        if not any("/.crew/crew pulse" in hook.get("command", "") for hook in group["hooks"])]
+        if not hooks[event]:
+            del hooks[event]
+    if not hooks:
+        settings.pop("hooks", None)
+    return settings
 
 
 def cmd_upgrade(args):
@@ -553,12 +633,17 @@ def cmd_upgrade(args):
     if db.execute("SELECT 1 FROM agents WHERE active").fetchone():
         raise CrewError("agents are active; have them leave first, because their worktrees keep the"
                         " old version until they merge")
+    hooks, main = hooks_dir(root), json.loads((folder / "config.json").read_text())["main"]
+    check_hooks(hooks, main)
     add_agent_hooks(root)
+    migrate(db)  # Before anything is copied, because it refuses a database that is newer than this copy of crew.
+    db.close()
+    had = (folder / "crew").exists() and re.search(r'^VERSION = "([^"]+)"', (folder / "crew").read_text(), re.M)
     copy_program(folder)
     ignore_local_files(folder)
-    migrate(db)
-    db.close()
-    print(f"Upgraded {root}. Review, commit and push the changed files before agents join.")
+    write_hooks(hooks, main)
+    print(f"Upgraded {root} from {'crew ' + had[1] if had else 'a version without a number'} to crew {VERSION}."
+          " Review, commit and push the changed files before agents join.")
 
 
 def cmd_install(args):
@@ -575,17 +660,20 @@ def cmd_install(args):
     folder.mkdir()
     copy_program(folder)
     ignore_local_files(folder)
-    (folder / "config.json").write_text(json.dumps({
-        "main": main, "check": args.check,
-        "board": args.board, "names": args.names}, indent=2) + "\n")
 
-    agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
+    agents, claude, pointer = root / "AGENTS.md", root / "CLAUDE.md", None
     before = agents.read_text().rstrip() + "\n\n" if agents.exists() else ""
     agents.write_text(before + SECTION)
     if not claude.exists():
         claude.write_text("@AGENTS.md\n")
+        pointer = "created"
     elif not claude.samefile(agents) and "AGENTS.md" not in claude.read_text():
         claude.write_text(claude.read_text().rstrip() + "\n\n@AGENTS.md\n")
+        pointer = "appended"
+    # What happened to CLAUDE.md is kept, so that uninstall can undo exactly that.
+    (folder / "config.json").write_text(json.dumps({
+        "main": main, "check": args.check,
+        "board": args.board, "names": args.names, "claude_md": pointer}, indent=2) + "\n")
 
     setup(root)
     print(f"Installed in {root}. Review, commit and push the new files before agents join.")
@@ -605,12 +693,7 @@ def setup(root):
     folder = hooks_dir(root)
     main = json.loads((root / ".crew/config.json").read_text())["main"]
     check_hooks(folder, main)
-    folder.mkdir(exist_ok=True)
-    for name, content in HOOKS.items():
-        if not (folder / name).exists():
-            (folder / name).write_text("#!/usr/bin/env bash\nset -euo pipefail\n"
-                                       + content.format(main=main))
-            (folder / name).chmod(0o755)
+    write_hooks(folder, main)
     if folder == root / ".githooks":
         git(root, "config", "core.hooksPath", ".githooks")
 
@@ -636,6 +719,79 @@ def setup(root):
         write_snapshot(db, snapshot)
         print("Created an empty database.")
     db.close()
+
+
+def cmd_uninstall(args):
+    root = Path(git(args.target, "rev-parse", "--show-toplevel")).resolve()
+    folder, settings = root / ".crew", root / ".claude/settings.json"
+    if root != main_checkout(root):
+        raise CrewError("run uninstall from the main checkout")
+    if not (folder / "config.json").exists():
+        raise CrewError(f"crew is not installed in {root}")
+    # Everything is checked first, so that a project is never left with half of crew.
+    config = json.loads((folder / "config.json").read_text())
+    main = config["main"]
+    if (folder / "live.db").exists():
+        db = open_db(folder / "live.db")
+        active = [row["name"] for row in db.execute("SELECT name FROM agents WHERE active ORDER BY name")]
+        db.close()
+        if active:
+            raise CrewError(f"agents are active: {', '.join(active)}. Have them leave first, or take out one that is gone"
+                            " with `.crew/crew leave NAME`")
+    full = {path: only for path in own_worktrees(root) if (only := unsaved(path))}
+    if full:
+        raise CrewError("these worktrees have work that is nowhere else:\n"
+                        + "".join(f"  {path}: {only}\n" for path, only in full.items())
+                        + "Commit and push what is worth keeping. To remove a worktree with what it holds, run"
+                        " `git worktree remove --force PATH`. Then run this again")
+    path = hooks_path(root, "--local")
+    hooks = {name: root / Path(path).expanduser() / name for name in HOOKS} if path else {}
+    for name, hook in hooks.items():
+        if hook.exists() and hook.read_text() not in hook_texts(name, main) and ".crew/crew" in hook.read_text():
+            raise CrewError(f"{hook} is the project's own, with crew's lines in it. Take these lines out of it, then run"
+                            f" this again:\n\n{HOOKS[name].format(main=main)}")
+    left = without_agent_hooks(read_settings(settings))
+
+    for worktree in own_worktrees(root):
+        git(root, "worktree", "remove", str(worktree))
+    git(root, "worktree", "prune")
+    for hook in hooks.values():
+        if hook.exists() and ".crew/crew" in hook.read_text():
+            hook.unlink()
+    if path == ".githooks" and (root / path).is_dir() and not any((root / path).iterdir()):
+        (root / path).rmdir()
+        git(root, "config", "--local", "--unset", "core.hooksPath")
+    if settings.exists() and left:
+        settings.write_text(json.dumps(left, indent=2) + "\n")
+    elif settings.exists():
+        settings.unlink()
+        if not any(settings.parent.iterdir()):
+            settings.parent.rmdir()
+    remove_pointers(root, config.get("claude_md"))
+    shutil.rmtree(folder)
+    print(f"Removed crew from {root}. Review and commit what changed. The tasks and their history went with it. What was"
+          " saved of them is still in Git's history.")
+    agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
+    if agents.exists() and ".crew/" in agents.read_text():
+        print("AGENTS.md still mentions .crew. Take that out yourself.")
+    if claude.exists() and "@AGENTS.md" in claude.read_text() and not agents.exists():
+        print("CLAUDE.md still reads AGENTS.md, which is gone. Take that out yourself.")
+
+
+def remove_pointers(root, claude_md):
+    """Takes out what install added to AGENTS.md and CLAUDE.md, and a file if nothing else was in it."""
+    agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
+    if agents.exists() and SECTION in agents.read_text():
+        rest = agents.read_text().replace(SECTION, "").rstrip()
+        if rest or claude.is_symlink():
+            agents.write_text(rest + "\n" if rest else "")
+        else:
+            agents.unlink()
+    pointer = claude.read_text() if claude.is_file() and not claude.is_symlink() else ""
+    if claude_md == "created" and pointer == "@AGENTS.md\n":
+        claude.unlink()
+    elif claude_md == "appended" and pointer.endswith("\n\n@AGENTS.md\n"):
+        claude.write_text(pointer[:-len("\n@AGENTS.md\n")])
 
 
 def write_snapshot(db, path):
@@ -1781,6 +1937,7 @@ def pr_number(text):
 
 def parse(argv):
     parser = argparse.ArgumentParser(prog="crew", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"crew {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def command(name, function, text):
@@ -1796,6 +1953,8 @@ def parse(argv):
                      help="names for agents that join without one")
     sub = command("upgrade", cmd_upgrade, "update crew in a project (run from the crew repo)")
     sub.add_argument("target")
+    sub = command("uninstall", cmd_uninstall, "take crew out of a project, with its hooks and its worktrees")
+    sub.add_argument("target", nargs="?", default=".", help="the project, if you are not in it")
     command("init", cmd_init, "set up hooks and the local database in a fresh clone")
 
     sub = command("join", cmd_join, "join the team, creating a worktree if run in the main checkout")
@@ -1889,7 +2048,7 @@ def main():
     # A tool that runs out of time ends a command like this, and `land` and `claim` have to tidy up.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("crew: ended from outside, perhaps because it took too long"))
     try:
-        if args.command in ("install", "upgrade", "init", "pulse"):
+        if args.command in ("install", "upgrade", "uninstall", "init", "pulse"):
             args.function(args)
         else:
             args.function(Crew(), args)

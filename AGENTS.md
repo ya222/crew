@@ -23,6 +23,9 @@ the rest of this repo.
 - Raise a `CrewError` with a message that says what to do next. Don't hide failures or fall back silently.
 - If you change the schema, increase `SCHEMA_VERSION` and add the step to `MIGRATIONS`. Projects commit their
   databases, so older ones must keep working.
+- `VERSION` is the number of the release. Increase it with every release. `upgrade` replaces what earlier versions
+  installed, so if you change a Git hook, keep its earlier text where `hook_texts` finds it.
+- `uninstall` removes exactly what `install` adds. If you change one, change the other.
 - If you change what a command does, update `template/` and `README.md` in the same change. A file in
   `template/roles/` is complete for its role, and nothing is said twice.
 - Add only sounds that are CC0, and list each one in `docs/sounds.md`.

@@ -80,17 +80,26 @@ because agents' worktrees need these files:
 | --- | --- |
 | `.crew/crew`, `.crew/boards/` | The command and the designs of the live board |
 | `.crew/AGENTS.md`, `.crew/roles/` | Instructions for everyone, and for the lead, helpers, and reviewers |
-| `.crew/config.json` | Main branch, check command, board design, and names |
+| `.crew/config.json` | Main branch, check command, board design, names, and what the installer did to `CLAUDE.md` |
 | `.crew/crew.db` | Committed copy of the database |
 | `.crew/live.db` | The database in use, ignored by Git |
-| `.githooks/` | The guard on main (or your existing `core.hooksPath` folder) |
+| `.githooks/` | The guard on main (or the folder in your project that `core.hooksPath` names) |
 | `.claude/settings.json` | Hooks that carry messages between crew and Claude Code agents, added to your own settings |
 | `AGENTS.md`, `CLAUDE.md` | A pointer to the instructions |
 
+crew writes Git hooks only inside your project. If Git takes your hooks from a folder outside it, the installer
+stops and says how to give the project a folder of its own.
+
 To update crew in a project, wait until no agents are active, run `./crew upgrade PROJECT_PATH` from your
-copy of this repo, and commit and push the changes. Your tasks and history are kept.
+copy of this repo, and commit and push the changes. Your tasks and history are kept. To see which version a
+project has, run `.crew/crew --version`.
 
 In a fresh clone, run `.crew/crew init` once to turn on the hooks and restore the database.
+
+To remove crew from a project, wait until no agents are active, run `.crew/crew uninstall` in it, and commit
+the change. This removes everything in the table and the worktrees that crew made, and leaves your own hooks,
+settings, and instructions as they were. If a worktree has work that is nowhere else, crew stops and names it.
+Save the database first if you want to keep the latest tasks and history in Git.
 
 ## Watch and step in
 
