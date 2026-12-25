@@ -1866,8 +1866,8 @@ class Sent:
     TABLES = ("tasks", "claims", "events", "announcements", "notes", "landed")  # The parts whose rows have an id.
     KEPT = 500  # A page that is more versions behind than this gets everything again.
 
-    def __init__(self, lock):
-        self.run, self.version, self.lock = f"{os.getpid()}.{int(time.time())}", 0, lock
+    def __init__(self):
+        self.run, self.version = f"{os.getpid()}.{int(time.time())}", 0
         self.rows = {name: {} for name in self.TABLES}  # By id: the row, and the version in which it changed last.
         self.gone = {name: {} for name in self.TABLES}  # By id: the version in which the row went.
         self.rest = {}  # By name: the value, and the version in which it changed last.
@@ -1875,20 +1875,19 @@ class Sent:
     def answer(self, state, since):
         """The whole state for a page that has none, or one that this server cannot follow. For any other, what changed
         since the version it has: whole values, and of the tables the rows that are new, different or gone."""
-        with self.lock:
-            version = self.take(state)
-            run, _, had = (since or "").rpartition("-")
-            if run != self.run or not had.isdigit() or not self.version - self.KEPT <= int(had) <= self.version:
-                return {**state, "version": version}
-            had = int(had)
-            rows = {name: [row for row in state[name] if self.rows[name][row["id"]][1] > had] for name in self.TABLES}
-            gone = {name: [key for key, at in self.gone[name].items() if at > had] for name in self.TABLES}
-            names = [name for name in self.TABLES if rows[name] or gone[name]]
-            return {"version": version, "now": state["now"],
-                    **{name: value for name, (value, at) in self.rest.items() if at > had},
-                    "rows": {name: rows[name] for name in names}, "gone": {name: gone[name] for name in names},
-                    "newest_first": [name for name in names
-                                     if len(state[name]) > 1 and state[name][0]["id"] > state[name][-1]["id"]]}
+        version = self.take(state)
+        run, _, had = (since or "").rpartition("-")
+        if run != self.run or not had.isdigit() or not self.version - self.KEPT <= int(had) <= self.version:
+            return {**state, "version": version}
+        had = int(had)
+        rows = {name: [row for row in state[name] if self.rows[name][row["id"]][1] > had] for name in self.TABLES}
+        gone = {name: [key for key, at in self.gone[name].items() if at > had] for name in self.TABLES}
+        names = [name for name in self.TABLES if rows[name] or gone[name]]
+        return {"version": version, "now": state["now"],
+                **{name: value for name, (value, at) in self.rest.items() if at > had},
+                "rows": {name: rows[name] for name in names}, "gone": {name: gone[name] for name in names},
+                "newest_first": [name for name in names
+                                 if len(state[name]) > 1 and state[name][0]["id"] > state[name][-1]["id"]]}
 
     def take(self, state):
         """Notes what differs from the state before, as the next version. Returns the name of the version that is now."""
@@ -1938,7 +1937,9 @@ def cmd_board(crew, args):
     pages = {"/": default, **{f"/{name}": name for name in DESIGNS}}
     sounds = {f"/{path.relative_to(folder)}": path for path in folder.glob("sounds/*/*.mp3")}
     hosts = {f"127.0.0.1:{args.port}", f"localhost:{args.port}"}
-    sent = Sent(threading.Lock())  # Every request has a thread of its own.
+    # Every request has a thread of its own. They take turns to ask for the state, so that each version is newer than
+    # the one before.
+    sent, turn = Sent(), threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -1955,7 +1956,9 @@ def cmd_board(crew, args):
             elif url.path in sounds:
                 self.reply("audio/mpeg", sounds[url.path].read_bytes())
             elif url.path == "/api/state":
-                self.reply("application/json", json.dumps(sent.answer(board_state(crew), query.get("since"))).encode())
+                with turn:
+                    answer = sent.answer(board_state(crew), query.get("since"))
+                self.reply("application/json", json.dumps(answer).encode())
             elif url.path == "/api/history" and list(query) in (["agent"], ["task"]):
                 self.reply("application/json", json.dumps(board_history(crew, query)).encode())
             else:
