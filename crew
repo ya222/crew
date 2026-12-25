@@ -440,11 +440,12 @@ class Crew:
                             " with `gh pr`, or open a new one")
         return pr
 
-    def fetch(self, *branches):
-        """Gets main and these branches from GitHub, updates the main checkout, and returns main's latest commit."""
+    def fetch(self, *branches, prune=False):
+        """Gets main and these branches from GitHub, updates the main checkout, and returns main's latest commit. With
+        `prune`, it also forgets those of them that GitHub no longer has."""
         with open(self.dir / "fetch.lock", "w") as lock:  # Git refuses two fetches of the same branch at once.
             fcntl.flock(lock, fcntl.LOCK_EX)
-            git(self.root, "fetch", "-q", "--no-tags", "origin",
+            git(self.root, "fetch", "-q", "--no-tags", *["--prune"] if prune else [], "origin",
                 *(f"+refs/heads/{name}:refs/remotes/origin/{name}" for name in (self.main, *branches)))
             try:
                 if git(self.root, "branch", "--show-current") != self.main:
@@ -1922,6 +1923,55 @@ def cmd_board(crew, args):
         server.serve_forever()
 
 
+def cmd_tidy(crew, args):
+    """Removes what nobody needs any more. Nothing that exists only here is lost: a worktree with such work stays, and a
+    branch goes only if all its commits are on main."""
+    crew.lead()
+    crew.fetch("crew/*", prune=True)
+    removed, kept, here, there = [], {}, [], []
+    try:
+        with transaction(crew.db):  # So that nobody joins in the meantime, from a worktree that is about to go.
+            busy = {(crew.root / agent["worktree"]).resolve()
+                    for agent in crew.db.execute("SELECT worktree FROM agents WHERE active")} | {crew.here}
+            if crew.reviews():
+                busy.add(crew.root / LEAD_WORKTREE)
+            for path in own_worktrees(crew.root):
+                if path in busy:
+                    continue
+                if only := unsaved(path):
+                    kept[path] = only
+                else:
+                    git(crew.root, "worktree", "remove", str(path))
+                    removed.append(path.name)
+            git(crew.root, "worktree", "prune")
+        # A task that is not done may still get work on its branch, even if it has none yet.
+        needed = {task["branch"] for task in crew.db.execute("SELECT branch FROM subtasks WHERE state <> 'done'")}
+        merged = ["--merged", f"origin/{crew.main}", "--list"]
+        on_github = [name for name in git(crew.root, "branch", "-r", *merged, "origin/crew/*",
+                                          "--format=%(refname:lstrip=3)").split() if name not in needed]
+        local = [name for name in git(crew.root, "branch", *merged, "crew/*", "--format=%(refname:short)").split()
+                 if name not in needed | set(worktrees(crew.root).values())]
+        if on_github:  # First, because only GitHub can refuse.
+            git(crew.root, "push", "-q", "origin", "--delete", *on_github)
+            there = on_github
+        if local:
+            git(crew.root, "branch", "-q", "-D", *local)
+            here = local
+    finally:  # Also if it ended early, so that what it did by then is said and on record.
+        if removed:
+            print(f"Removed worktrees: {', '.join(removed)}")
+        for path, only in kept.items():
+            print(f"Kept {path}, which has {only}. Commit and push what is worth keeping, or remove it with what it"
+                  f" holds: `git worktree remove --force {path}`")
+        if here or there:
+            print(f"Deleted branches whose work is on {crew.main}: {len(here)} here, {len(there)} on GitHub")
+        if removed or here or there:
+            log(crew.db, crew.actor, "tidy",
+                detail=f"{len(removed)} worktrees, {len(here)} branches here, {len(there)} on GitHub")
+    if not (removed or kept or here or there):
+        print("Nothing to tidy up.")
+
+
 def cmd_snapshot(crew, args):
     crew.lead()
     write_snapshot(crew.db, crew.root / SNAPSHOT)
@@ -2035,6 +2085,7 @@ def parse(argv):
     command("tree", cmd_tree, "show every task as a tree")
     sub = command("sql", cmd_sql, "run a read-only query")
     sub.add_argument("query")
+    command("tidy", cmd_tidy, "lead: remove the worktrees of agents that left, and the branches whose work is on main")
     command("snapshot", cmd_snapshot, "lead: write the copy of the database that belongs in Git")
     command("guard", cmd_guard, "used by the Git hooks")
     command("pulse", cmd_pulse, "used by the agent hooks")

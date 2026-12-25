@@ -176,6 +176,9 @@ To stop agents, or start them again, use the following commands:
   merges main into the pull request in the reviewer's worktree, runs the check there, then has GitHub merge the
   pull request with a merge commit. A conflict or failed check leaves main untouched. If you merged the pull
   request on GitHub yourself, landing only records that.
+- **Tidying up** comes when every task is done. The lead runs `crew tidy`, which removes the worktrees of agents
+  that have left, and deletes the branches whose commits are all on main, in your clone and on GitHub. A worktree
+  with work that is nowhere else stays, and crew names it.
 - **The database is saved at the end**, by the lead, with `crew snapshot` and a pull request of its own. Until
   then, all agents use the ignored `live.db`, so a `git reset` or `git stash` cannot undo the team's state.
 - **Every action** is recorded in the `events` table, which refuses updates and deletes.

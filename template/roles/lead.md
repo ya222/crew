@@ -109,8 +109,13 @@ Before you drop a task as infeasible, have someone try a piece of it. Early esti
 ## Finish
 
 When every task is done, check with `.crew/crew status` that every agent has left. Take out one that was stopped or is
-gone with `.crew/crew leave NAME`, and tell your user about it. Then save the database. It goes into main through a PR
-like everything else. Run this as one command, so that it ends at the first step that fails:
+gone with `.crew/crew leave NAME`, and tell your user about it.
+
+Then run `.crew/crew tidy`. It removes the worktrees of agents that have left, and the branches whose work is on main,
+here and on GitHub. If it keeps a worktree, because that has work that is nowhere else, tell your user which one.
+
+Then save the database. It goes into main through a PR like everything else. Run this as one command, so that it ends
+at the first step that fails:
 
 ```
 .crew/crew snapshot &&

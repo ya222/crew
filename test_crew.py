@@ -1541,6 +1541,84 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
             self.git("pull", "-q", "--ff-only", "origin", "main")
             time.sleep(1)  # The branch has the time in its name.
 
+    def test_tidy_removes_what_the_team_no_longer_needs(self):
+        for title in ("one", "two", "three"):
+            self.crew("add", title)
+        ada, bob, lin = self.join("ada"), self.join("bob"), self.join("lin", "--reviewer")
+        lead = self.root / ".crew/worktrees/lead"
+        self.crew("claim", cwd=ada)
+        self.submit(ada)
+        self.crew("review", "1", cwd=lin)
+        self.crew("land", "1", cwd=lin)
+        self.crew("claim", cwd=bob)
+        self.commit(bob, "half.txt")
+        self.push(bob)
+        self.crew("release", "too big", cwd=bob)
+        self.crew("claim", cwd=ada)
+        self.submit(ada, "more.txt")
+        self.lead("review", "3")
+        for worktree in (ada, lin):
+            self.crew("leave", cwd=worktree)
+        branches = lambda where: self.git("branch", "--list", "crew/*", "--format=%(refname:short)", cwd=where).split()
+        everything = ["crew/1-one", "crew/2-two", "crew/3-three"]
+        self.assertEqual((branches(self.root), branches(self.origin)), (everything, everything))
+
+        # Agents that are still here keep their worktrees, and so does the lead while it reviews. Unfinished work keeps
+        # its branch.
+        self.assertIn("only the lead", self.crew("tidy", cwd=bob, ok=False))
+        main = self.on_github()
+        self.assertEqual(self.lead("tidy").splitlines(), [
+            "Removed worktrees: ada, lin", "Deleted branches whose work is on main: 1 here, 1 on GitHub"])
+        self.assertEqual([path.exists() for path in (ada, lin, bob, lead)], [False, False, True, True])
+        self.assertEqual((branches(self.root), branches(self.origin)), (everything[1:], everything[1:]))
+
+        # Work that is nowhere else is never removed.
+        self.lead("land", "3")
+        self.crew("leave", cwd=bob)
+        (bob / "draft.txt").write_text("half\n")
+        output = self.lead("tidy")
+        self.assertIn(f"Kept {bob}, which has changes that are not committed.", output)
+        self.assertIn("Removed worktrees: lead", output)
+        self.assertEqual([path.exists() for path in (bob, lead)], [True, False])
+        self.assertEqual((branches(self.root), branches(self.origin)), (["crew/2-two"], ["crew/2-two"]))
+        (bob / "draft.txt").unlink()
+        self.assertEqual(self.lead("tidy").splitlines(), ["Removed worktrees: bob"])
+        self.assertEqual(self.lead("tidy").splitlines(), ["Nothing to tidy up."])
+        self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
+        self.assertEqual(self.sql("SELECT agent, detail FROM events WHERE action = 'tidy' ORDER BY id"), [
+            "lead\t2 worktrees, 1 branches here, 1 on GitHub", "lead\t1 worktrees, 1 branches here, 1 on GitHub",
+            "lead\t1 worktrees, 0 branches here, 0 on GitHub"])
+        self.assertEqual(self.on_github(), self.git("rev-parse", "origin/main").strip())
+        self.assertNotEqual(self.on_github(), main)  # Only the landing moved it.
+
+        # The team can go on with what is left.
+        self.lead("requeue", "2")
+        cy = self.join("cy")
+        self.assertIn("Branch: crew/2-two.", self.crew("claim", cwd=cy))
+        self.assertTrue((cy / "half.txt").exists())
+
+    def test_tidy_says_what_it_did_when_github_refuses(self):
+        self.crew("add", "one")
+        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
+        self.crew("claim", cwd=ada)
+        self.submit(ada)
+        self.crew("review", "1", cwd=lin)
+        self.crew("land", "1", cwd=lin)
+        for worktree in (ada, lin):
+            self.crew("leave", cwd=worktree)
+        rule = self.origin / "hooks/update"
+        rule.write_text("#!/bin/sh\ncase $3 in *[!0]*) exit 0;; esac\necho 'this branch is protected' >&2\nexit 1\n")
+        rule.chmod(0o755)
+        output = self.lead("tidy", ok=False)
+        self.assertIn("this branch is protected", output)
+        self.assertIn("Removed worktrees: ada, lin", output)
+        self.assertNotIn("Deleted branches", output)
+        self.assertIn("crew/1-one", self.git("branch", "--list", "crew/*"))
+        rule.unlink()
+        self.assertEqual(self.lead("tidy").splitlines(), ["Deleted branches whose work is on main: 1 here, 1 on GitHub"])
+        self.assertEqual(self.sql("SELECT detail FROM events WHERE action = 'tidy' ORDER BY id"), [
+            "2 worktrees, 0 branches here, 0 on GitHub", "0 worktrees, 1 branches here, 1 on GitHub"])
+
     def test_audit_log_is_append_only_and_sql_is_read_only(self):
         db = sqlite3.connect(self.root / ".crew/live.db")
         db.execute("INSERT INTO events (at, agent, action) VALUES (1, 'a', 'b')")
