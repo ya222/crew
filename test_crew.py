@@ -948,6 +948,29 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         for name in names:
             self.assertTrue((self.root / ".crew/worktrees" / name / "app.txt").exists())
 
+    def test_a_slow_checkout_holds_up_nobody_else(self):
+        self.crew("add", "one")
+        ada, adding = self.join("ada"), self.root.parent / "adding"
+        slow = self.slow_step("git", "worktree add", f"touch {adding}; sleep 4")
+        with ThreadPoolExecutor() as pool:
+            joining = pool.submit(self.crew, "join", env=slow)
+            self.wait_for(adding)
+            self.crew("claim", cwd=ada)
+            self.crew("note", "Busy", cwd=ada)
+            self.assertIn("grace is taken", self.crew("join", "grace", ok=False))
+            self.assertFalse(joining.done())
+            self.assertIn("Joined as grace.", joining.result())
+        self.assertTrue((self.root / ".crew/worktrees/grace/app.txt").exists())
+
+    def test_a_join_that_fails_leaves_no_agent_behind(self):
+        for number, (then, said) in enumerate((("exit 1", "worktree add"), ("kill -TERM $PPID; sleep 1", "ended from outside"))):
+            slow = self.slow_step("git", "worktree add", then)
+            self.assertIn(said, self.crew("join", ok=False, env=slow))
+            self.assertEqual(self.sql("SELECT name FROM agents"), [])
+            (self.root.parent / "slow-git").rename(self.root.parent / f"slow-git-{number}")
+        self.assertEqual(self.sql("SELECT action FROM events"), [])
+        self.assertIn("Joined as ada.", self.crew("join"))
+
     def test_names_come_from_the_chosen_set_and_are_never_reused(self):
         config = self.root / ".crew/config.json"
         config.write_text(config.read_text().replace('"pioneers"', '"cheerful"'))

@@ -834,19 +834,35 @@ def cmd_join(crew, args):
         if not past and crew.db.execute("SELECT 1 FROM agents WHERE name = ?", (name,)).fetchone():
             raise CrewError(f"the name {name} is taken; pick another, or leave it out to get one")
         path = crew.dir / "worktrees" / name if crew.name == LEAD else crew.here
-        if crew.name == LEAD:
-            git(crew.root, "worktree", "add", "-q", "--detach", str(path), f"origin/{crew.main}")
         crew.db.execute(
             "INSERT INTO agents (name, worktree, branch, joined_at, seen_at, role)"
             " VALUES (:name, :worktree, :branch, :now, :now, :role) ON CONFLICT (name) DO UPDATE"
             " SET active = 1, branch = excluded.branch, seen_at = excluded.seen_at, role = excluded.role",
-            {"name": name, "worktree": os.path.relpath(path, crew.root), "branch": git(path, "branch", "--show-current"),
+            {"name": name, "worktree": os.path.relpath(path, crew.root),
+             "branch": "" if crew.name == LEAD else git(path, "branch", "--show-current"),
              "now": int(time.time()), "role": role})
+    if crew.name == LEAD:
+        add_worktree(crew, name, path)
+    with transaction(crew.db):
         log(crew.db, name, "join", detail=REVIEWER if args.reviewer else "")
         for folder in (crew.dir, path / ".crew"):  # Turns the agent hooks on, wherever the session started.
             (folder / "runs").mkdir(parents=True, exist_ok=True)
         flag_stops(crew)
     print(f"Joined as {name}{', a reviewer' if args.reviewer else ''}. Run every command from:\n{path}")
+
+
+def add_worktree(crew, name, path):
+    """Makes the worktree of an agent that has just got its name. A checkout can take minutes, in a big project or with a
+    hook of its own, so nobody else may have to wait for the database meanwhile."""
+    try:
+        with open(crew.dir / "worktree.lock", "w") as lock:  # One checkout at a time.
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            git(crew.root, "worktree", "add", "-q", "--detach", str(path), f"origin/{crew.main}")
+    except BaseException:
+        with transaction(crew.db):  # It never joined, so its name is free again.
+            crew.db.execute("DELETE FROM assign WHERE agent = ?", (name,))
+            crew.db.execute("DELETE FROM agents WHERE name = ?", (name,))
+        raise
 
 
 def free_name(crew):
