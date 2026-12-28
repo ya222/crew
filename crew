@@ -35,6 +35,9 @@ SUBTASKS = """CREATE TABLE {name} (
     author TEXT,  -- the agent that sent it to review last
     CHECK ((state = 'claimed') = (lease_until IS NOT NULL)));
 """
+# The commit that a person was shown when they got the review, or what crew made of it since by merging main into it. Not in
+# SUBTASKS, because migration 3 uses that.
+SHOWN = "ALTER TABLE subtasks ADD COLUMN shown TEXT"
 SCHEMA = """
 CREATE TABLE stops (  -- target is an agent's name, or '*' for the whole team
     target TEXT PRIMARY KEY, reason TEXT NOT NULL, at INTEGER NOT NULL);
@@ -60,9 +63,9 @@ CREATE TRIGGER events_no_update BEFORE UPDATE ON events
     BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
 CREATE TRIGGER events_no_delete BEFORE DELETE ON events
     BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
-PRAGMA user_version = 4;
-""" + SUBTASKS.format(name="subtasks") + DEPENDS
-SCHEMA_VERSION = 4
+PRAGMA user_version = 5;
+""" + SUBTASKS.format(name="subtasks") + DEPENDS + SHOWN + ";"
+SCHEMA_VERSION = 5
 OLD_COLUMNS = "id, parent, title, body, state, owner, lease_until, minutes, created_by, created_at"
 MIGRATIONS = {  # The statements that take a database from this version to the next.
     1: [DEPENDS],
@@ -73,7 +76,8 @@ MIGRATIONS = {  # The statements that take a database from this version to the n
         "ALTER TABLE rebuilt RENAME TO subtasks",
         "UPDATE subtasks SET branch = (SELECT branch FROM agents WHERE name = owner) WHERE state = 'claimed'",
         "ALTER TABLE agents ADD COLUMN role TEXT NOT NULL DEFAULT 'helper' CHECK (role IN ('helper', 'reviewer'))",
-        "ALTER TABLE landed ADD COLUMN reviewer TEXT"]}
+        "ALTER TABLE landed ADD COLUMN reviewer TEXT"],
+    4: [SHOWN]}
 
 # The tasks that {task} waits for: its subtasks, and what it or any task above it needs.
 BLOCKERS = """WITH RECURSIVE up(id) AS (
@@ -1213,6 +1217,10 @@ def cmd_watch(crew, args):
 
 
 def cmd_done(crew, args):
+    number = crew.current()["pr"]
+    if number and crew.pr(number)["state"] == "OPEN":
+        raise CrewError(f"PR {number} of this task is still open. Push your changes to it and `submit` it again. If nothing has to"
+                        f" change after all, close it with `gh pr close {number}`, then run this again")
     with transaction(crew.db):
         task = crew.current()
         crew.require_children_done(task["id"])
@@ -1286,6 +1294,8 @@ def cmd_review(crew, args):
             # Under the name of who holds it, which is the lead even if its tool does not say that it is an agent.
             log(crew.db, crew.name, "review", task["id"], f"PR {task['pr']}{FOR_PERSON if args.person else ''}")
     number, pr = task["pr"], crew.pr(task["pr"])
+    if args.person:
+        crew.db.execute("UPDATE subtasks SET shown = ? WHERE id = ?", (pr["headRefOid"], task["id"]))
     print(f"#{task['id']} {task['title']}, by {task['author']}")
     show_details(crew, task)
     print(f"PR {number}: {pr['url']}")
@@ -1374,6 +1384,10 @@ def land(crew, task, summary):
         crew.check_out(task)
     before = git(desk, "rev-parse", "HEAD")
     crew.pushed_pr(task, number, before)  # What lands is what was reviewed.
+    if task["owner"] == PERSON and before != task["shown"]:
+        shown = f"was shown {task['shown'][:7]}" if task["shown"] else "got it before crew noted what they were shown"
+        raise CrewError(f"PR {number} is at {before[:7]}, but the person {shown}. Ask them to look at {pr['url']} again. If they"
+                        f" agree, run `.crew/crew review {task['id']} --person`, and then land again")
     base = crew.fetch()
     see = f"To see it, run `git merge --no-ff {main}` in {desk}. Push a small fix and land again, or `return` the task."
     try:
@@ -1393,6 +1407,8 @@ def land(crew, task, summary):
     except BaseException:
         git(desk, "reset", "-q", "--hard", before)
         raise
+    if task["owner"] == PERSON:  # Only main was added, so they need not look again if this landing goes wrong from here on.
+        crew.db.execute("UPDATE subtasks SET shown = ? WHERE id = ?", (head, task["id"]))
     crew.pushed_pr(task, number, head)
     if crew.fetch() != base:  # As late as possible, because GitHub merges into whatever main is by then.
         raise CrewError(f"{crew.main} moved after it was merged for the check; land again")

@@ -38,7 +38,8 @@ Read `.crew/AGENTS.md` first.
    To tell the reviewer something, add it: `.crew/crew submit 34 "I am unsure about the error type."`
    Do not commit or push to the branch while the task is in review.
 
-   If no file had to change, there is nothing to review: `.crew/crew done "No change needed: ..."`
+   If no file had to change, there is nothing to review: `.crew/crew done "No change needed: ..."` If the task has an
+   open PR from before, close that first.
 6. Go back to step 2. Do not wait for the review, or to be told. If a task of yours is returned, `claim` gives it
    to you first, and shows the reviewer's reasons. Fix them all, commit, push, and submit the same PR again.
 7. If nothing is ready, wait. Tasks become ready when others land or are returned.

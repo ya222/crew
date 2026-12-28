@@ -516,6 +516,8 @@ class CrewTest(unittest.TestCase):
         self.git("clone", "-q", "-b", "crew/2-two", "git@github.com:owner/project.git", str(other))
         self.commit(other, "by-hand.txt")
         self.push(other)
+        self.assertIn("review 2 --person", self.lead("land", "2", ok=False))  # The lead asks whether that is all of it.
+        self.lead("review", "2", "--person")
         self.lead("land", "2")
         self.assertTrue((self.root / "two.txt").exists() and (self.root / "by-hand.txt").exists())
         # Merged before anyone took the review.
@@ -524,6 +526,33 @@ class CrewTest(unittest.TestCase):
         self.assertIn("It is merged on GitHub", self.crew("review", "3", cwd=lin))
         self.crew("land", "3", cwd=lin)
         self.assertEqual(self.sql("SELECT reviewer FROM landed ORDER BY id"), ["person", "person", "lin"])
+
+    def test_a_person_has_seen_everything_that_lands_for_them(self):
+        self.crew("add", "one")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        number = self.submit(ada)
+        self.lead("review", "1", "--person")
+        shown = self.on_github("crew/1-one")
+        self.commit(ada, "surprise.txt")
+        self.git("push", "-q", "origin", "HEAD:crew/1-one", cwd=ada)
+        main, latest = self.on_github(), self.on_github("crew/1-one")
+        refused = self.lead("land", "1", ok=False)
+        for text in (f"PR {number} is at {latest[:7]}", f"shown {shown[:7]}", "`.crew/crew review 1 --person`"):
+            self.assertIn(text, refused)
+        self.assertEqual((self.on_github(), self.task(1)), (main, ["review", "person", "ada"]))
+        # They look again, and say yes.
+        self.lead("review", "1", "--person")
+        # What crew itself adds to the branch, by bringing in main, needs no second look. Main moves twice here.
+        self.commit(self.root, "earlier.txt")
+        self.git("push", "-q", "origin", "main")
+        self.commit(self.root, "late.txt")
+        slow = self.slow_step("git", "push -q origin", f"git -C {self.root} push -q origin main")
+        self.assertIn("main moved", self.crew("land", "1", ok=False, env=slow))
+        self.assertNotEqual(self.on_github("crew/1-one"), latest)
+        self.lead("land", "1")
+        self.assertTrue(all((self.root / name).exists() for name in ("feature.txt", "surprise.txt", "late.txt")))
+        self.assertEqual(self.sql("SELECT agent, reviewer FROM landed"), ["ada\tperson"])
 
     def test_nobody_reviews_their_own_work(self):
         self.crew("add", "one")
@@ -1127,8 +1156,8 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         with ThreadPoolExecutor(4) as pool:  # Several agents may start at once.
             list(pool.map(lambda _: self.crew("tree"), range(4)))
         after = rows()
-        self.assertEqual((before["version"], after["version"], after["broken"]), (3, 4, []))
-        new = {"subtasks": {"branch": None, "pr": None, "author": None}, "agents": {"role": "helper"}, "landed": {"reviewer": None}}
+        self.assertEqual((before["version"], after["version"], after["broken"]), (3, 5, []))
+        new = {"subtasks": {"branch": None, "pr": None, "author": None, "shown": None}, "agents": {"role": "helper"}, "landed": {"reviewer": None}}
         for table in tables:
             wanted = [{**row, **new.get(table, {})} for row in before[table]]
             if table == "subtasks":
@@ -1529,6 +1558,24 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("claim", cwd=ada)
         self.commit(ada, "feature.txt")
         self.assertIn("use `submit`", self.crew("done", "x", cwd=ada, ok=False))
+
+    def test_done_is_no_way_around_a_review(self):
+        self.crew("add", "one")
+        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
+        self.crew("claim", cwd=ada)
+        number = self.submit(ada)
+        self.crew("review", "1", cwd=lin)
+        self.crew("return", "1", "This is wrong", cwd=lin)
+        self.crew("claim", cwd=ada)
+        self.git("switch", "-q", "--detach", "origin/main", cwd=ada)
+        refused = self.crew("done", "Nothing left to do", cwd=ada, ok=False)
+        self.assertIn(f"PR {number} of this task is still open", refused)
+        self.assertIn(f"gh pr close {number}", refused)
+        self.assertEqual(self.task(1), ["claimed", "ada", "ada"])
+        # If the review showed that nothing has to change, closing the pull request says so.
+        self.gh("pr", "close", number)
+        self.crew("done", "It worked without a change", cwd=ada)
+        self.assertEqual(self.task(1), ["done", "ada", "ada"])
 
     def test_stop_team_and_one_agent_and_resume_needs_a_terminal(self):
         self.crew("add", "one")

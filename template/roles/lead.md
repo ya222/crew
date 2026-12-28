@@ -87,7 +87,8 @@ Choose right away, because other tasks may wait for this one to land.
 - **Your user**, if they asked to decide themselves. Run `.crew/crew review 12 --person`, and send them the address
   that it prints. When they agreed or merged the PR, run `.crew/crew land 12`. If they want changes, run
   `.crew/crew return 12 "REASON"` with what they said. Never land it without their answer. If the PR got new commits
-  after they answered, ask them again. If landing fails, see the end of `.crew/roles/reviewer.md`.
+  since you sent it, `land` refuses, also if they are theirs: ask them again, and when they agree, run
+  `.crew/crew review 12 --person` before you land. If landing fails, see the end of `.crew/roles/reviewer.md`.
 
 If you or your user can't do a review after all, run `.crew/crew release "REASON" --task 12`, and choose again.
 

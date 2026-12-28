@@ -172,10 +172,10 @@ To stop agents, or start them again, use the following commands:
   `crew release`, and the lead lands it. A returned task keeps its branch and pull request. For two minutes, only
   its author can claim it, and then any helper. Because all agents use your account, and GitHub doesn't let an
   account approve its own pull request, a verdict is a comment on the pull request.
-- **Landing** takes a lock, and refuses if the reviewer doesn't have the latest commit of the pull request. It
-  merges main into the pull request in the reviewer's worktree, runs the check there, then has GitHub merge the
-  pull request with a merge commit. A conflict or failed check leaves main untouched. If you merged the pull
-  request on GitHub yourself, landing only records that.
+- **Landing** takes a lock, and refuses if the reviewer doesn't have the latest commit of the pull request, or if
+  it got new commits since the lead gave it to a person. It merges main into the pull request in the reviewer's
+  worktree, runs the check there, then has GitHub merge the pull request with a merge commit. A conflict or failed
+  check leaves main untouched. If you merged the pull request on GitHub yourself, landing only records that.
 - **Tidying up** comes when every task is done. The lead runs `crew tidy`, which removes the worktrees of agents
   that have left, and deletes the branches whose commits are all on main, in your clone and on GitHub. A worktree
   with work that is nowhere else stays, and crew names it.
