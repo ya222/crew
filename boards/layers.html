@@ -2502,7 +2502,14 @@
             beside = people;
             note = "";
           }
-          if (withLead(t) && !shown && !beside && textWidth(`#${t.id} ${most[0].text}`, sub, true) + 14 < width) {
+          // There is nothing to put there if the details are beside the box.
+          if (
+            withLead(t) &&
+            most.length &&
+            !shown &&
+            !beside &&
+            textWidth(`#${t.id} ${most[0].text}`, sub, true) + 14 < width
+          ) {
             beside = most[0];
             note = "";
           }

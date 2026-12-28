@@ -991,6 +991,26 @@ async function main() {
         "fits the window with many problems",
         await page.js("document.documentElement.scrollHeight <= innerHeight"),
       );
+      // The state is made up and drawn at once, so it needs no team of its own. Layers has the least room for it.
+      await attempt("a small team whose only task in progress was given back", () =>
+        page.js(`(() => {
+          const real = data, at = data.now - 60;
+          const task = (id, title, state, parent = null, waiting_for = [], owner = null) => ({
+            id, parent, title, body: "", state, owner, lease_until: null, minutes: 30, created_by: "lead", created_at: at, branch: null,
+            pr: null, author: null, notes: 0, since: at, needs: [], waiting_for });
+          try {
+            data = { ...real, claims: [], events: [], stops: [], announcements: [], notes: [], landed: [],
+              agents: real.agents.filter(a => a.name === "ada").map(a => ({ ...a, assigned: null })),
+              tasks: [task(1, "one", "waiting", null, [2, 5]), task(2, "two", "ready", 1), task(3, "three", "waiting", null, [], "lead"),
+                task(4, "four", "ready"), task(5, "five", "ready", 1), task(6, "six", "waiting", null, [1, 4])] };
+            redraw();
+            if (!/waitingforthelead/.test(${TEXT})) throw new Error("does not say that the lead has it");
+          } finally {
+            data = real;
+            redraw();
+          }
+        })()`),
+      );
       if (folder)
         writeFileSync(join(folder, `${name}-problems.webp`), Buffer.from(await page.picture("webp"), "base64"));
       await open("#task-17");
