@@ -1426,6 +1426,48 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("stop", "all of you")
         self.assertIn("the whole team was stopped", self.lead_hears())
 
+    def test_an_agent_that_looks_into_the_worktree_of_another_stays_who_it_is(self):
+        self.crew("add", "one")
+        ada, grace = self.join("ada"), self.join("grace")
+        self.crew("claim", cwd=ada)
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.pulse("PostToolUse", "r-ada", cwd=str(ada))
+        self.pulse("PostToolUse", "r-grace", cwd=str(grace))
+
+        # The lead looks at the work, and even runs crew there. It still leads.
+        self.pulse("PostToolUse", "r-lead", cwd=str(ada), **self.bash("git log -p origin/main.."))
+        self.pulse("PostToolUse", "r-lead", **self.bash(f"cd {ada} && git diff && .crew/crew show 1"))
+        self.submit(ada)
+        self.assertIn("#1 one waits for a reviewer", self.lead_hears())
+
+        # Neither the lead nor a helper that copies the work is taken for the agent that was stopped.
+        self.lead("stop", "stuck", "--agent", "ada")
+        self.assertIn("you are stopped: stuck", self.pulse("PreToolUse", "r-ada", tool_name="Edit", ok=False))
+        copy = self.bash(f"cp {ada}/feature.txt . && .crew/crew note 'From ada'")
+        for run, cwd in (("r-lead", ada), ("r-grace", grace), ("r-grace", ada), ("r-new", grace)):
+            self.assertEqual(self.pulse("PreToolUse", run, **{**copy, "cwd": str(cwd)}), "")
+        first = self.bash(f"cd {grace} && cp {ada}/feature.txt . && .crew/crew note 'From ada'")
+        self.assertEqual(self.pulse("PreToolUse", "r-newer", **first), "")
+        self.assertFalse(json.loads(self.pulse("PreToolUse", "r-ada", tool_name="Edit"))["continue"])
+
+    def test_an_agent_is_recognized_by_joining_or_by_its_own_worktree(self):
+        self.crew("add", "one")
+        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
+        who = lambda run: (self.root / ".crew/runs" / run).read_text()
+        # One that was given a worktree, and goes there by a short path. Reviewing is also what a lead does.
+        self.pulse("PostToolUse", "r1", **self.bash("cd .crew/worktrees/lin && .crew/crew review 1"))
+        self.assertEqual(who("r1"), "lin")
+        # A session that planned the work can join, and one whose agent has left can go on as another.
+        self.pulse("PostToolUse", "r2", **self.bash(".crew/crew add 'two' --minutes 5"))
+        self.assertEqual(who("r2"), "lead")
+        self.pulse("PostToolUse", "r2", **self.bash(".crew/crew join", "Joined as ada. Run every command from:"))
+        self.assertEqual(who("r2"), "ada")
+        self.crew("leave", cwd=ada)
+        self.pulse("PostToolUse", "r2", **self.bash(".crew/crew add 'three' --minutes 5"))
+        self.assertEqual(who("r2"), "ada")
+        self.pulse("PostToolUse", "r2", cwd=str(lin))
+        self.assertEqual(who("r2"), "lin")
+
     def test_an_agent_that_finishes_while_holding_a_task_is_asked_to_settle_it(self):
         self.crew("add", "one")
         ada = self.join("ada")

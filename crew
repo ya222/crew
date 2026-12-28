@@ -1419,9 +1419,7 @@ def cmd_pulse(args):
     # Claude Code gives each subagent an ID. Without one, the call is from the session itself.
     run = folder / "runs" / re.sub(r"[^\w-]", "", call.get("agent_id") or call["session_id"])
     known = run.read_text() if run.exists() else None
-    name = caller(db, root, call) or known
-    if name == LEAD and known:
-        name = known  # A helper stays a helper, whatever it runs.
+    name = caller(db, root, call, known)
     if name != known:
         run.parent.mkdir(exist_ok=True)
         run.write_text(name)
@@ -1473,20 +1471,30 @@ def first_to_tell(folder, name, key):
     return True
 
 
-def caller(db, root, call):
-    """The agent that made a tool call, if the call shows it: by joining, by using crew from its worktree, or by leading."""
+def caller(db, root, call, known):
+    """The agent that made a tool call. A call can show it: by joining, by using crew from a worktree, or by leading. Once
+    it is known, only joining changes it until that agent leaves, because everyone may look into the worktrees of others."""
     response, command = call.get("tool_response"), (call.get("tool_input") or {}).get("command", "")
     output = response.get("stdout", "") if isinstance(response, dict) else ""
     if ".crew/crew" in command and (joined := re.search(r"^Joined as ([a-z0-9-]+)", output, re.M)):
         return joined[1]
-    for agent in db.execute("SELECT name, worktree FROM agents WHERE active"):
-        worktree = os.path.normpath(root / agent["worktree"])
-        inside = f"{call.get('cwd', '')}/".startswith(f"{worktree}/")
-        if inside or ".crew/crew" in command and re.search(re.escape(worktree) + r"(?![\w-])", command):
-            return agent["name"]
-    if f"{call.get('cwd', '')}/".startswith(f"{root / LEAD_WORKTREE}/"):
-        return LEAD
-    return LEAD if re.search(LEAD_COMMANDS, command) else None
+    agents = {row["name"]: row["worktree"] for row in db.execute("SELECT name, worktree FROM agents WHERE active")}
+    if known == LEAD or known in agents:
+        return known
+    # Where the call is made says more than what the command mentions, and of that, what comes first: `cd` to its own worktree.
+    here, mentioned = f"{call.get('cwd', '')}/", []
+    for name, worktree in agents.items():
+        path = os.path.normpath(root / worktree)
+        if here.startswith(f"{path}/"):
+            return name
+        if ".crew/crew" in command and (found := re.search(
+                rf"({re.escape(path)}|\bcd\s+[\"']?{re.escape(worktree)})(?![\w-])", command)):
+            mentioned.append((found.start(), name))
+    if here.startswith(f"{root / LEAD_WORKTREE}/"):
+        return known or LEAD
+    if mentioned:
+        return min(mentioned)[1]
+    return known or (LEAD if re.search(LEAD_COMMANDS, command) else None)
 
 
 def end_if_stopped(db, folder, name, tool):
