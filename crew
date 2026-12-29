@@ -1404,7 +1404,8 @@ def run_check(crew, desk):
             os.killpg(check.pid, signal.SIGTERM)
             with contextlib.suppress(subprocess.TimeoutExpired):
                 check.wait(5)
-            with contextlib.suppress(ProcessLookupError):  # Whatever did not listen.
+            # Whatever did not listen. If all of it has ended, Linux finds nothing, and macOS says that it is not permitted.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(check.pid, signal.SIGKILL)
             if isinstance(error, subprocess.TimeoutExpired):
                 raise CrewError(f"the check took longer than {limit} minutes, which is the limit in config.json, so crew ended it;"
