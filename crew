@@ -608,7 +608,7 @@ def copy_program(folder):
             shutil.rmtree(folder / name)
     shutil.copytree(source / "boards", folder / "boards")
     (folder / "board.html").unlink(missing_ok=True)  # Earlier versions had a single board.
-    shutil.copytree(source / "template", folder, dirs_exist_ok=True)  # The guide.
+    shutil.copytree(source / "guide", folder, dirs_exist_ok=True)
 
 
 def ignore_local_files(folder):

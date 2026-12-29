@@ -1,6 +1,6 @@
 # Working on crew
 
-This file is for agents changing crew itself. `template/` is different: it is the guide that crew
+This file is for agents changing crew itself. `guide/` is different: it is the guide that crew
 installs into other projects, for the agents of a team. Don't follow it here.
 
 ## Layout
@@ -9,13 +9,13 @@ installs into other projects, for the agents of a team. Don't follow it here.
 | --- | --- |
 | `crew` | The whole program: CLI, database, Git hooks, and board server |
 | `boards/` | One page per board design, plus the scripts they share and the recordings in `sounds/` |
-| `template/` | The guide, installed into projects as `.crew/AGENTS.md` and `.crew/roles/` |
+| `guide/` | The guide, installed into projects as `.crew/AGENTS.md` and `.crew/roles/` |
 | `tools/` | The live demo (`demo.py`, `build_demo.py`), the browser check of the boards, and the pixel font for Headquarters |
 | `tools/fake_github/` | Stands in for `gh` and GitHub in the tests, with real merges in a local bare repo |
 | `video/` | The launch video, which its own [README](video/README.md) explains. Nothing else depends on it |
 | `test_crew.py`, `test_demo.py` | End-to-end tests of crew and of the demo |
 
-`crew install` copies `crew`, `boards/`, and the template into a project, so everything there must work without
+`crew install` copies `crew`, `boards/`, and the guide into a project, so everything there must work without
 the rest of this repo.
 
 ## Rules
@@ -30,8 +30,8 @@ the rest of this repo.
 - `VERSION` is the number of the release. Increase it with every release. `upgrade` replaces what earlier versions
   installed, so if you change a Git hook, keep its earlier text where `hook_texts` finds it.
 - `uninstall` removes exactly what `install` adds. If you change one, change the other.
-- If you change what a command does, update `template/` and `README.md` in the same change. A file in
-  `template/roles/` is complete for its role, and nothing is said twice.
+- If you change what a command does, update `guide/` and `README.md` in the same change. A file in
+  `guide/roles/` is complete for its role, and nothing is said twice.
 - Add only sounds that are CC0, and list each one in `docs/sounds.md`.
 
 ## Boards
