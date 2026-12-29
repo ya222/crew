@@ -145,6 +145,11 @@ const taskText = t =>
     .map(p => p.title)
     .join(" ")}`;
 
+// Whether the filter finds an event or a note: in what the board says about it, or in the task that it is about.
+const aboutTask = id => (tasks.has(id) ? taskText(tasks.get(id)) : "");
+const foundEvent = e => matches(CrewWords.eventText(e, tasks), e.detail, aboutTask(e.task));
+const foundNote = n => matches(n.agent, n.body, aboutTask(n.task));
+
 // What is open, from the address: { task }, { agent }, { missing } with a sentence about a task that does not exist, or {}.
 
 const taskHref = id => `#task-${id}`;

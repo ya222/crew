@@ -2897,16 +2897,11 @@
         // Notes and announcements carry their text in their own tables, so they replace the bare events here.
         const feed = [
           ...data.events
-            .filter(
-              e =>
-                e.action !== "note" &&
-                e.action !== "announce" &&
-                matches(CrewWords.eventText(e, tasks), e.task ? taskText(tasks.get(e.task)) : ""),
-            )
+            .filter(e => e.action !== "note" && e.action !== "announce" && foundEvent(e))
             .map(e => [e.at, e.id, () => eventRow(e)]),
           ...freshNotes()
+            .filter(foundNote)
             .slice(0, 300)
-            .filter(n => matches(n.agent, n.body, `#${n.task}`))
             .map(n => [n.at, 1e9 + n.id, () => noteRow(n)]),
           ...data.announcements
             .slice(3)
@@ -3102,7 +3097,7 @@
 
       // One agent
 
-      const drawNotes = (name, past) =>
+      const drawNotes = (name, past, found = past.notes.filter(foundNote)) =>
         h(
           "section",
           { class: "col", "aria-label": LABEL.notes },
@@ -3110,11 +3105,11 @@
           h(
             "div",
             { class: "list", "data-scroll": `${name}-notes` },
-            past.notes.filter(n => matches(n.body, `#${n.task}`)).map(n => noteRow(n, { agent: false })),
-            past.notes.length ? null : h("div", { class: "empty" }, NONE.notes),
+            found.map(n => noteRow(n, { agent: false })),
+            found.length ? null : h("div", { class: "empty" }, past.notes.length ? NONE.match : NONE.notes),
           ),
         );
-      const drawHistory = (name, events, unread) =>
+      const drawHistory = (name, events, unread, found = events.filter(foundEvent)) =>
         h(
           "section",
           { class: "col", "aria-label": LABEL.history },
@@ -3123,7 +3118,8 @@
             "div",
             { class: "list", "data-scroll": `${name}-events` },
             unread ? h("div", { class: "empty wrong" }, CrewWords.noHistory(unread)) : null,
-            events.filter(e => matches(CrewWords.eventText(e, tasks))).map(e => eventRow(e, { agent: name })),
+            found.map(e => eventRow(e, { agent: name })),
+            events.length && !found.length ? h("div", { class: "empty" }, NONE.match) : null,
           ),
         );
 

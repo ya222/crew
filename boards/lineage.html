@@ -3235,15 +3235,15 @@
       function drawLists(size, g) {
         const notes = [
           ...freshNotes()
+            .filter(foundNote)
             .slice(0, 300)
-            .filter(n => matches(n.agent, n.body, `#${n.task}`))
             .map(n => [n.at, () => noteRow(n)]),
           ...data.announcements.filter(a => matches(a.body)).map(a => [a.at, () => orderRow(a)]),
         ]
           .sort((a, b) => b[0] - a[0])
           .slice(0, 150);
         const events = data.events
-          .filter(e => e.action !== "note" && e.action !== "announce" && matches(CrewWords.eventText(e, tasks)))
+          .filter(e => e.action !== "note" && e.action !== "announce" && foundEvent(e))
           .sort((a, b) => b.at - a.at || b.id - a.id);
         const free = data.agents
           .filter(a => {
@@ -3720,18 +3720,19 @@
 
       // One agent
 
-      const drawNotes = (name, past) =>
+      const drawNotes = (name, past, found = past.notes.filter(foundNote)) =>
         panel(
           `${name}-notes`,
           `${LABEL.notes}, ${past.notes.length}`,
-          past.notes.length
-            ? past.notes.filter(n => matches(n.body, `#${n.task}`)).map(n => noteRow(n, { agent: false }))
-            : h("p", { class: "empty" }, NONE.notes),
+          found.length
+            ? found.map(n => noteRow(n, { agent: false }))
+            : h("p", { class: "empty" }, past.notes.length ? NONE.match : NONE.notes),
         );
-      const drawHistory = (name, events, unread) =>
+      const drawHistory = (name, events, unread, found = events.filter(foundEvent)) =>
         panel(`${name}-events`, `${LABEL.history}, ${events.length}`, [
           unread ? h("p", { class: "bad" }, CrewWords.noHistory(unread)) : null,
-          events.filter(e => matches(CrewWords.eventText(e, tasks))).map(e => eventRow(e, { agent: name })),
+          found.map(e => eventRow(e, { agent: name })),
+          events.length && !found.length ? h("p", { class: "empty" }, NONE.match) : null,
         ]);
       const backLink = () =>
         h("nav", { class: "path" }, h("a", { class: "back", href: "#board", "data-key": "back" }, LABEL.back));

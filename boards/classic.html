@@ -1602,15 +1602,10 @@
         // Notes and announcements carry their text in their own tables, so they replace the bare events here.
         const feed = [
           ...data.events
-            .filter(
-              e =>
-                e.action !== "note" &&
-                e.action !== "announce" &&
-                matches(e.agent, e.detail, e.task ? `#${e.task} ${tasks.get(e.task).title}` : ""),
-            )
+            .filter(e => e.action !== "note" && e.action !== "announce" && foundEvent(e))
             .map(e => [e.at, e.id, () => eventRow(e)]),
           ...freshNotes()
-            .filter(n => matches(n.agent, n.body, n.task ? `#${n.task}` : ""))
+            .filter(foundNote)
             .slice(0, 300)
             .map(n => [
               n.at,
@@ -1811,7 +1806,7 @@
         );
       const notesOf = past =>
         past.notes
-          .filter(n => matches(n.body, n.task ? taskText(tasks.get(n.task)) : ""))
+          .filter(foundNote)
           .map(n =>
             h(
               "div",
@@ -1821,8 +1816,7 @@
               n.body,
             ),
           );
-      const historyOf = (events, name) =>
-        events.filter(e => matches(CrewWords.eventText(e, tasks))).map(e => eventRow(e, { agent: name }));
+      const historyOf = (events, name) => events.filter(foundEvent).map(e => eventRow(e, { agent: name }));
 
       function drawBoss(name) {
         const past = record("agent", name);

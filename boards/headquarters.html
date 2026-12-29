@@ -3801,12 +3801,8 @@
         );
 
       function drawLog() {
-        const notes = data.notes.filter(n =>
-          matches(n.agent, n.body, n.task ? `#${n.task} ${tasks.get(n.task).title}` : ""),
-        );
-        const events = data.events
-          .filter(e => matches(e.agent, e.detail, e.task ? `#${e.task} ${tasks.get(e.task).title}` : ""))
-          .sort(newest);
+        const notes = data.notes.filter(foundNote);
+        const events = data.events.filter(foundEvent).sort(newest);
         const orders = data.announcements.map(a =>
           h(
             "li",
@@ -3914,7 +3910,8 @@
           bars,
           h("div", { class: "lane" }, lane),
         );
-      const notesPanel = (notes, about) =>
+      // The filter is also for the page of an agent, as in the other designs. On that of a task, everything is about the task.
+      const notesPanel = (notes, about, found = about.agent ? notes.filter(foundNote) : notes) =>
         panel(
           LABEL.notes,
           notes.length,
@@ -3922,11 +3919,11 @@
           h(
             "ul",
             { class: "scroll feed" },
-            notes.map(n => noteRow(n, about)),
-            !notes.length && h("li", { class: "empty" }, NONE.notes),
+            found.map(n => noteRow(n, about)),
+            !found.length && h("li", { class: "empty" }, notes.length ? NONE.match : NONE.notes),
           ),
         );
-      const historyPanel = (past, about) =>
+      const historyPanel = (past, about, found = about.agent ? past.events.filter(foundEvent) : past.events) =>
         panel(
           LABEL.history,
           past.full ? count(past.events.length, "event") : null,
@@ -3935,7 +3932,8 @@
             "ul",
             { class: "scroll feed" },
             remark(past, past.events, NONE.activity),
-            past.events.map(e => eventRow(e, about, about.task)),
+            found.map(e => eventRow(e, about, about.task)),
+            past.events.length > 0 && !found.length && h("li", { class: "empty" }, NONE.match),
           ),
           about.agent && "wide",
         );

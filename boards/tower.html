@@ -3688,23 +3688,24 @@
           h("p", {}, body),
         );
 
+      const orderEntry = a => entry(`o-${a.id}`, a.at, "order", [h("b", {}, `${LABEL.everyone}: `), a.body], "order");
+
       function drawLog(missing) {
         // Notes carry their text in their own table, so they replace the bare "note" events here.
         const feed = [
           ...data.events
-            .filter(e => e.action !== "note" && e.action !== "announce")
+            .filter(e => e.action !== "note" && e.action !== "announce" && foundEvent(e))
             .map(e => ({
               at: e.at,
               order: e.id,
-              text: `${e.agent} ${e.detail} ${about(e.task)}`,
               node: () => entry(`e-${e.id}`, e.at, LOOK[e.action] || "dot", describe(e)),
             })),
           ...freshNotes()
+            .filter(foundNote)
             .slice(0, 300)
             .map(n => ({
               at: n.at,
               order: 1e9 + n.id,
-              text: `${n.agent} ${n.body} ${about(n.task)}`,
               node: () =>
                 entry(`n-${n.id}`, n.at, "note", [
                   agentLink(n.agent),
@@ -3712,8 +3713,11 @@
                   `: ${n.body}`,
                 ]),
             })),
+          ...data.announcements
+            .slice(3)
+            .filter(a => matches(a.body))
+            .map(a => ({ at: a.at, order: 2e9 + a.id, node: () => orderEntry(a) })),
         ]
-          .filter(f => matches(f.text))
           .sort((a, b) => b.at - a.at || b.order - a.order)
           .slice(0, 300);
         return h(
@@ -3724,9 +3728,7 @@
             "div",
             { class: "scroll", "data-scroll": "log" },
             missing ? h("p", { class: "empty" }, missing) : null,
-            data.announcements
-              .slice(0, 3)
-              .map(a => entry(`o-${a.id}`, a.at, "order", [h("b", {}, `${LABEL.everyone}: `), a.body], "order")),
+            data.announcements.slice(0, 3).map(orderEntry),
             feed.map(f => f.node()),
             feed.length ? null : h("p", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
           ),
@@ -4023,10 +4025,10 @@
         const shown = all.filter(c =>
           matches(about(c.task), outcome(c)[1], c.landed ? `${c.landed.commit_sha} ${c.landed.summary}` : ""),
         );
-        const notes = p.notes.filter(n => matches(n.body, about(n.task)));
+        const notes = p.notes.filter(foundNote);
         const told = a ? [] : p.events.filter(e => e.action === "announce" && matches(e.detail));
         const added = data.tasks.filter(k => k.created_by === name && matches(about(k.id), STATE[k.state])).reverse();
-        const events = withNotes(p).filter(e => matches(CrewWords.eventText(e, tasks)));
+        const events = withNotes(p).filter(foundEvent);
 
         const first = a ? Math.min(a.joined_at, ...all.map(c => c.start)) : 0,
           scale = axis(
@@ -4367,6 +4369,7 @@
                     { class: "scroll", "data-scroll": `events-${name}` },
                     pending(p),
                     events.map(e => entry(`ae-${e.id}`, e.at, LOOK[e.action] || "dot", describe(e, { agent: name }))),
+                    p.events.length && !events.length ? h("p", { class: "empty" }, NONE.match) : null,
                   ),
                 ),
               ),
