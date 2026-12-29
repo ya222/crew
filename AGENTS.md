@@ -23,8 +23,8 @@ the rest of this repo.
 - Raise a `CrewError` with a message that says what to do next. Don't hide failures or fall back silently.
 - If you change the schema, increase `SCHEMA_VERSION` and add the step to `MIGRATIONS`. Projects commit their
   databases, so older ones must keep working. Migration 3 uses `SUBTASKS`, so add a column to that table like `SHOWN`.
-- Don't wait for Git, GitHub, or a hook inside a `transaction`. Everyone else's commands wait for it, and fail after 30
-  seconds. Only `tidy` does, at the end, when nobody else is busy.
+- Don't do anything slow inside a `transaction`, such as a checkout, a hook, or a request to GitHub. Everyone else's
+  commands wait for it, and fail after 30 seconds. `tidy` is the exception, at the end, so that nobody joins meanwhile.
 - Only joining, or its agent leaving, changes which agent a session is. See `caller`.
 - `VERSION` is the number of the release. Increase it with every release. `upgrade` replaces what earlier versions
   installed, so if you change a Git hook, keep its earlier text where `hook_texts` finds it.

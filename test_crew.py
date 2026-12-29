@@ -230,7 +230,8 @@ class CrewTest(unittest.TestCase):
     def test_the_database_stays_in_git_when_the_project_ignores_databases(self):
         (self.root / ".gitignore").write_text("*.db\n")
         self.crew("add", "one")
-        self.crew("snapshot")
+        self.lead("snapshot")
+        self.assertEqual(self.sql("SELECT agent, action FROM events ORDER BY id DESC LIMIT 1"), ["lead\tsnapshot"])
         self.assertIn("M .crew/crew.db", self.git("status", "--porcelain"))
         self.git("rm", "-q", "--cached", ".crew/crew.db")
         self.git("add", ".crew")
@@ -541,8 +542,11 @@ class CrewTest(unittest.TestCase):
         for text in (f"PR {number} is at {latest[:7]}", f"shown {shown[:7]}", "`.crew/crew review 1 --person`"):
             self.assertIn(text, refused)
         self.assertEqual((self.on_github(), self.task(1)), (main, ["review", "person", "ada"]))
-        # They look again, and say yes.
+        # They look again, and say yes. That is on record, and still one review.
         self.lead("review", "1", "--person")
+        self.assertEqual(self.sql("SELECT agent, detail FROM events WHERE action = 'review'"), [f"lead\tPR {number}, for a person"] * 2)
+        self.assertEqual([(claim["agent"], claim["outcome"]) for claim in self.board_state()["claims"]],
+                         [("ada", "submit"), ("person", "live")])
         # What crew itself adds to the branch, by bringing in main, needs no second look. Main moves twice here.
         self.commit(self.root, "earlier.txt")
         self.git("push", "-q", "origin", "main")
@@ -1661,9 +1665,13 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertIn(f"PR {number} of this task is still open", refused)
         self.assertIn(f"gh pr close {number}", refused)
         self.assertEqual(self.task(1), ["claimed", "ada", "ada"])
-        # If the review showed that nothing has to change, closing the pull request says so.
-        self.gh("pr", "close", number)
+        # If the review showed that nothing has to change, closing the pull request says so. The steps are those of the message.
+        self.crew("claim", "1", cwd=ada)
+        self.assertEqual(self.branch_of(ada), "crew/1-one")
+        for step in re.findall(r"`((?:gh|git) .*?)`", refused):
+            run(ada, "sh", "-c", step)
         self.crew("done", "It worked without a change", cwd=ada)
+        self.assertIn("git switch --detach origin/main", (ada / ".crew/roles/helper.md").read_text())
         self.assertEqual(self.task(1), ["done", "ada", "ada"])
 
     def test_stop_team_and_one_agent_and_resume_needs_a_terminal(self):

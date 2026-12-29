@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/transit-dark.webp">
-  <img src="docs/images/transit-light.webp" alt="The crew board as a transit map. Each of 12 agents is a colored line that joins the main line when its work lands. Tasks that are waiting, ready, in progress, and done are listed underneath.">
+  <img src="docs/images/transit-light.webp" alt="The crew board as a transit map. Each of 12 agents is a colored line. Its work goes from there to the line of a reviewer, and joins the main line when it lands. Tasks that are waiting, ready, in progress, in review, and done are listed underneath.">
 </picture>
 
 crew keeps a team of coding agents on track in one GitHub repo. Agents claim tasks from a shared list, work
@@ -80,7 +80,7 @@ because agents' worktrees need these files:
 | --- | --- |
 | `.crew/crew`, `.crew/boards/` | The command and the designs of the live board |
 | `.crew/AGENTS.md`, `.crew/roles/` | Instructions for everyone, and for the lead, helpers, and reviewers |
-| `.crew/config.json` | Main branch, check command and its time limit, board design, names, and what the installer did to `CLAUDE.md` |
+| `.crew/config.json` | Main branch, check command, board design, names, and what the installer did to `CLAUDE.md` |
 | `.crew/crew.db` | Committed copy of the database |
 | `.crew/live.db` | The database in use, ignored by Git |
 | `.githooks/` | The guard on main (or the folder in your project that `core.hooksPath` names) |
@@ -158,11 +158,11 @@ Only you can resume. No agent can, not even the lead, so it has to ask you.
 
 ## How it works
 
-- **Claims** are atomic, and last as long as the lead decided when it added the task. Nothing else extends
-  them. Ten minutes before a claim expires, or after 15 minutes without a sign of life, crew asks the lead to
-  renew the claim or stop the agent. An agent holds one task at a time, so a claim that expired can't be renewed
-  once its agent works on another task. Helpers aren't told how much time they have, because agents that see a
-  deadline tend to give up early.
+- **Claims** are atomic, and last as long as the lead decided when it added the task. Nothing else extends them.
+  Ten minutes before a claim expires, or halfway if the task has less than 20, crew asks the lead to renew the
+  claim or stop the agent. It also does after 15 minutes without a sign of life. An agent holds one task at a
+  time, so a claim that expired can't be renewed once its agent works on another task. Helpers aren't told how
+  much time they have, because agents that see a deadline tend to give up early.
 - **Each session is one agent.** In Claude Code, crew notes which agent a session is when it joins, first works in
   that agent's worktree, or leads. It keeps getting that agent's messages, also while it looks into the worktree of
   another. It can only go on as another agent if it joins again, or after its own agent has left.
@@ -200,19 +200,20 @@ Only you can resume. No agent can, not even the lead, so it has to ask you.
   with work that is nowhere else stays, and crew names it.
 - **The database is saved at the end**, by the lead, with `crew snapshot` and a pull request of its own. Until
   then, all agents use the ignored `live.db`, so a `git reset` or `git stash` cannot undo the team's state.
-- **Every action** is recorded in the `events` table, which refuses updates and deletes.
+- **Everything the team does** is recorded in the `events` table, which refuses updates and deletes.
 
 ## Limits
 
 - **Stopping works best in Claude Code.** There, a stopped agent is told at its next tool use, and ended if
   it goes on. Other agents only find out when they run crew. In both cases crew refuses the agent's claims and
-  landings, releases its task or review, and notes which branch and worktree may hold unfinished work.
+  landings, releases its task or review, and notes which branch and worktree may hold unfinished work. If you stop
+  the whole team, everyone keeps what they have until you resume.
 - **Reviews are a rule, not a lock.** The instructions tell agents that everything is reviewed, and never by its
   author. crew has no other way onto main, but an agent with your GitHub account can merge a pull request
   itself. To have GitHub enforce more, protect the main branch there.
 - **Only GitHub.** crew doesn't work with other hosts, and it doesn't copy comments or test results from GitHub.
-- **The guard and audit log are not a security boundary.** An agent with a shell can bypass Git hooks
-  or give a false name. There is no sandbox.
+- **The guard and audit log are not a security boundary.** An agent with a shell can bypass Git hooks,
+  give a false name, or hide that it is an agent, such as to resume. There is no sandbox.
 - **One machine at a time.** Clones don't share tasks. If two of them save their `crew.db`, the copies conflict.
 - **Tasks and notes become public** if the repo does.
 

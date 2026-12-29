@@ -33,6 +33,7 @@ const CrewWords = (() => {
     release: "released",
     requeue: "requeued",
     tidy: "tidied up",
+    snapshot: "saved the database",
     "land-start": "started landing",
     "land-failed": "failed to land",
     land: "landed",

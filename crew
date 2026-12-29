@@ -1230,7 +1230,8 @@ def cmd_done(crew, args):
     number = crew.current()["pr"]
     if number and crew.pr(number)["state"] == "OPEN":
         raise CrewError(f"PR {number} of this task is still open. Push your changes to it and `submit` it again. If nothing has to"
-                        f" change after all, close it with `gh pr close {number}`, then run this again")
+                        f" change after all, close it with `gh pr close {number}`, leave its branch with"
+                        f" `git switch --detach origin/{crew.main}`, and run this again")
     with transaction(crew.db):
         task = crew.current()
         crew.require_children_done(task["id"])
@@ -1305,7 +1306,10 @@ def cmd_review(crew, args):
             log(crew.db, crew.name, "review", task["id"], f"PR {task['pr']}{FOR_PERSON if args.person else ''}")
     number, pr = task["pr"], crew.pr(task["pr"])
     if args.person:
-        crew.db.execute("UPDATE subtasks SET shown = ? WHERE id = ?", (pr["headRefOid"], task["id"]))
+        with transaction(crew.db):
+            crew.db.execute("UPDATE subtasks SET shown = ? WHERE id = ?", (pr["headRefOid"], task["id"]))
+            if task["shown"] != pr["headRefOid"] and task["owner"]:  # They are asked again, about something new.
+                log(crew.db, crew.name, "review", task["id"], f"PR {task['pr']}{FOR_PERSON}")
     print(f"#{task['id']} {task['title']}, by {task['author']}")
     show_details(crew, task)
     print(f"PR {number}: {pr['url']}")
@@ -1901,6 +1905,8 @@ def board_state(crew):
     claims, open_claims, changed = [], {}, {}
     for event in events:
         action, task, agent = event["action"], event["task"], event["agent"]
+        if action == "review" and task in open_claims:
+            continue  # A person that is asked again still has the same review.
         if action in ("claim", "review"):
             open_claims[task] = {"id": event["id"], "task": task,
                                  "agent": PERSON if event["detail"].endswith(FOR_PERSON) else agent,
@@ -2130,6 +2136,7 @@ def cmd_tidy(crew, args):
 
 def cmd_snapshot(crew, args):
     crew.lead()
+    log(crew.db, crew.actor, "snapshot")
     write_snapshot(crew.db, crew.root / SNAPSHOT)
     print(f"Wrote {SNAPSHOT} in {crew.root}. It is not committed.")
 
