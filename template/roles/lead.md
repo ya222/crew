@@ -100,10 +100,10 @@ the task's branch. Then do one of these:
 .crew/crew renew 3 20                                              # 20 more minutes, from now
 .crew/crew stop "Rewriting the parser from scratch" --agent ada    # end it, and free what it holds
 ```
-Renew when the work is going well and you can say what is left, but not if the agent has another task by now. Stop an
-agent that is stuck, going in circles, or gone. Then correct the task, or split it with `add --parent` if it was too
-big, and start a new helper. If you do nothing, the claim expires, and anyone can take the task. A review never
-expires, so stop a reviewer that is gone.
+Renew when the work is going well and you can say what is left. crew refuses if the agent has another task by now.
+Stop an agent that is stuck, going in circles, or gone. Then correct the task, or split it with `add --parent` if it
+was too big, and start a new helper. If you do nothing, the claim expires, and anyone can take the task. A review
+never expires, so stop a reviewer that is gone.
 
 Before you drop a task as infeasible, have someone try a piece of it. Early estimates are often too pessimistic.
 

@@ -1242,6 +1242,31 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertGreater(self.left(2), 890)
         self.assertLessEqual(self.left(2), 900)
 
+    def test_more_time_never_gives_an_agent_a_second_task(self):
+        self.crew("add", "one")
+        self.crew("add", "two")
+        ada = self.join("ada")
+        self.crew("claim", cwd=ada)
+        self.set_left(1, -5)
+        self.crew("claim", cwd=ada)
+        heard = self.lead_hears()
+        self.assertIn("ada's claim on #1 one expired", heard)
+        self.assertIn("ada is working on #2 now", heard)
+        self.assertIn("ada is working on #2 now, so it cannot go on with #1", self.crew("renew", "1", "20", ok=False))
+        self.crew("renew", "2", "20")
+        self.submit(ada)  # Which is what the second claim got in the way of.
+        self.crew("renew", "1", "20")
+        self.assertIn("You are on crew/1-one again", self.crew("claim", "1", cwd=ada))
+
+    def test_a_task_takes_at_least_a_minute(self):
+        for minutes in ("-5", "0", "soon"):
+            self.assertIn("not a number of minutes", self.crew("add", "one", "--minutes", minutes, ok=False))
+        self.crew("add", "one")
+        self.crew("claim", cwd=self.join("ada"))
+        for command in (["edit", "1", "--minutes", "0"], ["renew", "1", "-5"]):
+            self.assertIn("not a number of minutes", self.crew(*command, ok=False))
+        self.assertGreater(self.left(1), 1700)
+
     def test_the_lead_hears_once_before_time_runs_out_and_when_an_agent_goes_quiet(self):
         self.crew("add", "one", "--minutes", "45")
         ada = self.join("ada")

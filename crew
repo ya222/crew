@@ -290,6 +290,12 @@ def saw(db, name):
     db.execute("UPDATE agents SET seen_at = ? WHERE name = ?", (int(time.time()), name))
 
 
+def live_claim(db, name, besides=None):
+    """The task that an agent works on, or None. With `besides`, one other than that."""
+    return db.execute("SELECT * FROM subtasks WHERE owner = ? AND state = 'claimed' AND lease_until > ? AND id IS NOT ?",
+                      (name, int(time.time()), besides)).fetchone()
+
+
 def find_blockers(db, task_id):
     return [row["id"] for row in db.execute(
         BLOCKERS.format(task=":task") + " ORDER BY 1", {"task": task_id})]
@@ -351,9 +357,7 @@ class Crew:
         return row
 
     def held(self):
-        return self.db.execute(
-            "SELECT * FROM subtasks WHERE owner = ? AND state = 'claimed' AND lease_until > ?",
-            (self.name, int(time.time()))).fetchone()
+        return live_claim(self.db, self.name)
 
     def current(self):
         self.helper()
@@ -1203,6 +1207,9 @@ def cmd_renew(crew, args):
         task = crew.task(args.task)
         if task["state"] != "claimed":
             raise CrewError(f"nobody is working on #{task['id']}. A review has no time limit")
+        if task["lease_until"] <= time.time() and (other := live_claim(crew.db, task["owner"], task["id"])):
+            raise CrewError(f"{task['owner']} is working on #{other['id']} now, so it cannot go on with #{task['id']} as well."
+                            " Any other helper can claim that, as its claim expired")
         until = int(time.time()) + args.minutes * 60
         crew.db.execute("UPDATE subtasks SET lease_until = ? WHERE id = ?", (until, task["id"]))
         log(crew.db, crew.actor, "renew", task["id"], f"{task['owner']}: {args.minutes}")
@@ -1612,6 +1619,8 @@ def lead_news(db):
         choice = (f" Decide: `.crew/crew renew {task['id']} MINUTES` to give it more time, or"
                   f" `.crew/crew stop \"REASON\" --agent {name}` to end it.")
         if left <= 0:
+            if other := live_claim(db, name, task["id"]):
+                choice = f" {name} is working on #{other['id']} now, so leave this one to another helper."
             news.append((f"over {task['id']} {task['lease_until']}", f"{name}'s claim on {work} expired, and anyone can"
                          f" claim the task. {name} was last active {quiet // 60} minutes ago.{choice}"))
         elif left <= min(WARNING, task["minutes"] * 30):
@@ -2081,6 +2090,12 @@ def cmd_snapshot(crew, args):
     print(f"Wrote {SNAPSHOT} in {crew.root}. It is not committed.")
 
 
+def at_least_a_minute(text):
+    if not re.fullmatch(r"\d+", text) or not int(text):
+        raise argparse.ArgumentTypeError(f"not a number of minutes, such as 45: {text}")
+    return int(text)
+
+
 def pr_number(text):
     found = re.fullmatch(r"(?:https://\S+/pull/)?(\d+)", text)
     if not found:
@@ -2130,7 +2145,7 @@ def parse(argv):
     sub.add_argument("title")
     sub.add_argument("--body", default="")
     sub.add_argument("--parent", type=int)
-    sub.add_argument("--minutes", type=int, help="how long an agent may take; a subtask gets its parent's by default")
+    sub.add_argument("--minutes", type=at_least_a_minute, help="how long an agent may take; a subtask gets its parent's by default")
     sub.add_argument("--after", type=int, nargs="+", default=[], metavar="TASK",
                      help="tasks that must be done before this one can start")
     sub = command("after", cmd_after, "change what a task comes after, replacing the current list")
@@ -2147,7 +2162,7 @@ def parse(argv):
     sub.add_argument("task", type=int)
     sub.add_argument("--title")
     sub.add_argument("--body", help="the new description, replacing the old one")
-    sub.add_argument("--minutes", type=int, help="how long the next agent to claim it may take")
+    sub.add_argument("--minutes", type=at_least_a_minute, help="how long the next agent to claim it may take")
     sub = command("split", cmd_split, "break your task into subtasks and release it")
     sub.add_argument("titles", nargs="+")
     sub.add_argument("--body", action="append", default=[], metavar="DESCRIPTION",
@@ -2159,7 +2174,7 @@ def parse(argv):
     sub.add_argument("task", type=int)
     sub = command("renew", cmd_renew, "lead: give the agent on a task more minutes, from now")
     sub.add_argument("task", type=int)
-    sub.add_argument("minutes", type=int)
+    sub.add_argument("minutes", type=at_least_a_minute)
     command("watch", cmd_watch, "lead: wait until there is something to decide, such as who reviews a task")
     sub = command("done", cmd_done, "mark a task done that changed no files")
     sub.add_argument("result")
