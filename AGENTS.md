@@ -22,7 +22,10 @@ the rest of this repo.
 - Use only the Python standard library, and keep `crew` a single file that runs on Python 3.9, Linux, and macOS.
 - Raise a `CrewError` with a message that says what to do next. Don't hide failures or fall back silently.
 - If you change the schema, increase `SCHEMA_VERSION` and add the step to `MIGRATIONS`. Projects commit their
-  databases, so older ones must keep working.
+  databases, so older ones must keep working. Migration 3 uses `SUBTASKS`, so add a column to that table like `SHOWN`.
+- Don't wait for Git, GitHub, or a hook inside a `transaction`. Everyone else's commands wait for it, and fail after 30
+  seconds. Only `tidy` does, at the end, when nobody else is busy.
+- Only joining, or its agent leaving, changes which agent a session is. See `caller`.
 - `VERSION` is the number of the release. Increase it with every release. `upgrade` replaces what earlier versions
   installed, so if you change a Git hook, keep its earlier text where `hook_texts` finds it.
 - `uninstall` removes exactly what `install` adds. If you change one, change the other.
@@ -42,6 +45,9 @@ the rest of this repo.
 - A page gets the whole state once, and then only what changed: `Sent` in `crew` works that out, and `merged` in
   `common.js` puts it together. A row of a table in `Sent.TABLES` needs an `id` that never changes. Rows stay in
   `data` from one answer to the next, so if a page adds something to a row, it must work that out again on every draw.
+  And a row is replaced when it changes, so if a page keeps something between draws, such as a layout, it must take the
+  rows in it from the latest state.
+- A page asks `foundEvent` and `foundNote` in `common.js` what the filter finds, before it cuts a list short.
 - `words.js` also decides which problems are open and how a claim stands, by the same rules as `lead_news` in
   `crew`. If you change one, change the other.
 - Agents write the titles, notes, and reasons, so treat them as untrusted. Put them in a page only as text nodes,
@@ -69,7 +75,8 @@ python3 test_crew.py CrewTest.test_split_parent_waits_for_children_and_assignmen
 Before you finish, run them all as shown in the [README](README.md#test). If you changed a page or `board_state`,
 also run `python3 test_demo.py`, check the boards in a real browser, and look at the pages yourself. The check
 needs Node.js 22 or later and Chrome. To check only some designs, add their names. To save pictures of every
-page, look, and width, add `--screenshots FOLDER`.
+page, look, and width, add `--screenshots FOLDER`. To check a state that the check's own project never gets into,
+draw it with `madeUp`.
 
 ```bash
 node tools/check_boards.mjs

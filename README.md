@@ -112,6 +112,9 @@ A task in review shows who reviews it, or that it waits for a reviewer.
 Stops, expired claims, and failed landings stay at the top until they are resolved. A task in progress says
 when its agent was last active, and warns when the claim is about to expire or the agent has gone quiet.
 
+The filter finds tasks, agents, notes, and activity by any word that the board shows about them, and by the task
+that they belong to. It works the same in every design.
+
 To open one design directly, add its name to the address, such as `/tower`. The names are as follows:
 
 | Name | Look |
@@ -147,12 +150,18 @@ To stop agents, or start them again, use the following commands:
 .crew/crew leave ada                             # release a dead agent's task or review
 ```
 
+Only you can resume. No agent can, not even the lead, so it has to ask you.
+
 ## How it works
 
 - **Claims** are atomic, and last as long as the lead decided when it added the task. Nothing else extends
   them. Ten minutes before a claim expires, or after 15 minutes without a sign of life, crew asks the lead to
-  renew the claim or stop the agent. Helpers aren't told how much time they have, because agents that see a
+  renew the claim or stop the agent. An agent holds one task at a time, so a claim that expired can't be renewed
+  once its agent works on another task. Helpers aren't told how much time they have, because agents that see a
   deadline tend to give up early.
+- **Each session is one agent.** In Claude Code, crew notes which agent a session is when it joins, first works in
+  that agent's worktree, or leads. It keeps getting that agent's messages, also while it looks into the worktree of
+  another. It can only go on as another agent if it joins again, or after its own agent has left.
 - **The lead stays informed.** crew tells it at once when it has to decide something, and every three minutes
   what the others did since the last update, with their notes and reasons. In Claude Code, this arrives after the
   lead's current step. In an interactive session, it also wakes the lead when it is idle. Anywhere else, such as
@@ -171,12 +180,16 @@ To stop agents, or start them again, use the following commands:
   `crew return`. It lands what it approves only if the lead said that it may. If not, it hands the task back with
   `crew release`, and the lead lands it. A returned task keeps its branch and pull request. For two minutes, only
   its author can claim it, and then any helper. Because all agents use your account, and GitHub doesn't let an
-  account approve its own pull request, a verdict is a comment on the pull request.
-- **Landing** takes a lock, and refuses if the reviewer doesn't have the latest commit of the pull request, or if
-  it got new commits since the lead gave it to a person. It merges main into the pull request in the reviewer's
-  worktree, runs the check there, then has GitHub merge the pull request with a merge commit. A conflict or failed
-  check leaves main untouched. If you merged the pull request on GitHub yourself, landing only records that. While
-  one task lands, others wait and say for which. The check may take as long as it needs. To have crew end one that
+  account approve its own pull request, a verdict is a comment on the pull request. A task that needs no change
+  skips all this with `crew done`, but not while it has an open pull request.
+- **Your own reviews** are for the commit that the pull request had when the lead asked you. If it gets new commits
+  after that, even your own, crew doesn't land it until the lead has asked you again.
+- **Landing** refuses if the reviewer doesn't have the latest commit of the pull request. It merges main into the
+  pull request in the reviewer's worktree, runs the check there, then has GitHub merge the pull request with a merge
+  commit. A conflict or failed check leaves main untouched. If you merged the pull request on GitHub yourself,
+  landing only records that.
+- **One task lands at a time.** Any other `crew land` waits, and says which task it waits for. The check may take as
+  long as it needs, and a reviewer doesn't count as quiet while its landing runs. To have crew end a check that
   hangs, add a limit to `.crew/config.json`, such as `"check_minutes": 30`.
 - **Tidying up** comes when every task is done. The lead runs `crew tidy`, which removes the worktrees of agents
   that have left, and deletes the branches whose commits are all on main, in your clone and on GitHub. A worktree

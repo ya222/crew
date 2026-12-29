@@ -58,6 +58,8 @@ Main stays as it was. crew undoes its merge in your worktree, unless it is alrea
 - **Conflict, or the check failed**: to see it, run `git merge --no-ff origin/main` in your worktree, and then the
   check from `.crew/config.json`. If a trifle solves it, commit, run `git push origin HEAD`, and land again. If not,
   return the task. `git merge --abort` undoes a merge that is not finished.
+- **The check took too long**: the project has a limit, and crew ended the check. Find out what hangs, or return the
+  task. The limit is `check_minutes` in `.crew/config.json`, and only your user changes that.
 - **Your worktree is not at the PR's latest commit**: push what is yours. If someone else pushed, run
   `.crew/crew review 12` again, look at what is new, and land again.
 - **Main moved, or landing was interrupted**: land again. crew finds out whether the PR was merged.

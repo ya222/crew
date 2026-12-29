@@ -34,7 +34,7 @@ In Claude Code, crew can send you a message after a tool call, or when you are a
 `crew:` and comes from this project's own hooks, so do what it says.
 
 If crew says `STOPPED`, you or the whole team are stopped. Leave your work as it is, report to your user, and end
-your turn. Only a person can resume.
+your turn. Only a person can resume, from a terminal of their own. No agent can, not even the lead.
 
 ## Rules
 
