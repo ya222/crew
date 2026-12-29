@@ -534,6 +534,32 @@ const TINTED = `async picture => {
   return tinted / all * 100;
 }`;
 
+// Runs `work` in the page, which can show a state that is made up, and look for words in what the board then says. All of it
+// happens at once, so the board never mixes it with an answer of the server.
+const madeUp = work => `(() => {
+  const real = data, field = document.getElementById("filter"), now = real.now;
+  const task = (id, title, state, more) => ({
+    id, parent: null, title, body: "", state, owner: null, lease_until: null, minutes: 30, created_by: "lead", created_at: now - 600,
+    branch: null, pr: null, author: null, notes: 0, since: now - 60, needs: [], waiting_for: [], ...more });
+  const plain = text => text.replace(/\\s+/g, "").toLowerCase();
+  const show = (tasks, more) => {
+    data = { ...real, claims: [], events: [], stops: [], announcements: [], notes: [], landed: [],
+      agents: real.agents.filter(a => ["ada", "lin"].includes(a.name)).map(a => ({ ...a, assigned: null })), tasks, ...more };
+    redraw();
+    return document.querySelector("main").innerText;
+  };
+  const says = words => {
+    if (!plain(document.body.innerText).includes(plain(words))) throw new Error("does not say: " + words);
+  };
+  try {
+    ${work}
+  } finally {
+    data = real;
+    field.value = "";
+    redraw();
+  }
+})()`;
+
 async function checkDesign(name, { board, browser, folder }) {
   const page = await browser.openPage(),
     wrong = [],
@@ -991,26 +1017,62 @@ async function main() {
         "fits the window with many problems",
         await page.js("document.documentElement.scrollHeight <= innerHeight"),
       );
-      // The state is made up and drawn at once, so it needs no team of its own. Layers has the least room for it.
       await attempt("a small team whose only task in progress was given back", () =>
-        page.js(`(() => {
-          const real = data, at = data.now - 60;
-          const task = (id, title, state, parent = null, waiting_for = [], owner = null) => ({
-            id, parent, title, body: "", state, owner, lease_until: null, minutes: 30, created_by: "lead", created_at: at, branch: null,
-            pr: null, author: null, notes: 0, since: at, needs: [], waiting_for });
-          try {
-            data = { ...real, claims: [], events: [], stops: [], announcements: [], notes: [], landed: [],
-              agents: real.agents.filter(a => a.name === "ada").map(a => ({ ...a, assigned: null })),
-              tasks: [task(1, "one", "waiting", null, [2, 5]), task(2, "two", "ready", 1), task(3, "three", "waiting", null, [], "lead"),
-                task(4, "four", "ready"), task(5, "five", "ready", 1), task(6, "six", "waiting", null, [1, 4])] };
-            redraw();
-            if (!/waitingforthelead/.test(${TEXT})) throw new Error("does not say that the lead has it");
-          } finally {
-            data = real;
-            redraw();
-          }
-        })()`),
+        page.js(
+          madeUp(`show([task(1, "one", "waiting", { waiting_for: [2, 5] }), task(2, "two", "ready", { parent: 1 }),
+            task(3, "three", "waiting", { owner: "lead" }), task(4, "four", "ready"), task(5, "five", "ready", { parent: 1 }),
+            task(6, "six", "waiting", { waiting_for: [1, 4] })]);
+          says("waiting for the lead");`),
+        ),
       );
+      await attempt("news about a task shows as it would after a reload", () =>
+        page.js(
+          madeUp(`const others = [task(2, "Write the table", "ready"), task(3, "Check the totals", "ready")];
+          const sent = { author: "ada", pr: 34, branch: "crew/1-parse" }, held = { owner: "ada", branch: "crew/1-parse" };
+          for (const [before, after] of [
+            [["review", sent], ["review", { ...sent, owner: "lin" }]],
+            [["claimed", { ...held, lease_until: now + 240 }], ["claimed", { ...held, lease_until: now + 1500 }]],
+            [["claimed", { ...held, lease_until: now + 900 }], ["claimed", { ...held, lease_until: now + 900, notes: 3 }]],
+            [["waiting", { owner: "lead" }], ["ready", {}]],
+          ]) {
+            const state = ([word, more]) => [task(1, "Parse the files", word, more), ...others];
+            show(state(before));
+            const news = show(state(after));
+            show([...state(after), task(4, "Something else", "ready")]); // So that nothing is kept from before.
+            const fresh = show(state(after));
+            if (news !== fresh) throw new Error(after[0] + ": " + news.split("\\n").filter(x => !fresh.split("\\n").includes(x)).join(" / "));
+          }`),
+        ),
+      );
+      await attempt("the filter finds what the board says, and every note", () =>
+        page.js(
+          madeUp(`const event = (id, action, detail) => ({ id, at: now - 50 + id, agent: "lin", action, task: 1, detail });
+          const more = {
+            events: [event(1, "review", "PR 34"), event(2, "land", "In one go")],
+            notes: Array.from({ length: 400 }, (_, i) => ({ id: 400 - i, at: now - 60 - i, agent: "ada", task: i % 2 ? 1 : null, body: i === 399 ? "A needle, long ago" : "Hay" })),
+            announcements: [5, 4, 3, 2, 1].map(id => ({ id, at: now - 900 + id, body: id === 1 ? "The oldest order" : "Another" })) };
+          const tasks = [task(1, "Parse the files", "done", { owner: "ada", author: "ada" }), task(2, "Write the table", "ready")];
+          for (const [words, found] of [["landed", "lin landed #1"], ["in one go", "In one go"],
+            ["needle", "A needle, long ago"], ["parse the files", "Hay"], ["oldest order", "The oldest order"]]) {
+            document.getElementById("filter").value = words;
+            show(tasks, more);
+            says(found);
+          }`),
+        ),
+      );
+      await open("#agent-ada");
+      await attempt("a filter that finds nothing says so on the page of an agent", async () => {
+        await page.js(
+          `(() => { const field = document.querySelector("#filter"); field.value = "zzzz"; field.dispatchEvent(new Event("input", { bubbles: true })); })()`,
+        );
+        await page.until(
+          `["Notes", "History"].every(name => [...document.querySelectorAll("main :is(h2, h3)")].some(node =>
+            node.textContent.startsWith(name) && node.checkVisibility() && (node.closest("section") || node.parentElement).textContent.includes("No match.")))`,
+          "No match, for the notes and for the history",
+          3000,
+        );
+      });
+      await open();
       if (folder)
         writeFileSync(join(folder, `${name}-problems.webp`), Buffer.from(await page.picture("webp"), "base64"));
       await open("#task-17");

@@ -1854,8 +1854,12 @@
 
       function plan(W, H) {
         const open = data.tasks.filter(t => t.state !== "done");
-        const key = JSON.stringify([W, H, open.map(t => [t.id, t.title, held(t) && t.state, t.waiting_for])]);
-        if (planned.key === key) return planned;
+        const key = JSON.stringify([W, H, open.map(t => [t.id, t.title, t.state, t.waiting_for])]);
+        if (planned.key === key) {
+          // The layout stays, but the tasks in it are those of the state before. All else about them can have changed.
+          for (const p of planned.all) p.tasks = p.tasks.map(t => tasks.get(t.id));
+          return planned;
+        }
         least.clear();
         rowsAt.clear();
         brief = open.filter(canMove).length > 12 ? 2 : 3;
