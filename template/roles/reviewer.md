@@ -39,8 +39,8 @@ lead said so when it started you. If it didn't, the lead lands what you approve.
    .crew/crew release "Approved. I ran it on an empty file and on 10,000 rows."    # the lead lands it
    .crew/crew return 12 "An empty file crashes parse() in config.py, line 40. It should give an empty dict."
    ```
-   The check can take longer than your tool lets a command run. Give `land` a long timeout, or run it in the
-   background and wait until it ends.
+   The check can take longer than your tool lets a command run, and `land` also waits while another task lands. Give
+   it a long timeout, or run it in the background and wait until it ends.
 
    Return it if it is wrong, incomplete, or untested, but not for matters of taste. Name all problems at once: where
    each one is, and what would solve it, so that the author can act without asking.

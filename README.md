@@ -80,7 +80,7 @@ because agents' worktrees need these files:
 | --- | --- |
 | `.crew/crew`, `.crew/boards/` | The command and the designs of the live board |
 | `.crew/AGENTS.md`, `.crew/roles/` | Instructions for everyone, and for the lead, helpers, and reviewers |
-| `.crew/config.json` | Main branch, check command, board design, names, and what the installer did to `CLAUDE.md` |
+| `.crew/config.json` | Main branch, check command and its time limit, board design, names, and what the installer did to `CLAUDE.md` |
 | `.crew/crew.db` | Committed copy of the database |
 | `.crew/live.db` | The database in use, ignored by Git |
 | `.githooks/` | The guard on main (or the folder in your project that `core.hooksPath` names) |
@@ -175,7 +175,9 @@ To stop agents, or start them again, use the following commands:
 - **Landing** takes a lock, and refuses if the reviewer doesn't have the latest commit of the pull request, or if
   it got new commits since the lead gave it to a person. It merges main into the pull request in the reviewer's
   worktree, runs the check there, then has GitHub merge the pull request with a merge commit. A conflict or failed
-  check leaves main untouched. If you merged the pull request on GitHub yourself, landing only records that.
+  check leaves main untouched. If you merged the pull request on GitHub yourself, landing only records that. While
+  one task lands, others wait and say for which. The check may take as long as it needs. To have crew end one that
+  hangs, add a limit to `.crew/config.json`, such as `"check_minutes": 30`.
 - **Tidying up** comes when every task is done. The lead runs `crew tidy`, which removes the worktrees of agents
   that have left, and deletes the branches whose commits are all on main, in your clone and on GitHub. A worktree
   with work that is nowhere else stays, and crew names it.

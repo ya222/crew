@@ -172,9 +172,9 @@ class CrewTest(unittest.TestCase):
         self.git("commit", "-qm", message)
         self.git("push", "-q", "origin", "main")
 
-    def set_check(self, command):
+    def set_check(self, command, **more):
         config = json.loads((self.root / ".crew/config.json").read_text())
-        (self.root / ".crew/config.json").write_text(json.dumps({**config, "check": command}))
+        (self.root / ".crew/config.json").write_text(json.dumps({**config, "check": command, **more}))
 
     def gh(self, *args, cwd=None, **kwargs):
         return run(cwd or self.root, "gh", *args, **kwargs)
@@ -1359,6 +1359,70 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("claim", cwd=ada)
         self.crew("submit", number, cwd=ada)
         self.assertIn("waits for a reviewer", self.lead_hears())
+
+    def in_review(self, *names):
+        """A task by ada for each of these reviewers, which hold them. Returns the worktrees of the reviewers."""
+        ada, reviewers = self.join("ada"), []
+        for number, name in enumerate(names, 1):
+            self.crew("add", f"for {name}")
+            self.crew("claim", cwd=ada)
+            self.submit(ada, f"{name}.txt")
+            reviewers.append(self.join(name, "--reviewer"))
+            self.crew("review", str(number), cwd=reviewers[-1])
+        return reviewers
+
+    def test_a_reviewer_that_is_landing_is_not_taken_for_gone(self):
+        lin, = self.in_review("lin")
+        waiting, go = self.root.parent / "waiting", self.root.parent / "go"
+        self.set_check(f"touch {waiting}; until test -e {go}; do sleep .1; done")
+        self.assertEqual(self.lead_hears(ok=True), "")
+        with ThreadPoolExecutor() as pool:
+            landing = pool.submit(self.crew, "land", "1", cwd=lin)
+            self.wait_for(waiting)
+            self.change("UPDATE agents SET seen_at = NOW - 960 WHERE name = 'lin'")
+            try:
+                self.assertEqual(self.lead_hears(ok=True), "")
+            finally:
+                go.touch()
+            landing.result()
+
+    def test_a_landing_that_was_killed_does_not_hide_that_its_reviewer_is_gone(self):
+        self.in_review("lin")
+        self.assertEqual(self.lead_hears(ok=True), "")
+        self.change("INSERT INTO events (at, agent, action, task) VALUES (NOW, 'lin', 'land-start', 1)")
+        self.change("UPDATE agents SET seen_at = NOW - 960 WHERE name = 'lin'")
+        self.assertIn("in review with lin, landing", self.crew("status"))
+        self.assertIn("lin has shown no sign of life for 16 minutes", self.lead_hears())
+
+    def test_a_landing_says_what_it_waits_for(self):
+        lin, kay = self.in_review("lin", "kay")
+        waiting, go = self.root.parent / "waiting", self.root.parent / "go"
+        self.set_check(f"touch {waiting}; until test -e {go}; do sleep .1; done")
+        with ThreadPoolExecutor() as pool:
+            first = pool.submit(self.crew, "land", "1", cwd=lin)
+            self.wait_for(waiting)
+            second = subprocess.Popen([kay / ".crew/crew", "land", "2"], cwd=kay, env=ENV, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, text=True)
+            self.assertRegex(second.stdout.readline(), r"^Waiting, because only one task lands at a time: lin is landing #1 since \d\d:\d\d$")
+            go.touch()
+            self.assertNotIn("Waiting", first.result())
+            self.assertIn("Landed #2", second.communicate()[0])
+
+    def test_a_check_that_hangs_is_ended_if_the_project_sets_a_limit(self):
+        lin, = self.in_review("lin")
+        head, child = self.git("rev-parse", "HEAD", cwd=lin), self.root.parent / "child"
+        self.set_check(f"sleep 60 & echo $! > {child}; wait", check_minutes=0.03)
+        self.assertIn("the check took longer than 0.03 minutes", self.crew("land", "1", cwd=lin, ok=False))
+        self.assertRaises(ProcessLookupError, os.kill, int(child.read_text()), 0)  # What the check had started is gone too.
+        self.assertEqual((self.task(1), self.git("rev-parse", "HEAD", cwd=lin)), (["review", "lin", "ada"], head))
+        self.assertIn("took longer", self.sql("SELECT detail FROM events WHERE action = 'land-failed'")[0])
+        for wrong in ("ten", 0, -1):
+            self.set_check("true", check_minutes=wrong)
+            self.assertIn("check_minutes", self.crew("land", "1", cwd=lin, ok=False))
+        self.set_check("exit 3", check_minutes=5)
+        self.assertIn("check failed with exit code 3", self.crew("land", "1", cwd=lin, ok=False))
+        self.set_check("true", check_minutes=5)
+        self.crew("land", "1", cwd=lin)
 
     def test_the_lead_lands_what_a_reviewer_may_only_approve(self):
         self.crew("add", "one")

@@ -314,6 +314,7 @@ class Crew:
         config = json.loads((self.dir / "config.json").read_text())
         self.main = config["main"]
         self.check = config["check"]
+        self.check_minutes = config.get("check_minutes")  # Nothing means that it may take as long as it needs.
         self.board = config.get("board", DEFAULT_DESIGN)
         self.names = config.get("names", DEFAULT_NAMES)
         self.db = open_db(self.live)
@@ -1356,7 +1357,13 @@ def say_waiting(crew):
 def cmd_land(crew, args):
     crew.reviewing(args.task)
     with open(crew.dir / "land.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            first = crew.db.execute("SELECT * FROM events WHERE action = 'land-start' ORDER BY id DESC").fetchone()
+            print("Waiting, because only one task lands at a time"
+                  + (f": {first['agent']} is landing #{first['task']} since {clock(first['at'])}" if first else ""), flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
         with transaction(crew.db):
             task = crew.reviewing(args.task)
             log(crew.db, crew.actor, "land-start", task["id"])
@@ -1378,6 +1385,31 @@ def cmd_land(crew, args):
     crew.fetch()
     end_messages(crew)
     say_waiting(crew)
+
+
+def run_check(crew, desk):
+    """Runs the project's check, and returns its exit code. If the project sets a limit, a check that takes longer is ended,
+    with everything that it started."""
+    limit = crew.check_minutes
+    if limit is None:
+        return subprocess.run(crew.check, shell=True, cwd=desk).returncode
+    if not isinstance(limit, (int, float)) or limit <= 0:
+        raise CrewError(f"check_minutes in {crew.dir / 'config.json'} must be a number of minutes above 0. Without it, the check"
+                        " may take as long as it needs")
+    # In a session of its own, so that all of it can be ended together.
+    with subprocess.Popen(crew.check, shell=True, cwd=desk, start_new_session=True) as check:
+        try:
+            return check.wait(limit * 60)
+        except BaseException as error:
+            os.killpg(check.pid, signal.SIGTERM)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                check.wait(5)
+            with contextlib.suppress(ProcessLookupError):  # Whatever did not listen.
+                os.killpg(check.pid, signal.SIGKILL)
+            if isinstance(error, subprocess.TimeoutExpired):
+                raise CrewError(f"the check took longer than {limit} minutes, which is the limit in config.json, so crew ended it;"
+                                " nothing was merged") from error
+            raise
 
 
 def land(crew, task, summary):
@@ -1406,7 +1438,7 @@ def land(crew, task, summary):
             raise CrewError(f"{branch} does not merge cleanly with {crew.main}\n{see}\n{error}") from error
         head = git(desk, "rev-parse", "HEAD")
         print(f"Running check: {crew.check}", flush=True)
-        code = subprocess.run(crew.check, shell=True, cwd=desk).returncode
+        code = run_check(crew, desk)
         if code:
             raise CrewError(f"check failed with exit code {code}; nothing was merged\n{see}")
         crew.require_running()
@@ -1597,8 +1629,9 @@ def agent_news(db, folder, name, finishing):
 
 def tasks_in(db, state):
     """Claimed tasks or those in review, with when the agent that has it was last seen. `asked` says since which event a
-    review is as it is."""
-    return db.execute("SELECT s.*, a.seen_at, (SELECT MAX(id) FROM events WHERE task = s.id AND action IN"
+    review is as it is, and `landing` whether it began to land, which can take long without a sign of life."""
+    return db.execute(f"SELECT s.*, a.seen_at, {LANDING.replace('t.id', 's.id')} AS landing,"
+                      " (SELECT MAX(id) FROM events WHERE task = s.id AND action IN"
                       " ('submit', 'review', 'release')) AS asked FROM subtasks s LEFT JOIN agents a ON a.name = s.owner"
                       " WHERE s.state = ? ORDER BY s.lease_until, asked", (state,)).fetchall()
 
@@ -1607,7 +1640,17 @@ def team_is_done(db):
     return not db.execute("SELECT 1 FROM subtasks WHERE state <> 'done'").fetchone()
 
 
-def lead_news(db):
+def landing_runs(folder):
+    """Whether something is landing at this moment. One that was killed no longer holds the lock."""
+    with open(folder / "land.lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def lead_news(db, folder):
     """What the lead has to decide now, as (key, text) pairs."""
     news, now = [], int(time.time())
     for stop in db.execute("SELECT * FROM stops WHERE target = ?", (TEAM,)):
@@ -1649,7 +1692,7 @@ def lead_news(db):
                          " who reviews it: a reviewer that you start in the background, normally, which joins with"
                          f" `.crew/crew join --reviewer` and runs {review}`; you, with {review}`; or your user, with"
                          f" {review} --person`."))
-        elif task["seen_at"] and now - task["seen_at"] >= QUIET:
+        elif task["seen_at"] and now - task["seen_at"] >= QUIET and not (task["landing"] and landing_runs(folder)):
             news.append((f"quiet {name} {task['seen_at']}", f"{name} has shown no sign of life for"
                          f" {(now - task['seen_at']) // 60} minutes. It has the review of {work}. Check on it. If it is gone,"
                          f" run `.crew/crew stop \"REASON\" --agent {name}` to free the review."))
@@ -1657,7 +1700,7 @@ def lead_news(db):
 
 
 def lead_messages(db, folder):
-    return [text for key, text in lead_news(db) if first_to_tell(folder, LEAD, key)] + lead_update(db, folder)
+    return [text for key, text in lead_news(db, folder) if first_to_tell(folder, LEAD, key)] + lead_update(db, folder)
 
 
 def lead_update(db, folder):
