@@ -29,7 +29,7 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 // The project
 
 // Runs crew commands in the installed copy with its clock set back, so that each one happened when the story says.
-// "person" acts at a terminal without the marks of an agent, and "lead" with them.
+// "human" acts at a terminal without the marks of an agent, and "lead" with them.
 const DRIVER = String.raw`
 import contextlib, io, json, os, subprocess, sys, time
 from importlib.machinery import SourceFileLoader
@@ -45,10 +45,10 @@ sys.stdin, start = Terminal(), real()
 for ago, who, *words in story:
     at = start - ago * 60
     time.time = lambda: at + real() - start
-    here = root if who in ("lead", "person") else root + "/.crew/worktrees/" + who
+    here = root if who in ("lead", "human") else root + "/.crew/worktrees/" + who
     os.chdir(here)
     os.environ.pop("AI_AGENT", None)
-    if who != "person":
+    if who != "human":
         os.environ["AI_AGENT"] = "1"
     if words[0] == "write":
         with open(words[1], "w") as file:
@@ -127,7 +127,7 @@ const STORY = [
   add(197, "load", 90, "--after", 5, 7),
   add(196, "keys", 15),
   add(196, "rates", 40),
-  [195, "person", "add", TITLES.books, "--minutes", "30"],
+  [195, "human", "add", TITLES.books, "--minutes", "30"],
   add(195, "size", 45),
   add(195, "stock", 60),
   add(195, "docs", 30, "--after", 8),
@@ -150,7 +150,7 @@ const STORY = [
   [140, "hedy", "claim", String(T.stock)],
   [130, "hedy", "split", "Read the stock feed", "Write the stock table", "Alert when a count is negative"],
   [125, "lead", "stop", "Wrong branch", "--agent", "grace"],
-  [122, "person", "resume", "grace"],
+  [122, "human", "resume", "grace"],
   [121, "lead", "add", "Round the totals to whole cents", "--minutes", "30"],
   [121, "lead", "add", "Show the delivery date", "--minutes", "30"],
   [121, "lead", "add", "Sort the shops by name", "--minutes", "30"],
@@ -186,7 +186,7 @@ const STORY = [
   [18, "lead", "renew", String(T.pdf), "45"],
   [15, "katherine", "claim", "--any", "4"],
   [12, "lead", "review", "20"],
-  [10, "person", "note", "Accounting is back on Monday.", "--task", String(T.books)],
+  [10, "human", "note", "Accounting is back on Monday.", "--task", String(T.books)],
   file(9, "ada", "FAILS"),
   [8, "ada", "send", "Limit is 20 MB"],
   [6, "lin", "review", String(T.size)],
@@ -286,10 +286,10 @@ export async function startProject() {
       project,
       act: (who, ...args) =>
         run(
-          ["lead", "person"].includes(who) ? project : join(project, ".crew/worktrees", who),
+          ["lead", "human"].includes(who) ? project : join(project, ".crew/worktrees", who),
           crew,
           args,
-          who === "person" ? {} : { env: { AI_AGENT: "1" } },
+          who === "human" ? {} : { env: { AI_AGENT: "1" } },
         ),
     };
   } catch (error) {
@@ -739,7 +739,7 @@ async function checkDesign(name, { board, browser, folder }) {
   });
   await attempt("shows news without a reload", async () => {
     await page.js(`void (location.hash = "board")`);
-    board.act("person", "note", `Fresh news for ${name}`, "--task", String(T.books));
+    board.act("human", "note", `Fresh news for ${name}`, "--task", String(T.books));
     await page.until(`${TEXT}.includes("freshnewsfor${name}")`, "the new note", 5000);
   });
   // After its first answer, the page only gets what changed. Put together, that must be what the server has as a whole.

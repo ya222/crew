@@ -28,16 +28,18 @@ SUBTASKS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY, parent INTEGER REFERENCES subtasks(id),
     title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
     state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'claimed', 'review', 'done')),
-    owner TEXT,  -- who holds it: an agent, or for a review also lead or person; when done, who did it
+    owner TEXT,  -- who holds it: an agent, or for a review also lead or human; when done, who did it
     lease_until INTEGER, minutes INTEGER NOT NULL DEFAULT 30,
     created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
     branch TEXT, pr INTEGER,
     author TEXT,  -- the agent that sent it to review last
     CHECK ((state = 'claimed') = (lease_until IS NOT NULL)));
 """
-# The commit that a person was shown when they got the review, or what crew made of it since by merging main into it. Not in
+# The commit that a human was shown when they got the review, or what crew made of it since by merging main into it. Not in
 # SUBTASKS, because migration 3 uses that.
 SHOWN = "ALTER TABLE subtasks ADD COLUMN shown TEXT"
+NO_UPDATE = """CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+    BEGIN SELECT RAISE(ABORT, 'events is append-only'); END"""
 SCHEMA = """
 CREATE TABLE stops (  -- target is an agent's name, or '*' for the whole team
     target TEXT PRIMARY KEY, reason TEXT NOT NULL, at INTEGER NOT NULL);
@@ -59,13 +61,12 @@ CREATE TABLE landed (  -- agent did the work, and commit_sha is the merge on mai
 CREATE TABLE events (
     id INTEGER PRIMARY KEY, at INTEGER NOT NULL, agent TEXT NOT NULL,
     action TEXT NOT NULL, task INTEGER, detail TEXT NOT NULL DEFAULT '');
-CREATE TRIGGER events_no_update BEFORE UPDATE ON events
-    BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
+""" + NO_UPDATE + """;
 CREATE TRIGGER events_no_delete BEFORE DELETE ON events
     BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;
 """ + SUBTASKS.format(name="subtasks") + DEPENDS + SHOWN + ";"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 OLD_COLUMNS = "id, parent, title, body, state, owner, lease_until, minutes, created_by, created_at"
 MIGRATIONS = {  # The statements that take a database from this version to the next.
     1: [DEPENDS],
@@ -77,7 +78,16 @@ MIGRATIONS = {  # The statements that take a database from this version to the n
         "UPDATE subtasks SET branch = (SELECT branch FROM agents WHERE name = owner) WHERE state = 'claimed'",
         "ALTER TABLE agents ADD COLUMN role TEXT NOT NULL DEFAULT 'helper' CHECK (role IN ('helper', 'reviewer'))",
         "ALTER TABLE landed ADD COLUMN reviewer TEXT"],
-    4: [SHOWN]}
+    4: [SHOWN],
+    5: ["DROP TRIGGER events_no_update",  # A human was called a person until then. Nothing else in the log changes.
+        "UPDATE events SET agent = 'human' WHERE agent = 'person'",
+        "UPDATE events SET detail = substr(detail, 1, length(detail) - 6) || 'human'"
+        " WHERE action = 'review' AND detail LIKE '%, for a person'",
+        NO_UPDATE,
+        "UPDATE subtasks SET owner = 'human' WHERE owner = 'person'",
+        "UPDATE subtasks SET created_by = 'human' WHERE created_by = 'person'",
+        "UPDATE notes SET agent = 'human' WHERE agent = 'person'",
+        "UPDATE landed SET reviewer = 'human' WHERE reviewer = 'person'"]}
 
 # The tasks that {task} waits for: its subtasks, and what it or any task above it needs.
 BLOCKERS = """WITH RECURSIVE up(id) AS (
@@ -102,10 +112,10 @@ LANDING = """(SELECT e.action FROM events e WHERE e.task = t.id AND e.action IN
     ORDER BY e.id DESC LIMIT 1) = 'land-start'"""
 
 LEAD = "lead"
-PERSON = "person"
+HUMAN = "human"
 UNCOMMITTED, STRAY = "changes that are not committed", "commits that are on no branch"  # What only a worktree has.
 REVIEWER = "reviewer"
-FOR_PERSON = ", for a person"  # Ends the detail of a review event when the lead gave the review to a person.
+FOR_HUMAN = ", for a human"  # Ends the detail of a review event when the lead gave the review to a human.
 TEAM = "*"
 CHANGED = "This task changed while "  # Begins the note that an edit leaves for whoever has the task.
 SNAPSHOT = ".crew/crew.db"
@@ -321,13 +331,13 @@ class Crew:
         self.db = open_db(self.live)
         migrate(self.db)
         self.name, self.role = self.identify()
-        # The main checkout is shared, so the log tells a person's actions from the lead's.
+        # The main checkout is shared, so the log tells a human's actions from the lead's.
         by_agent = any(os.environ.get(name) for name in AGENT_ENV)
-        self.actor = PERSON if self.name == LEAD and not by_agent else self.name
+        self.actor = HUMAN if self.name == LEAD and not by_agent else self.name
         if self.name not in (None, LEAD):
             saw(self.db, self.name)
             for stop in self.stops():
-                print(f"crew: STOPPED: {stop['reason']}. Stop working until a person resumes you.",
+                print(f"crew: STOPPED: {stop['reason']}. Stop working until a human resumes you.",
                       file=sys.stderr)
 
     def identify(self):
@@ -369,9 +379,9 @@ class Crew:
         return row
 
     def reviews(self):
-        """The reviews that this agent holds. The lead also acts for a person."""
+        """The reviews that this agent holds. The lead also acts for a human."""
         return self.db.execute("SELECT * FROM subtasks WHERE state = 'review' AND owner IN (?, ?) ORDER BY id",
-                               (self.name, PERSON if self.name == LEAD else None)).fetchall()
+                               (self.name, HUMAN if self.name == LEAD else None)).fetchall()
 
     def reviewing(self, task_id=None):
         self.member()
@@ -822,9 +832,9 @@ def write_snapshot(db, path):
 
 def cmd_join(crew, args):
     if args.name and (not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.name)
-                      or args.name in (LEAD, PERSON)):
+                      or args.name in (LEAD, HUMAN)):
         raise CrewError("names use lowercase letters, digits and hyphens,"
-                        f" and cannot be `{LEAD}` or `{PERSON}`")
+                        f" and cannot be `{LEAD}` or `{HUMAN}`")
     if crew.name not in (None, LEAD):
         raise CrewError(f"this worktree already belongs to {crew.name}")
     crew.repo()
@@ -957,7 +967,7 @@ def cmd_stop(crew, args):
                         (target, args.reason, int(time.time())))
         log(crew.db, crew.actor, "stop", detail=f"{args.agent or 'team'}: {args.reason}")
     flag_stops(crew)
-    print(f"Stopped {args.agent or 'the team'}. Claims and landings fail until a person resumes.")
+    print(f"Stopped {args.agent or 'the team'}. Claims and landings fail until a human resumes.")
 
 
 def flag_stops(crew):
@@ -981,9 +991,9 @@ def stop_target(crew, agent):
 
 def cmd_resume(crew, args):
     if not sys.stdin.isatty():
-        raise CrewError("resume must be run by a person in a terminal")
+        raise CrewError("resume must be run by a human in a terminal")
     if any(os.environ.get(name) for name in AGENT_ENV):  # An agent can get itself a terminal.
-        raise CrewError("only a person can resume, and this terminal belongs to an agent. Run it in a terminal of your own")
+        raise CrewError("only a human can resume, and this terminal belongs to an agent. Run it in a terminal of your own")
     with transaction(crew.db):
         target = stop_target(crew, args.agent)
         if not crew.db.execute("DELETE FROM stops WHERE target = ?", (target,)).rowcount:
@@ -1284,13 +1294,13 @@ def cmd_submit(crew, args):
 
 
 def cmd_review(crew, args):
-    if args.person:
+    if args.human:
         crew.lead()
     elif crew.member() and crew.role == "helper":
         raise CrewError("helpers do not review; the lead decides who does")
     else:
         crew.require_clean()
-    owner = PERSON if args.person else crew.name
+    owner = HUMAN if args.human else crew.name
     with transaction(crew.db):
         crew.require_running()
         task, held = crew.task(args.task), crew.reviews()
@@ -1300,25 +1310,25 @@ def cmd_review(crew, args):
             raise CrewError(f"#{task['id']} is your own work, so someone else has to review it")
         if crew.name != LEAD and held and held[0]["id"] != task["id"]:
             raise CrewError(f"you already hold the review of #{held[0]['id']}; land it, return it or release it")
-        if not args.person:
+        if not args.human:
             refuse_while_landing(crew, *held)  # In the same worktree.
         if not task["owner"]:
             crew.db.execute("UPDATE subtasks SET owner = ? WHERE id = ?", (owner, task["id"]))
             # Under the name of who holds it, which is the lead even if its tool does not say that it is an agent.
-            log(crew.db, crew.name, "review", task["id"], f"PR {task['pr']}{FOR_PERSON if args.person else ''}")
+            log(crew.db, crew.name, "review", task["id"], f"PR {task['pr']}{FOR_HUMAN if args.human else ''}")
     number, pr = task["pr"], crew.pr(task["pr"])
-    if args.person:
+    if args.human:
         with transaction(crew.db):
             crew.db.execute("UPDATE subtasks SET shown = ? WHERE id = ?", (pr["headRefOid"], task["id"]))
             if task["shown"] != pr["headRefOid"] and task["owner"]:  # They are asked again, about something new.
-                log(crew.db, crew.name, "review", task["id"], f"PR {task['pr']}{FOR_PERSON}")
+                log(crew.db, crew.name, "review", task["id"], f"PR {task['pr']}{FOR_HUMAN}")
     print(f"#{task['id']} {task['title']}, by {task['author']}")
     show_details(crew, task)
     print(f"PR {number}: {pr['url']}")
     if pr["state"] != "OPEN":
         print(f"It is {pr['state'].lower()} on GitHub.")
-    elif args.person:
-        print("Send this address to the person, and wait for their answer.")
+    elif args.human:
+        print("Send this address to the human, and wait for their answer.")
     else:
         crew.check_out(task)
         print(f"You review this as {crew.name}, on {task['branch']} in {crew.desk()}")
@@ -1428,14 +1438,14 @@ def land(crew, task, summary):
     if pr["state"] == "MERGED" and pr["baseRefName"] == crew.main:
         return pr["mergeCommit"]["oid"]
     crew.require_clean()
-    if task["owner"] == PERSON:  # They looked at GitHub, and not at a worktree.
+    if task["owner"] == HUMAN:  # They looked at GitHub, and not at a worktree.
         crew.check_out(task)
     before = git(desk, "rev-parse", "HEAD")
     crew.pushed_pr(task, number, before)  # What lands is what was reviewed.
-    if task["owner"] == PERSON and before != task["shown"]:
+    if task["owner"] == HUMAN and before != task["shown"]:
         shown = f"was shown {task['shown'][:7]}" if task["shown"] else "got it before crew noted what they were shown"
-        raise CrewError(f"PR {number} is at {before[:7]}, but the person {shown}. Ask them to look at {pr['url']} again. If they"
-                        f" agree, run `.crew/crew review {task['id']} --person`, and then land again")
+        raise CrewError(f"PR {number} is at {before[:7]}, but the human {shown}. Ask them to look at {pr['url']} again. If they"
+                        f" agree, run `.crew/crew review {task['id']} --human`, and then land again")
     base = crew.fetch()
     see = f"To see it, run `git merge --no-ff {main}` in {desk}. Push a small fix and land again, or `return` the task."
     try:
@@ -1455,7 +1465,7 @@ def land(crew, task, summary):
     except BaseException:
         git(desk, "reset", "-q", "--hard", before)
         raise
-    if task["owner"] == PERSON:  # Only main was added, so they need not look again if this landing goes wrong from here on.
+    if task["owner"] == HUMAN:  # Only main was added, so they need not look again if this landing goes wrong from here on.
         crew.db.execute("UPDATE subtasks SET shown = ? WHERE id = ?", (head, task["id"]))
     crew.pushed_pr(task, number, head)
     if crew.fetch() != base:  # As late as possible, because GitHub merges into whatever main is by then.
@@ -1533,11 +1543,11 @@ def cmd_pulse(args):
 
 
 def others_are_busy(db):
-    """Whether the lead has someone to wait for. It has to end its turn to hear from a person, about a review or a stop."""
+    """Whether the lead has someone to wait for. It has to end its turn to hear from a human, about a review or a stop."""
     if team_is_done(db) or db.execute("SELECT 1 FROM stops WHERE target = ?", (TEAM,)).fetchone():
         return False
     return db.execute("SELECT 1 FROM agents WHERE active AND name NOT IN (SELECT target FROM stops) UNION"
-                      " SELECT 1 FROM subtasks WHERE state = 'review' AND owner IS NOT ?", (PERSON,)).fetchone()
+                      " SELECT 1 FROM subtasks WHERE state = 'review' AND owner IS NOT ?", (HUMAN,)).fetchone()
 
 
 def first_to_tell(folder, name, key):
@@ -1636,7 +1646,7 @@ def agent_news(db, folder, name, finishing):
 
 
 def who_said(name):
-    return {LEAD: "the lead", PERSON: "a person"}.get(name, name)
+    return {LEAD: "the lead", HUMAN: "a human"}.get(name, name)
 
 
 def announcements(db, name):
@@ -1700,7 +1710,7 @@ def lead_news(db, folder):
     news, now = [], int(time.time())
     for stop in db.execute("SELECT * FROM stops WHERE target = ?", (TEAM,)):
         news.append((f"stop {stop['at']}", f"the whole team was stopped: {stop['reason']}. Tell your user where things"
-                     " stand. Only a person can resume."))
+                     " stand. Only a human can resume."))
     for task in tasks_in(db, "claimed"):
         name, left, quiet = task["owner"], task["lease_until"] - now, now - task["seen_at"]
         work = f"#{task['id']} {task['title']}"
@@ -1736,7 +1746,7 @@ def lead_news(db, folder):
             news.append((f"review {task['asked']}", f"{work} waits for a reviewer: PR {task['pr']}, by {task['author']}.{words} Decide"
                          " who reviews it: a reviewer that you start in the background, normally, which joins with"
                          f" `.crew/crew join --reviewer` and runs {review}`; you, with {review}`; or your user, with"
-                         f" {review} --person`."))
+                         f" {review} --human`."))
         elif task["seen_at"] and now - task["seen_at"] >= QUIET and not (task["landing"] and landing_runs(folder)):
             news.append((f"quiet {name} {task['seen_at']}", f"{name} has shown no sign of life for"
                          f" {(now - task['seen_at']) // 60} minutes. It has the review of {work}. Check on it. If it is gone,"
@@ -1946,10 +1956,10 @@ def board_state(crew):
     for event in events:
         action, task, agent = event["action"], event["task"], event["agent"]
         if action == "review" and task in open_claims:
-            continue  # A person that is asked again still has the same review.
+            continue  # A human that is asked again still has the same review.
         if action in ("claim", "review"):
             open_claims[task] = {"id": event["id"], "task": task,
-                                 "agent": PERSON if event["detail"].endswith(FOR_PERSON) else agent,
+                                 "agent": HUMAN if event["detail"].endswith(FOR_HUMAN) else agent,
                                  "kind": "work" if action == "claim" else "review",
                                  "start": event["at"], "end": None, "outcome": "live"}
             claims.append(open_claims[task])
@@ -2229,7 +2239,7 @@ def parse(argv):
     sub = command("stop", cmd_stop, "make all claims and landings fail")
     sub.add_argument("reason")
     sub.add_argument("--agent", help="stop one agent instead of the team (lead only)")
-    sub = command("resume", cmd_resume, "person only: lift a stop")
+    sub = command("resume", cmd_resume, "human only: lift a stop")
     sub.add_argument("agent", nargs="?")
 
     sub = command("add", cmd_add, "add a task")
@@ -2274,7 +2284,8 @@ def parse(argv):
     sub.add_argument("note", nargs="?", help="what the reviewer should know, posted on the task")
     sub = command("review", cmd_review, "lead or reviewer: take a task that is waiting for a reviewer")
     sub.add_argument("task", type=int)
-    sub.add_argument("--person", action="store_true", help="lead: a person reviews it")
+    sub.add_argument("--human", action="store_true", help="lead: a human reviews it")
+    sub.add_argument("--person", action="store_true", dest="human", help=argparse.SUPPRESS)  # What it was called before.
     sub = command("return", cmd_return, "lead or reviewer: send a task back to be changed")
     sub.add_argument("task", type=int)
     sub.add_argument("reason", help="what has to change, posted on the task")

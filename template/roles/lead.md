@@ -86,11 +86,11 @@ Choose right away, because other tasks may wait for this one to land.
 - **You**, if the change is small, or so central that you have to know it well. Never let reviews pile up behind you.
   Run `.crew/crew review 12`. It puts the PR in a worktree of your own, `.crew/worktrees/lead`. Go there and follow
   `.crew/roles/reviewer.md` from step 3 to step 7.
-- **Your user**, if they asked to decide themselves. Run `.crew/crew review 12 --person`, and send them the address
+- **Your user**, if they asked to decide themselves. Run `.crew/crew review 12 --human`, and send them the address
   that it prints. When they agreed or merged the PR, run `.crew/crew land 12`. If they want changes, run
   `.crew/crew return 12 "REASON"` with what they said. Never land it without their answer. If the PR got new commits
   since you sent it, `land` refuses, also if they are theirs: ask them again, and when they agree, run
-  `.crew/crew review 12 --person` before you land. If landing fails, see the end of `.crew/roles/reviewer.md`.
+  `.crew/crew review 12 --human` before you land. If landing fails, see the end of `.crew/roles/reviewer.md`.
 
 If you or your user can't do a review after all, run `.crew/crew release "REASON" --task 12`, and choose again.
 

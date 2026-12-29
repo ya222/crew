@@ -221,7 +221,7 @@ WORK = {
     "Filter by person and date": task(22, "The audit trail filters by person, date and record"),
     "Refund orders in bulk": task(30, "Up to 500 orders are refunded after a preview", [
         (.5, "The provider allows 25 refunds a second. The job slows down to 20 and shows its progress.")],
-        by="person", asks="Safe to run twice: each refund has a key of its own, so the provider ignores repeats."),
+        by="human", asks="Safe to run twice: each refund has a key of its own, so the provider ignores repeats."),
     "Edit feature flags": task(29, "Flags can be set per customer or for a share of traffic", [
         (.4, "Flags are cached for 10 seconds, so the page says that a change takes a moment.")],
         gives_back=(11, "Needs a decision: may support change a flag in production?",
@@ -370,10 +370,10 @@ class Run:
 
     def command(self, who, *words):
         """Runs one crew command the way an agent does, from its own worktree."""
-        lead = who in ("lead", "person")
+        lead = who in ("lead", "human")
         os.chdir(self.root if lead else self.root / ".crew/worktrees" / who)
         os.environ.pop("CLAUDECODE", None)
-        if who != "person":
+        if who != "human":
             os.environ["CLAUDECODE"] = "1"
         self.date_commits()
         crew, args = self.crew.Crew(), self.crew.parse([str(word) for word in words])
@@ -603,7 +603,7 @@ class Run:
             yield self.random.randint(15, 80)
 
     def lead_reviews(self):
-        """The lead's other half: a few central reviews, one that it asks a person for, and some when they pile up."""
+        """The lead's other half: a few central reviews, one that it asks a human for, and some when they pile up."""
         asked = None
         while not self.is_done("Ship 2.0"):
             if asked and self.now >= asked[1]:
@@ -614,10 +614,10 @@ class Run:
                 yield from self.review("lead", task)
             elif task := not asked and self.to_review(more_than=3):
                 yield from self.review("lead", task)
-            elif task := self.to_review("person"):
+            elif task := self.to_review("human"):
                 yield 25
-                self.command("lead", "review", task["id"], "--person")
-                self.moment("A person reviews", "This task moves money, so the lead asks a person to review it.")
+                self.command("lead", "review", task["id"], "--human")
+                self.moment("A human reviews", "This task moves money, so the lead asks a human to review it.")
                 asked = task, self.now + 10 * 60
             else:
                 yield ("lead", 60)
@@ -646,7 +646,7 @@ class Run:
             yield ("reviewer", 280)
 
     def to_review(self, by=None, more_than=0):
-        """The task that has waited longest for this reviewer: the lead, a person, or anyone who joined as a reviewer.
+        """The task that has waited longest for this reviewer: the lead, a human, or anyone who joined as a reviewer.
         With `more_than`, only if more than that many wait."""
         waiting = self.board.db.execute("SELECT s.* FROM subtasks s WHERE state = 'review' AND owner IS NULL ORDER BY"
                                         " (SELECT MAX(id) FROM events WHERE task = s.id AND action = 'submit')")
@@ -729,12 +729,12 @@ class Run:
         if "stopped" in story:
             minutes, reason, away = story["stopped"]
             yield self.around(minutes)
-            self.command("person", "stop", reason, "--agent", name)
+            self.command("human", "stop", reason, "--agent", name)
             self.stopped = name
-            self.moment(f"{name} is stopped", f"A person stops {name} for working outside its task. The task is released.")
+            self.moment(f"{name} is stopped", f"A human stops {name} for working outside its task. The task is released.")
             yield away * 60
-            self.command("person", "resume", name)
-            self.moment(f"{name} is resumed", f"The person resumes {name}.")
+            self.command("human", "resume", name)
+            self.moment(f"{name} is resumed", f"The human resumes {name}.")
             yield 30
             return
 
@@ -831,7 +831,7 @@ class Run:
 def outside_untouched():
     """Commands change the directory, the environment and the terminal. This puts them back."""
     folder, environment, stdin = os.getcwd(), dict(os.environ), sys.stdin
-    leader, follower = pty.openpty()  # `resume` only works in a terminal, which shows that a person ran it.
+    leader, follower = pty.openpty()  # `resume` only works in a terminal, which shows that a human ran it.
     for name in [name for name in os.environ if name.startswith("GIT_")] + ["AI_AGENT"]:
         os.environ.pop(name, None)
     os.environ.update({"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", **{

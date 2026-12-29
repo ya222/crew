@@ -105,7 +105,7 @@ class DemoTest(unittest.TestCase):
         for claim in reviews:
             self.assertTrue(3 * 60 < claim["end"] - claim["start"] <= 12 * 60, claim)
         by = collections.Counter(claim["agent"] for claim in reviews)
-        self.assertEqual(by["person"], 1)
+        self.assertEqual(by["human"], 1)
         self.assertTrue(3 <= by["lead"] <= 6)
         returned = {claim["task"] for claim in reviews if claim["outcome"] == "return"}
         self.assertTrue(3 <= len(returned) <= 4)

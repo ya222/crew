@@ -2233,7 +2233,7 @@
       // Characters. A name always gives the same character: its letters seed every choice below.
       // Each one is drawn on a 28 by 26 grid, mirrored about the middle of columns 12 and 13, with the prop for its state on the right.
       const LEAD = "lead",
-        PERSON = "person"; // Neither is an agent. A person is a human at the terminal.
+        HUMAN = "human"; // Neither is an agent. A human is at the terminal.
       const SW = 28,
         SH = 26,
         OUTLINE = "#1a1822";
@@ -2289,7 +2289,7 @@
           return ((v ^ (v >>> 14)) >>> 0) % n;
         };
         const coat = pick(CLOTH.length);
-        if (name === PERSON)
+        if (name === HUMAN)
           return {
             kind: "human",
             hat: 15,
@@ -3850,7 +3850,7 @@
           ["expiring", 0.1, "alan", "The claim is about to expire."],
           ["expired", 0, "ken", "The claim expired, so anyone can claim the task."],
           ["idle", 0, "dennis", "Has no task."],
-          ["stopped", 0.6, "hedy", "Cannot claim or land until a person resumes it."],
+          ["stopped", 0.6, "hedy", "Cannot claim or land until a human resumes it."],
         ];
         return [
           h(
@@ -4198,7 +4198,7 @@
         ];
       }
 
-      // The lead and a person at the terminal give orders and never claim a task, so their page is their orders and reviews.
+      // The lead and a human at the terminal give orders and never claim a task, so their page is their orders and reviews.
       function commandPage(name) {
         const lead = name === LEAD,
           self = data.agents.find(a => a.name === name) || { name, active: true, role: "lead" },

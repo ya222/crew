@@ -4,7 +4,7 @@
 //
 // Sentences are lists of [kind, value], so that a design can turn names and tasks into links. The kinds are: "agent" (a
 // name), "task" (an ID, shown with its title), "id" (an ID, shown short), "verb", "alarm" (what went wrong), "quiet" (what
-// an agent or person wrote about it), and "text".
+// an agent or human wrote about it), and "text".
 //
 //   CrewWords.event(event, tasks, about)      What happened. `tasks` is a Map of tasks by ID, and `about` is what the page
 //                                             is already about: { agent, task }.
@@ -60,8 +60,8 @@ const CrewWords = (() => {
       case "submit":
         return ["sent", ["text", " "], task, ["text", ` to review${e.detail ? `: ${e.detail}` : ""}`]];
       case "review":
-        return e.detail?.endsWith("for a person")
-          ? ["gave", ["text", " "], task, ["text", " to a person for review"]]
+        return e.detail?.endsWith("for a human")
+          ? ["gave", ["text", " "], task, ["text", " to a human for review"]]
           : ["took", ["text", " "], task, ["text", " for review"]];
       case "leave":
         return e.detail === e.agent
@@ -110,9 +110,9 @@ const CrewWords = (() => {
       case "restore":
         return ["restored the database", ["text", ` ${e.detail}`]];
       case "release": {
-        // Only the lead or a person releases a task for someone else. An agent's own words are its reason.
+        // Only the lead or a human releases a task for someone else. An agent's own words are its reason.
         const [, name, why, rest] =
-          (["lead", "person"].includes(e.agent) && e.detail.match(/^([a-z0-9-]+) (was stopped|left)(?:; ([^]*))?$/)) ||
+          (["lead", "human"].includes(e.agent) && e.detail.match(/^([a-z0-9-]+) (was stopped|left)(?:; ([^]*))?$/)) ||
           [];
         if (name)
           return [
@@ -299,7 +299,7 @@ const CrewWords = (() => {
   //   full          all of it in one sentence: Active 2m ago, 24m of 45m left
   //   tip           that with who can change it, for a tooltip
   //
-  // A review has no time limit, so its `time` says how long it has taken, or how long it has waited for a reviewer. A person
+  // A review has no time limit, so its `time` says how long it has taken, or how long it has waited for a reviewer. A human
   // who reviews shows no sign of life here.
   const WARNING = 600,
     QUIET = 900;
@@ -472,7 +472,7 @@ const CrewWords = (() => {
       landed: "landed on main",
       add: "tasks added",
       announce: "announcements made",
-      stop: "stops given", // Of the lead or a person.
+      stop: "stops given", // Of the lead or a human.
     },
     // What some of them count, for a tooltip.
     figureTip: {
@@ -573,12 +573,12 @@ const CrewWords = (() => {
       task: id => `There is no task #${id}.`,
       agent: name => `No agent is called ${name}.`,
     },
-    // The lead and a person act too, but they claim no tasks. The lead is among the agents once it has taken a review.
+    // The lead and a human act too, but they claim no tasks. The lead is among the agents once it has taken a review.
     boss: {
       lead: "Runs the team from the main checkout. It claims no tasks, but it can review them.",
-      person: "A human at the terminal, not one of the agents.",
+      human: "A human at the terminal, not one of the agents.",
     },
-    role: { lead: "Runs the team", person: "At the terminal" },
+    role: { lead: "Runs the team", human: "At the terminal" },
     // The looks of the designs, by the names that theme.js knows.
     look: {
       light: "Light",

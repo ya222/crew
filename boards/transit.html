@@ -2145,7 +2145,7 @@
           SIDING = W / 2 + 3; // How far below a line its work waits for a reviewer.
         const railAt = Math.round(Math.min(H - W / 2 - 5, (H + text) / 2)),
           placeOf = new Map(agents.map((agent, i) => [agent.name, i]));
-        // The height of a claim or review. A person has no line, so its review stays beside the author's.
+        // The height of a claim or review. A human has no line, so its review stays beside the author's.
         function levelOf(c) {
           const i = placeOf.get(c.agent),
             author = placeOf.get(writerOf(c));

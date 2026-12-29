@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent
-AGENT = {"CLAUDECODE": "1"}  # What tells crew that the lead runs a command, and not a person in the main checkout.
+AGENT = {"CLAUDECODE": "1"}  # What tells crew that the lead runs a command, and not a human in the main checkout.
 ENV = {
     **{k: v for k, v in os.environ.items() if k not in
        ("CLAUDECODE", "AI_AGENT", "CLAUDE_CODE_ENTRYPOINT", "GIT_SSH", "GIT_SSH_COMMAND")},
@@ -167,7 +167,7 @@ class CrewTest(unittest.TestCase):
         return run(cwd, str(cwd / ".crew/crew"), *args, **kwargs)
 
     def push_main(self, message):
-        """What a person does: commits everything in the main checkout and pushes it."""
+        """What a human does: commits everything in the main checkout and pushes it."""
         self.git("add", ".")
         self.git("commit", "-qm", message)
         self.git("push", "-q", "origin", "main")
@@ -493,7 +493,7 @@ class CrewTest(unittest.TestCase):
         self.assertEqual(self.sql("SELECT worktree FROM agents WHERE name = 'lin'"), [".crew/worktrees/lin"])
         self.assertIn("in review with lead", self.crew("review", "1", cwd=self.root / ".crew/worktrees/lin", ok=False))
 
-    def test_a_person_reviews_on_github(self):
+    def test_a_human_reviews_on_github(self):
         for name in ("one", "two", "three"):
             self.crew("add", name)
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")
@@ -501,24 +501,24 @@ class CrewTest(unittest.TestCase):
         for name in ("one", "two", "three"):
             self.crew("claim", cwd=ada)
             numbers.append(self.submit(ada, f"{name}.txt"))
-        self.assertIn("only the lead", self.crew("review", "1", "--person", cwd=lin, ok=False))
-        self.assertIn("wait for their answer", self.lead("review", "1", "--person"))
-        self.assertEqual(self.task(1), ["review", "person", "ada"])
-        self.assertIn("you do not hold the review of #1: in review with person", self.crew("land", "1", cwd=lin, ok=False))
-        self.assertEqual(self.sql("SELECT agent, detail FROM events WHERE action = 'review'"), ["lead\tPR 34, for a person"])
-        # The person merged it there. crew only records that.
+        self.assertIn("only the lead", self.crew("review", "1", "--human", cwd=lin, ok=False))
+        self.assertIn("wait for their answer", self.lead("review", "1", "--human"))
+        self.assertEqual(self.task(1), ["review", "human", "ada"])
+        self.assertIn("you do not hold the review of #1: in review with human", self.crew("land", "1", cwd=lin, ok=False))
+        self.assertEqual(self.sql("SELECT agent, detail FROM events WHERE action = 'review'"), ["lead\tPR 34, for a human"])
+        # The human merged it there. crew only records that.
         self.gh("pr", "merge", numbers[0], "--merge")
         self.assertIn("Landed #1", self.lead("land", "1", "First"))
-        self.assertEqual(self.sql("SELECT agent, reviewer, commit_sha FROM landed"), [f"ada\tperson\t{self.on_github()}"])
+        self.assertEqual(self.sql("SELECT agent, reviewer, commit_sha FROM landed"), [f"ada\thuman\t{self.on_github()}"])
         self.assertTrue((self.root / "one.txt").exists())
-        # The person said yes, and the lead lands it, also what they added on GitHub.
-        self.lead("review", "2", "--person")
+        # The human said yes, and the lead lands it, also what they added on GitHub.
+        self.lead("review", "2", "--human")
         other = self.root.parent / "other"
         self.git("clone", "-q", "-b", "crew/2-two", "git@github.com:owner/project.git", str(other))
         self.commit(other, "by-hand.txt")
         self.push(other)
-        self.assertIn("review 2 --person", self.lead("land", "2", ok=False))  # The lead asks whether that is all of it.
-        self.lead("review", "2", "--person")
+        self.assertIn("review 2 --human", self.lead("land", "2", ok=False))  # The lead asks whether that is all of it.
+        self.lead("review", "2", "--human")
         self.lead("land", "2")
         self.assertTrue((self.root / "two.txt").exists() and (self.root / "by-hand.txt").exists())
         # Merged before anyone took the review.
@@ -526,27 +526,27 @@ class CrewTest(unittest.TestCase):
         self.assertIn("you do not hold the review of #3: waiting for a reviewer", self.lead("land", "3", ok=False))
         self.assertIn("It is merged on GitHub", self.crew("review", "3", cwd=lin))
         self.crew("land", "3", cwd=lin)
-        self.assertEqual(self.sql("SELECT reviewer FROM landed ORDER BY id"), ["person", "person", "lin"])
+        self.assertEqual(self.sql("SELECT reviewer FROM landed ORDER BY id"), ["human", "human", "lin"])
 
-    def test_a_person_has_seen_everything_that_lands_for_them(self):
+    def test_a_human_has_seen_everything_that_lands_for_them(self):
         self.crew("add", "one")
         ada = self.join("ada")
         self.crew("claim", cwd=ada)
         number = self.submit(ada)
-        self.lead("review", "1", "--person")
+        self.lead("review", "1", "--human")
         shown = self.on_github("crew/1-one")
         self.commit(ada, "surprise.txt")
         self.git("push", "-q", "origin", "HEAD:crew/1-one", cwd=ada)
         main, latest = self.on_github(), self.on_github("crew/1-one")
         refused = self.lead("land", "1", ok=False)
-        for text in (f"PR {number} is at {latest[:7]}", f"shown {shown[:7]}", "`.crew/crew review 1 --person`"):
+        for text in (f"PR {number} is at {latest[:7]}", f"shown {shown[:7]}", "`.crew/crew review 1 --human`"):
             self.assertIn(text, refused)
-        self.assertEqual((self.on_github(), self.task(1)), (main, ["review", "person", "ada"]))
+        self.assertEqual((self.on_github(), self.task(1)), (main, ["review", "human", "ada"]))
         # They look again, and say yes. That is on record, and still one review.
-        self.lead("review", "1", "--person")
-        self.assertEqual(self.sql("SELECT agent, detail FROM events WHERE action = 'review'"), [f"lead\tPR {number}, for a person"] * 2)
+        self.lead("review", "1", "--human")
+        self.assertEqual(self.sql("SELECT agent, detail FROM events WHERE action = 'review'"), [f"lead\tPR {number}, for a human"] * 2)
         self.assertEqual([(claim["agent"], claim["outcome"]) for claim in self.board_state()["claims"]],
-                         [("ada", "submit"), ("person", "live")])
+                         [("ada", "submit"), ("human", "live")])
         # What crew itself adds to the branch, by bringing in main, needs no second look. Main moves twice here.
         self.commit(self.root, "earlier.txt")
         self.git("push", "-q", "origin", "main")
@@ -556,7 +556,7 @@ class CrewTest(unittest.TestCase):
         self.assertNotEqual(self.on_github("crew/1-one"), latest)
         self.lead("land", "1")
         self.assertTrue(all((self.root / name).exists() for name in ("feature.txt", "surprise.txt", "late.txt")))
-        self.assertEqual(self.sql("SELECT agent, reviewer FROM landed"), ["ada\tperson"])
+        self.assertEqual(self.sql("SELECT agent, reviewer FROM landed"), ["ada\thuman"])
 
     def test_nobody_reviews_their_own_work(self):
         self.crew("add", "one")
@@ -624,8 +624,8 @@ class CrewTest(unittest.TestCase):
         ada, lin = self.join("ada"), self.join("lin", "--reviewer")
         self.crew("claim", cwd=ada)
         self.submit(ada, "app.txt", "agent\n")
-        (self.root / "app.txt").write_text("person\n")
-        self.push_main("person")
+        (self.root / "app.txt").write_text("human\n")
+        self.push_main("human")
         before = self.on_github()
         self.crew("review", "1", cwd=lin)
         self.assertIn("does not merge cleanly with main", self.crew("land", "1", cwd=lin, ok=False))
@@ -701,9 +701,9 @@ class CrewTest(unittest.TestCase):
         self.git("push", "-q", "-f", "origin", "HEAD", cwd=ada)
         self.git("fetch", "-q")  # It must not matter whether this repo knows of the merge.
         self.crew("submit", number, cwd=ada)
-        self.assertIn("It is merged on GitHub", self.lead("review", "1", "--person"))
+        self.assertIn("It is merged on GitHub", self.lead("review", "1", "--human"))
         self.lead("land", "1")
-        self.assertEqual(self.sql("SELECT agent, reviewer, commit_sha FROM landed"), [f"ada\tperson\t{self.on_github()}"])
+        self.assertEqual(self.sql("SELECT agent, reviewer, commit_sha FROM landed"), [f"ada\thuman\t{self.on_github()}"])
 
     def test_main_that_moves_before_the_merge_is_checked_again(self):
         self.crew("add", "one")
@@ -798,7 +798,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
             self.submit(self.root / ".crew/worktrees" / name, f"{name}.txt")
         merging, desk = self.root.parent / "merging", self.root / ".crew/worktrees/lead"
         slow = self.slow_step("gh", "pr merge", f"touch {merging}; sleep 4")
-        for task, file, flags in (("1", "ada.txt", []), ("2", "grace.txt", ["--person"])):  # Both land from the same worktree.
+        for task, file, flags in (("1", "ada.txt", []), ("2", "grace.txt", ["--human"])):  # Both land from the same worktree.
             self.lead("review", task, *flags)
             with ThreadPoolExecutor() as pool:
                 landing = pool.submit(self.crew, "land", task, env={**AGENT, **slow})
@@ -1160,12 +1160,15 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         with ThreadPoolExecutor(4) as pool:  # Several agents may start at once.
             list(pool.map(lambda _: self.crew("tree"), range(4)))
         after = rows()
-        self.assertEqual((before["version"], after["version"], after["broken"]), (3, 5, []))
+        self.assertEqual((before["version"], after["version"], after["broken"]), (3, 6, []))
         new = {"subtasks": {"branch": None, "pr": None, "author": None, "shown": None}, "agents": {"role": "helper"}, "landed": {"reviewer": None}}
         for table in tables:
             wanted = [{**row, **new.get(table, {})} for row in before[table]]
             if table == "subtasks":
                 wanted[2]["branch"] = "crew/ada"  # So that work in progress can still be submitted.
+                wanted[2]["created_by"] = "human"  # What a person is called now.
+            if table == "events":
+                wanted[2]["agent"] = "human"
             self.assertEqual(after[table], wanted, table)
         db = sqlite3.connect(self.root / ".crew/live.db")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK"):
@@ -1179,6 +1182,38 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertEqual(self.sql("SELECT agent, branch, reviewer FROM landed"), ["grace\tcrew/grace\t", "ada\tcrew/ada\tlin"])
         self.assertEqual([(claim["agent"], claim["kind"], claim["outcome"]) for claim in self.board_state()["claims"]],
                          [("grace", "work", "land"), ("ada", "work", "submit"), ("lin", "review", "land")])
+
+    def test_a_human_used_to_be_called_a_person(self):
+        for name in ("one", "two"):
+            self.crew("add", name)
+        ada = self.join("ada")
+        for name in ("one", "two"):
+            self.crew("claim", cwd=ada)
+            self.submit(ada, f"{name}.txt")
+        self.lead("review", "1", "--person")  # The option still has its old name too.
+        self.lead("land", "1")
+        self.lead("review", "2", "--human")
+        self.crew("note", "Looks fine, for a person", "--task", "2")
+        tables = ("subtasks", "notes", "landed", "events")
+        db = sqlite3.connect(self.root / ".crew/live.db")
+        read = lambda: {table: db.execute(f"SELECT * FROM {table}").fetchall() for table in tables}
+        now = read()
+        # The same project as the version before left it.
+        db.executescript("""DROP TRIGGER events_no_update; PRAGMA user_version = 5;
+            UPDATE subtasks SET owner = 'person' WHERE owner = 'human'; UPDATE subtasks SET created_by = 'person' WHERE created_by = 'human';
+            UPDATE notes SET agent = 'person' WHERE agent = 'human'; UPDATE landed SET reviewer = 'person' WHERE reviewer = 'human';
+            UPDATE events SET agent = 'person' WHERE agent = 'human';
+            UPDATE events SET detail = replace(detail, 'for a human', 'for a person') WHERE action = 'review';
+            CREATE TRIGGER events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;""")
+        self.assertIn("for a person", str(read()["events"]))
+        self.assertIn("in review with human", self.crew("status"))
+        self.assertEqual(read(), now)
+        self.assertEqual([claim["agent"] for claim in self.board_state()["claims"]], ["ada", "ada", "human", "human"])
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            db.execute("UPDATE events SET agent = 'x'")
+        db.close()
+        self.lead("land", "2")
+        self.assertIn("cannot be `lead` or `human`", self.crew("join", "human", ok=False))
 
     def board_state(self):
         """What the board gets, without a server."""
@@ -1344,7 +1379,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertEqual(self.lead_hears(ok=True), "")
         number = self.submit(ada)
         heard = self.lead_hears()
-        for text in ("#1 one waits for a reviewer: PR 34, by ada", "join --reviewer", "`.crew/crew review 1`", "review 1 --person"):
+        for text in ("#1 one waits for a reviewer: PR 34, by ada", "join --reviewer", "`.crew/crew review 1`", "review 1 --human"):
             self.assertIn(text, heard)
         self.assertEqual(self.lead_hears(ok=True), "")
         self.crew("review", "1", cwd=lin)
@@ -1532,7 +1567,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("leave", cwd=ada)
         self.assertIn("waits for a reviewer", self.stop_hook("sdk-cli", False))
         self.assertIn("Run `.crew/crew watch`", self.stop_hook("sdk-cli", False))
-        self.lead("review", "1", "--person")
+        self.lead("review", "1", "--human")
         self.assertEqual(self.stop_hook("sdk-cli", True), "")  # It has to end, so that its user can answer.
         self.crew("add", "two")
         self.crew("join", cwd=ada)
@@ -1666,7 +1701,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         lin = self.join("lin", "--reviewer")
         self.crew("review", "1", cwd=lin)
         self.crew("note", "Please hurry", "--task", "1", env={})
-        self.assertIn('a person posted a note on your review #1 first: "Please hurry"', hears("lin"))
+        self.assertIn('a human posted a note on your review #1 first: "Please hurry"', hears("lin"))
         self.assertEqual(hears("ada", ok=True), "")
 
     def test_everyone_at_work_hears_an_announcement(self):
@@ -1681,7 +1716,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         # One that comes back later has read what was said meanwhile.
         self.crew("leave", cwd=ada)
         self.crew("announce", "Release today")
-        self.assertIn('a person announced to everyone: "Release today"', hears("lin"))
+        self.assertIn('a human announced to everyone: "Release today"', hears("lin"))
         self.crew("join", cwd=ada)
         self.assertEqual(hears("ada", ok=True), "")
 
@@ -1770,7 +1805,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.assertIn("every task is done", self.crew("claim", "--wait", "1", cwd=grace, ok=False))
         self.crew("stop", "enough")
         self.assertEqual(self.sql("SELECT agent FROM events WHERE action = 'stop' ORDER BY id"),
-                         ["lead", "person"])
+                         ["lead", "human"])
 
     def test_guard_blocks_agents_only_while_a_team_is_active(self):
         self.git("commit", "-q", "--allow-empty", "-m", "solo", env=AGENT)
@@ -1789,7 +1824,7 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.gh("pr", "merge", number, "--merge")
         self.git("pull", "-q", "--ff-only", "origin", "main", env=AGENT)
         self.assertTrue((self.root / "feature.txt").exists())
-        self.git("commit", "-q", "--allow-empty", "-m", "person")
+        self.git("commit", "-q", "--allow-empty", "-m", "human")
 
     def test_the_steps_to_finish_never_touch_main_themselves(self):
         guide = (self.root / ".crew/roles/lead.md").read_text()
@@ -2205,14 +2240,14 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.lead("return", "2", "Too slow")
         self.crew("claim", cwd=ada)
         self.crew("submit", "35", cwd=ada)
-        self.lead("review", "2", "--person")
+        self.lead("review", "2", "--human")
         state = self.board_state()
         self.assertEqual([(claim["task"], claim["agent"], claim["kind"], claim["outcome"]) for claim in state["claims"]], [
             (1, "ada", "work", "submit"), (2, "ada", "work", "submit"), (1, "lin", "review", "land"), (2, "lead", "review", "return"),
-            (2, "ada", "work", "submit"), (2, "person", "review", "live")])
+            (2, "ada", "work", "submit"), (2, "human", "review", "live")])
         self.assertEqual([(row["agent"], row["reviewer"]) for row in state["landed"]], [("ada", "lin")])
-        self.assertEqual([agent["name"] for agent in state["agents"]], ["ada", "lin", "lead"])  # A person is not one of them.
-        self.change("INSERT INTO events (at, agent, action, task) VALUES (NOW, 'person', 'land-start', 2)")
+        self.assertEqual([agent["name"] for agent in state["agents"]], ["ada", "lin", "lead"])  # A human is not one of them.
+        self.change("INSERT INTO events (at, agent, action, task) VALUES (NOW, 'human', 'land-start', 2)")
         self.assertEqual(self.board_state()["tasks"][1]["state"], "landing")
         for address, repo in (("https://github.com/a/b.c.git", "https://github.com/a/b.c"), ("https://example.com/a/b", None)):
             self.git("remote", "set-url", "origin", address)

@@ -187,7 +187,7 @@ function route() {
 
 // Facts about the team
 
-const isBoss = name => Object.hasOwn(CrewWords.boss, name); // The lead and a person at the terminal claim no tasks.
+const isBoss = name => Object.hasOwn(CrewWords.boss, name); // The lead and a human at the terminal claim no tasks.
 const isKnown = name => isBoss(name) || data.agents.some(a => a.name === name); // Whether there is a page about them.
 // Whether someone is on a task right now: working on it, reviewing it or landing it.
 const isActive = t => ["claimed", "landing"].includes(t.state) || (t.state === "review" && t.owner !== null);
@@ -205,7 +205,7 @@ const tasksOf = name =>
     .filter(t => t.owner === name && (isActive(t) || (t.state === "expired" && lastClaim(name)?.task === t.id)))
     .sort((a, b) => (b.state === "landing") - (a.state === "landing"));
 const taskOf = name => tasksOf(name)[0];
-// What the lead or a person reviews and lands, as a sentence. `link` makes a link to a task. Null if that is nothing.
+// What the lead or a human reviews and lands, as a sentence. `link` makes a link to a task. Null if that is nothing.
 function reviewsText(name, link) {
   const held = tasksOf(name).map((t, i) => {
     const word = CrewWords.agent[t.state === "landing" ? "landing" : "reviewing"];
@@ -290,7 +290,7 @@ const writerOf = c => (c.kind === "review" ? authorOf({ task: c.task, at: c.star
 //   before, after  The claim or review that ended with it, and the review that began with it, or null.
 //   reason         Why it was returned.
 //
-// Someone in it may have no place on the board: a person never has one, and neither has an agent that left before the time
+// Someone in it may have no place on the board: a human never has one, and neither has an agent that left before the time
 // shown.
 function handovers() {
   const found = [],
@@ -331,7 +331,7 @@ function returnedOf(t) {
   return x?.kind === "return" && t.state !== "done" ? x : null;
 }
 // The agent, or "team", that a stop, resume, renewal, assignment, departure, return or landing was aimed at. The lead or a
-// person also releases a task for an agent that is stopped or has left.
+// human also releases a task for an agent that is stopped or has left.
 function targetOf(e) {
   if (["return", "land"].includes(e.action)) return authorOf(e);
   if (e.action === "stop" || e.action === "renew") return e.detail.split(":")[0];
@@ -374,7 +374,7 @@ function figuresOf(agent) {
     busy: claims.reduce((sum, c) => sum + length(c), 0) / Math.max(1, to - from),
   };
 }
-// The figures on the page of an agent, the lead or a person. `events` is all that it did.
+// The figures on the page of an agent, the lead or a human. `events` is all that it did.
 function figures(name, events) {
   const agent = data.agents.find(a => a.name === name),
     { done, median, reviewed, busy } = agent ? figuresOf(agent) : {},
@@ -573,7 +573,7 @@ function record(kind, value) {
 }
 
 // The record of an agent, together with what others did to it, alone or with the whole team since it joined. Only the lead or
-// a person can stop, resume or assign one agent, and they or a reviewer return and land its work, so that is in their
+// a human can stop, resume or assign one agent, and they or a reviewer return and land its work, so that is in their
 // records. Any agent can stop the team, so the latest events are searched as well.
 function agentHistory(agent) {
   const own = record("agent", agent.name),

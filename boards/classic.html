@@ -1548,7 +1548,7 @@
                   ? CrewWords.share(kids.filter(k => k.state === "done").length, count(kids.length, "subtask"))
                   : null,
                 t.notes ? count(t.notes, "note") : null,
-                claim && t.owner !== "person"
+                claim && t.owner !== "human"
                   ? h("span", { class: claim.alarm ? "late" : null, "data-tip": claim.tip }, claim.text)
                   : t.state === "expired" || returned
                     ? null
