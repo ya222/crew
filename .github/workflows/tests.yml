@@ -3,7 +3,9 @@ name: tests
 on:
   push:
     branches: [main]
+    paths-ignore: ["README.md", "docs/**"]  # Nothing tests these.
   pull_request:
+    paths-ignore: ["README.md", "docs/**"]
 
 permissions:
   contents: read
