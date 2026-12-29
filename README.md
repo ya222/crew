@@ -111,16 +111,8 @@ see its full history, from the first claim to the commit on main.
 Stops, expired claims, and failed landings stay at the top until they are resolved. A task in progress says
 when its agent was last active, and warns when the claim is about to expire or the agent has gone quiet.
 
-To open one design directly, add its name to the address, such as `/tower`. The names are as follows:
-
-| Name | Look |
-| --- | --- |
-| `transit` | The project as a transit map, with main as the trunk and each agent as a line. The default. |
-| `lineage` | One line from each goal, through its subtasks, to the agent on it, its reviewer, and main |
-| `layers` | A stack: work that can start now on top, blocked work beneath what it waits for |
-| `headquarters` | Every agent as a pixel-art character of its own, beside a tree of the whole project |
-| `tower` | Flight strips moving between bays, and a scope that shows who needs you before anything goes wrong |
-| `classic` | The most on one page: a timeline of every claim, and a column for each state |
+To open one design directly, add its name to the address, such as `/tower`. The names are `transit`, which is the
+default, `lineage`, `layers`, `headquarters`, `tower`, and `classic`.
 
 In the board's header, choose the design, the look, how much time it shows, and sounds, which are off at first. Each
 design has its own set of sounds, made from real recordings.
