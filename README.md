@@ -11,6 +11,19 @@ into main only when your check passes. You watch it happen on a live board, and 
 
 **[Try the live demo](https://ya222.github.io/crew/)**
 
+- **One goal, a whole team.** You give one agent a goal. It plans the work, splits it into tasks, starts helpers and
+  reviewers, and goes on until everything is done.
+- **It runs itself.** crew wakes the lead when there is something to decide, such as who reviews a task, or what to do
+  about an agent that is short of time. You don't have to watch.
+- **You can steer it while it runs.** Correct one agent, or tell the whole team something, and they go on with what
+  they have. Nobody has to be stopped for it.
+- **Work outlives its agent.** If an agent dies, stalls, or is stopped, the next one carries on from its commits, on the
+  same branch.
+- **Plans with real dependencies.** Tasks can wait for others and split into smaller ones, as deep as you need. crew
+  refuses a plan in which tasks would wait for each other forever.
+- **What you tested is what lands.** crew merges the latest main into the work first, and runs your check on the result.
+- **A board that shows who needs you.** It puts stopped agents, expired claims, and failed landings at the top, warns
+  before time runs out, and keeps the full history of every task and agent. It comes in six designs.
 - **No duplicate work.** Only one agent can hold a task, for as long as the lead gave it.
 - **No agent lost in the weeds.** Before an agent's time runs out, or when it goes quiet, crew asks the lead
   to give it more time or end it.
