@@ -46,7 +46,7 @@ DESIGNS = {  # What the front page says about each, and its line colour on the m
     "lineage": ("One line from each goal, through its subtasks, to the agent that is working on it and the one that reviews it.", 6),
     "layers": ("Work that can start now is on top. Blocked work lies beneath whatever it waits for.", 3),
     "headquarters": ("Every agent is a pixel-art character with a task in hand, next to a tree of all the work.", 8),
-    "tower": ("Flight strips move from bay to bay, and planes show how much time is left on each claim.", 4),
+    "tower": ("Flight strips move from bay to bay, and planes show who is short of time or has gone quiet.", 4),
     "classic": ("A plain board, with a timeline of every claim and a column for each state.", 7),
 }
 

@@ -66,7 +66,7 @@ Every design shows the same information, in light and in one to three dark looks
 | --- | --- |
 | ![Lineage: a line runs from each goal, through its subtasks, to the agent working on it and the time left on its claim](docs/images/lineage-light.webp) | ![Layers in Yellow dial, one of its three dark looks: tasks as boxes, bigger when more work depends on them, with blocked tasks beneath what they wait for](docs/images/layers-dark.webp) |
 | **Headquarters** | **Control tower** |
-| ![Headquarters: each agent is a pixel-art character, beside a tree of the project's tasks](docs/images/headquarters-light.webp) | ![Control tower, dark: tasks as flight strips in bays, with a chart of the time left on each claim](docs/images/tower-dark.webp) |
+| ![Headquarters: each agent is a pixel-art character, beside a tree of the project's tasks](docs/images/headquarters-light.webp) | ![Control tower, dark: tasks as flight strips in bays, with a chart of who is short of time or has gone quiet](docs/images/tower-dark.webp) |
 
 The other two are Transit, which is the default, and
 [Classic](docs/images/classic-light.webp), a plain board.

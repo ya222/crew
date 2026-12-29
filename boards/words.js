@@ -420,6 +420,7 @@ const CrewWords = (() => {
     active,
     ahead,
     WARNING,
+    QUIET,
     // The state of a task, of an agent, and how a claim ended.
     state: {
       waiting: "Waiting",

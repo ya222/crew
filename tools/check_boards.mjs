@@ -1105,6 +1105,25 @@ async function main() {
           if (document.body.innerText.includes("Another order")) throw new Error("shows an announcement that has nothing to do with it");`),
         ),
       );
+      if (name === "tower")
+        await attempt(
+          "the planes are further left with less time, higher when quiet, and where crew asks, in the red",
+          () =>
+            page.js(
+              madeUp(`const busy = real.agents.filter(a => a.active && a.role === "helper").slice(0, 4), names = busy.map(a => a.name);
+            const claims = [[50, 0], [20, 5], [5, 1], [40, 25]]; // Minutes left, and quiet for.
+            show(claims.map(([left], i) => task(i + 1, "Task " + i, "claimed", { owner: names[i], minutes: 60, lease_until: now + left * 60 })),
+              { agents: busy.map((a, i) => ({ ...a, assigned: null, seen_at: now - claims[i][1] * 60 })), claims: claims.map(([left], i) =>
+                ({ id: i + 1, task: i + 1, agent: names[i], kind: "work", start: now - 1800, end: null, outcome: "live" })) });
+            const plot = document.getElementById("plot"), hot = [...plot.querySelectorAll(".hot")].map(node => node.getBBox());
+            const at = names.map(who => plot.querySelector('[data-key="p-' + who + '"] .fly').style.transform.match(/[\\d.]+/g).map(Number));
+            const red = at.map(([x, y]) => hot.some(b => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height));
+            if (/NaN|undefined/.test(plot.innerHTML)) throw new Error("a number is missing");
+            if (!(at[2][0] < at[1][0] && at[1][0] < at[3][0] && at[3][0] < at[0][0])) throw new Error("not in order of time left: " + at);
+            if (!(at[3][1] < at[1][1] && at[1][1] < at[2][1] && at[2][1] < at[0][1])) throw new Error("not in order of quiet: " + at);
+            if (red.join() !== "false,false,true,true") throw new Error("in the red: " + red);`),
+            ),
+        );
       await open("#agent-ada");
       await attempt("a filter that finds nothing says so on the page of an agent", async () => {
         await page.js(

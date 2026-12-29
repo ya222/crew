@@ -1409,10 +1409,6 @@
         stroke: var(--scope-ink);
         stroke-width: 1.5;
       }
-      #plot .usual {
-        fill: #fff;
-        opacity: 0.08;
-      }
       #plot .hot {
         fill: url(#hatch);
       }
@@ -1429,27 +1425,11 @@
         stroke-width: 2;
         opacity: 0.75;
       }
-      #plot .lift {
-        stroke: var(--scope-plane);
-        stroke-width: 2;
-        stroke-dasharray: 1 3;
-        stroke-linecap: round;
-      }
-      #plot .bad.lift {
-        stroke: var(--scope-red);
-      }
-      #plot .ahead {
-        stroke-width: 1.5;
-        stroke-dasharray: 2 5;
-        opacity: 0.7;
-      }
-      #plot .trail,
-      #plot .ahead {
+      #plot .trail {
         stroke: var(--scope-plane);
         fill: none;
       }
-      #plot .bad.trail,
-      #plot .bad.ahead {
+      #plot .bad.trail {
         stroke: var(--scope-red);
       }
       #plot .lead {
@@ -3384,21 +3364,28 @@
           ),
         );
 
-      // Height is time left on the claim, across is time since it was claimed. The lead gave the task its minutes, so an aircraft
-      // starts that high and comes down at the same rate as every other. Only more time from the lead lifts it, straight up.
+      // Across is time left on the claim, with none at the left edge, and height is time since the last sign of life. So an
+      // aircraft drifts left, climbs while its agent is quiet, and drops back to the ground line when crew hears from it. Those are
+      // the two things that crew asks the lead about, and where it does is hatched. More time from the lead moves it to the right.
       // A review has no time limit, so only one that is landing is here, on the runway.
       // More than three expired claims would crowd the ground line, so then they are named under the scope.
+      // From when to when most tasks of this team were done after someone claimed them, once there are enough to say so.
+      const usualTime = () => {
+        const times = lengths("work");
+        return times.length >= 4 && [quantile(times, 0.25), quantile(times, 0.75)].map(x => brief(x)).join(" to ");
+      };
       const grounded = () => data.agents.filter(a => a.active && taskOf(a.name)?.state === "expired");
       function drawScope() {
         const idle = data.agents.filter(a => a.active && !isReviewer(a) && !taskOf(a.name)),
           down = grounded(),
+          usual = usualTime(),
           names = list => list.map((a, i) => [i ? ", " : "", agentLink(a.name, `g-${a.name}`)]);
         return h(
           "section",
           {
             id: "scope",
             "data-key": "scope",
-            "aria-label": "Time left on claims",
+            "aria-label": "Time left and sign of life",
             style: {
               height: `${Math.min(410, Math.max(290, 92 + 26 * data.agents.filter(a => a.active && !isReviewer(a)).length))}px`,
             },
@@ -3406,11 +3393,11 @@
           h(
             "header",
             {},
-            h("h2", {}, "Time left on claims"),
+            h("h2", {}, "Time left and sign of life"),
             h(
               "p",
               {},
-              "Every claim comes down at the same rate. Only the lead can give more time and lift it. At 0 it expires.",
+              "Agents move left as their time gets short, and up while they are quiet. Where it is hatched, crew asks the lead to decide.",
             ),
           ),
           h("div", { id: "plot", "data-own": "", "data-size": $("plot")?.dataset.size }),
@@ -3422,6 +3409,7 @@
               : [
                   down.length > 3 ? h("p", {}, `${STATE.expired}: `, names(down)) : null,
                   idle.length ? h("p", {}, `${NONE.held}: `, names(idle)) : down.length > 3 ? null : NONE.free,
+                  usual ? h("p", {}, `Tasks usually take ${usual}.`) : null,
                 ],
           ),
         );
@@ -3442,41 +3430,30 @@
           .map(f => {
             const claim = data.claims.filter(c => c.task === f.t.id && c.agent === f.a.name).at(-1);
             const left = Math.max(0, f.t.lease_until - now),
-              age = claim ? length(claim) : now - f.t.since;
-            // The way down so far, as pairs of the claim's age and the time left. Each time the lead gave more starts a new one.
-            const given = claim
-                ? data.events.filter(e => e.action === "renew" && e.task === f.t.id && e.at >= claim.start)
-                : [],
-              start = now - age,
-              paths = [];
-            for (let i = 0, from = 0, high = given.length ? f.t.minutes * 60 : left + age; i <= given.length; i++) {
-              const to = given[i] ? given[i].at - start : age;
-              paths.push([
-                [from, i === given.length ? left + to - from : high],
-                [to, i === given.length ? left : Math.max(0, high - to + from)],
-              ]);
-              from = to;
-              high = given[i] && Number(given[i].detail.split(": ")[1]) * 60;
-            }
+              age = claim ? length(claim) : now - f.t.since,
+              quiet = Math.max(0, now - f.a.seen_at);
+            // The last time that the lead gave it more. An agent that is landing has no time limit.
+            const more =
+              claim && data.events.findLast(e => e.action === "renew" && e.task === f.t.id && e.at >= claim.start);
             const stand = CrewWords.claim(f.t, data);
-            return { ...f, age, left, stand, paths, bad: stand.alarm || failedLanding(f.t) || !!stopFor(f.a.name) };
+            return {
+              ...f,
+              age,
+              left,
+              quiet,
+              more,
+              stand,
+              bad: stand.alarm || failedLanding(f.t) || !!stopFor(f.a.name),
+            };
           });
-        const times = lengths("work"),
-          usual = times.length >= 4 && [quantile(times, 0.25), quantile(times, 0.75)];
-        const top =
-            1.06 *
-            Math.max(
-              data.lease,
-              ...flying.filter(f => f.t.state !== "landing").flatMap(f => f.paths.map(p => p[0][1])),
-            ),
-          far = Math.max(
-            1200,
-            usual ? usual[1] * 1.15 : 0,
-            ...flying.filter(f => f.t.state !== "landing").map(f => f.age * 1.08),
-          );
-        const x = age => L + Math.min(1, age / far) * (R - L),
-          y = left => B - (left / top) * (B - T);
-        const stepY = [60, 120, 300, 600, 1200, 1800, 3600, 7200, 21600].find(v => top / v <= 4) || top,
+        const aloft = flying.filter(f => f.t.state !== "landing"),
+          usual = usualTime();
+        // Someone who has been quiet for longer than half an hour stays at the top edge, so that the others can still be told apart.
+        const top = Math.max(1200, Math.min(1800, 1.1 * Math.max(0, ...aloft.map(f => f.quiet)))),
+          far = Math.max(1200, 1.06 * Math.max(0, ...aloft.map(f => f.left)));
+        const x = left => L + Math.min(1, left / far) * (R - L),
+          y = quiet => B - Math.min(1, quiet / top) * (B - T);
+        const stepY = [300, 600].find(v => top / v <= 5) || 900,
           stepX = STEPS.find(v => far / v <= 5) || far;
         const ys = [],
           xs = [];
@@ -3488,11 +3465,12 @@
         const landing = flying.filter(f => f.t.state === "landing").length;
         for (const f of flying) {
           f.lane = f.t.state === "landing" && W - lane + (++queue * lane) / (landing + 1) - 4;
-          f.x = f.lane || x(f.age);
-          f.y = f.lane ? T + (B - T) * 0.45 : y(f.left);
-          f.to = [f.lane || L + ((f.age + f.left) / far) * (R - L), B];
-          f.turn = f.lane ? 90 : (Math.atan2((B - T) / top, (R - L) / far) * 180) / Math.PI;
-          f.under = `#${f.t.id}${f.t.state === "expired" ? " expired" : f.stand.alarm ? ` ${f.stand.text}` : failedLanding(f.t) ? " failed to land" : ""}`;
+          f.x = f.lane || x(f.left);
+          f.y = f.lane ? T + (B - T) * 0.45 : y(f.quiet);
+          // Level while it is active, and the way it climbs when it is not.
+          const climb = f.quiet < 60 ? 0 : (Math.atan2((B - T) / top, (R - L) / far) * 180) / Math.PI;
+          f.turn = f.lane ? 90 : 180 + climb;
+          f.under = `#${f.t.id}${f.t.state === "expired" ? " expired" : f.stand.alarm ? ` ${f.stand.text}` : failedLanding(f.t) ? " failed to land" : f.more ? ` +${f.more.detail.split(": ")[1]}m` : ""}`;
           f.w = Math.max(f.a.name.length * 7.3, f.under.length * 6.2) + 8;
         }
         // Place each label in the first free spot around its aircraft.
@@ -3542,7 +3520,7 @@
             {
               class: jump ? "jump" : null,
               role: "group",
-              "aria-label": "Each agent by time left on its claim and time spent on the task",
+              "aria-label": "Each agent by time left on its claim and time since its last sign of life",
             },
             s(
               "defs",
@@ -3557,54 +3535,46 @@
             s("rect", { class: "tarmac", x: W - lane - 4, y: 0, width: lane, height: B }),
             line("dash", W - lane / 2 - 4, T + 6, W - lane / 2 - 4, B),
             s("text", { x: W - lane / 2 - 4, y: 13, "text-anchor": "middle" }, "landing"),
-            usual
-              ? [
-                  s("rect", { class: "usual", x: x(usual[0]), y: T, width: x(usual[1]) - x(usual[0]), height: B - T }),
-                  s("text", { x: (x(usual[0]) + x(usual[1])) / 2, y: 13, "text-anchor": "middle" }, "usually done"),
-                ]
-              : null,
+            s("rect", { class: "hot", x: L, y: T, width: x(CrewWords.WARNING) - L, height: B - T }),
             s("rect", {
               class: "hot",
-              x: L,
-              y: y(Math.min(CrewWords.WARNING, top)),
-              width: R - L,
-              height: B - y(Math.min(CrewWords.WARNING, top)),
+              x: x(CrewWords.WARNING),
+              y: T,
+              width: R - x(CrewWords.WARNING),
+              height: y(CrewWords.QUIET) - T,
             }),
             ys.map(v => [
               line("grid", L, y(v), R, y(v)),
-              s("text", { x: L - 5, y: y(v) + 4, "text-anchor": "end" }, v ? brief(v) : "0"),
+              s("text", { x: L - 5, y: y(v) + 4, "text-anchor": "end" }, v ? brief(v) : "now"),
             ]),
             xs.map(v => [
               line("grid", x(v), T, x(v), B),
-              x(v) > L + 60
+              x(v) < R - 70
                 ? s("text", { x: x(v), y: B + 14, "text-anchor": "middle" }, span(v).replace(" 0m", ""))
                 : null,
             ]),
-            s("text", { x: L, y: B + 14 }, "claimed"),
+            s("text", { x: L, y: 13 }, "quiet for"),
+            s("text", { x: L, y: B + 14, "text-anchor": "middle" }, "0"),
+            s("text", { x: R, y: B + 14, "text-anchor": "end" }, "time left"),
             line("ground", L, B, W - 4, B),
             s(
               "g",
               { "clip-path": "url(#sky)" },
-              flying.map(f => {
-                const cls = `${f.bad ? "bad " : ""}`,
-                  over = f.to[0] > R && !f.lane ? (R - f.x) / (f.to[0] - f.x) : 1;
-                return s(
-                  "g",
-                  { "data-key": `y-${f.a.name}`, class: foundWork(f.t.id, f.a.name) ? null : "faded" },
-                  f.lane
-                    ? null
-                    : f.paths.map(([a, b], i) => [
-                        i ? line(`${cls}lift`, x(a[0]), y(f.paths[i - 1][1][1]), x(a[0]), y(a[1])) : null,
-                        line(`${cls}trail`, x(a[0]), y(a[1]), x(b[0]), y(b[1])),
-                      ]),
-                  (f.left && f.x < R) || f.lane
-                    ? line(`${cls}ahead`, f.x, f.y, f.x + (f.to[0] - f.x) * over, f.y + (B - f.y) * over)
-                    : null,
-                );
-              }),
+              // How each one that is quiet climbed there since crew last heard from it.
+              aloft
+                .filter(f => f.quiet >= 60)
+                .map(f =>
+                  s(
+                    "g",
+                    { "data-key": `y-${f.a.name}`, class: foundWork(f.t.id, f.a.name) ? null : "faded" },
+                    line(`${f.bad ? "bad " : ""}trail`, L + ((f.left + f.quiet) / far) * (R - L), B, f.x, f.y),
+                  ),
+                ),
             ),
             flying.map(f => {
               const stop = stopFor(f.a.name),
+                held = `Held for ${span(f.age)}${usual ? `. Tasks usually take ${usual}` : ""}`,
+                more = f.more && `The lead gave ${f.more.detail.split(": ")[1]} more minutes at ${when(f.more.at)}`,
                 out = f.t.state === "expired",
                 right = f.box?.[2] <= f.x;
               return s(
@@ -3613,8 +3583,8 @@
                   href: agentHref(f.a.name),
                   class: foundWork(f.t.id, f.a.name) ? null : "faded",
                   "data-key": `p-${f.a.name}`,
-                  "aria-label": `${f.a.name}, #${f.t.id}, ${f.stand.full}, held for ${span(f.age)}`,
-                  "data-tip": `${f.a.name}${stop ? ", stopped" : ""}\n#${f.t.id} ${f.t.title}\n${f.stand.full}\nHeld for ${span(f.age)}`,
+                  "aria-label": [f.a.name, `#${f.t.id}`, f.stand.full, lower(held), more].filter(Boolean).join(", "),
+                  "data-tip": `${f.a.name}${stop ? ", stopped" : ""}\n${[`#${f.t.id} ${f.t.title}`, f.stand.full, held, more].filter(Boolean).join("\n")}`,
                 },
                 put(
                   f.x,
@@ -4673,7 +4643,7 @@
         draw,
         point,
         offline: drawOffline,
-        every: 0, // The planes come down all the time.
+        every: 0, // The planes move all the time.
         narrow: 0,
         // "Live" is small, and the time after it is not.
         fresh: text => {
