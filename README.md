@@ -11,6 +11,11 @@ their own worktrees, and open a pull request for each task. Another agent or you
 only when your check passes. You watch it all happen on a live board, and you can correct or stop any agent at any
 moment.
 
+**Call it a swarm if you like.** What others call an orchestrator is the *lead* here, and its workers or subagents
+are *helpers* and *reviewers*. Whatever you call them, crew gets them working as one: a single agent plans, many
+work at the same time without getting in each other's way, and only what's reviewed and passes your tests lands on
+main.
+
 **[Try the live demo](https://ya222.github.io/crew/)**: 12 helpers and 3 reviewers take an example project through a whole
 release.
 
