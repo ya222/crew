@@ -435,8 +435,18 @@ async function openPage(send, pages) {
           { name: "prefers-reduced-motion", value: "reduce" },
         ],
       });
-      // The page hears of it a moment later, and draws what it heard in the frame after that.
-      await page.until(`matchMedia("(prefers-color-scheme: dark)").matches === ${dark}`, "the colours of the system");
+      // The page hears of it a moment later, and draws what it heard in the frame after that. On a slow machine that moment
+      // can be long, so this waits until a board has the look that it should have by now.
+      await page.until(
+        `(() => {
+          if (matchMedia("(prefers-color-scheme: dark)").matches !== ${dark}) return false;
+          const board = document.querySelector("script[data-looks]")?.dataset;
+          if (!board) return true;
+          const chosen = localStorage.getItem("crew-theme-" + board.design);
+          return document.documentElement.dataset.look === (chosen || (${dark} ? board.looks.split(" ")[0] : "light"));
+        })()`,
+        "the colours of the system",
+      );
       await page.js("new Promise(done => requestAnimationFrame(() => setTimeout(done, 60)))");
     },
     picture: async (format = "png") =>
