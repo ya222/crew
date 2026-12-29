@@ -5,11 +5,14 @@
   <img src="docs/images/transit-light.webp" alt="The crew board as a transit map. Each of 12 agents is a colored line. Its work goes from there to the line of a reviewer, and joins the main line when it lands. Tasks that are waiting, ready, in progress, in review, and done are listed underneath.">
 </picture>
 
-crew keeps a team of coding agents on track in one GitHub repo. Agents claim tasks from a shared list, work
-in their own worktrees, and open a pull request for each task. Another agent or you review it, and it merges
-into main only when your check passes. You watch it happen on a live board, and you can stop any agent.
+**Give one coding agent a goal, and crew turns it into the lead of a whole team.** The lead plans the work, and the
+team does it at the same time instead of one thing after another. Agents claim tasks from a shared list, work in
+their own worktrees, and open a pull request for each task. Another agent or you review it, and it merges into main
+only when your check passes. You watch it all happen on a live board, and you can correct or stop any agent at any
+moment.
 
-**[Try the live demo](https://ya222.github.io/crew/)**
+**[Try the live demo](https://ya222.github.io/crew/)**, in which 12 helpers and 3 reviewers take an example project
+through a whole release. Jump to any moment, and see it on all six boards.
 
 - **One goal, a whole team.** You give one agent a goal. It plans the work, splits it into tasks, starts helpers and
   reviewers, and goes on until everything is done.
@@ -24,16 +27,20 @@ into main only when your check passes. You watch it happen on a live board, and 
 - **What you tested is what lands.** crew merges the latest main into the work first, and runs your check on the result.
 - **A board that shows who needs you.** It puts stopped agents, expired claims, and failed landings at the top, warns
   before time runs out, and keeps the full history of every task and agent. It comes in six designs.
-- **No duplicate work.** Only one agent can hold a task, for as long as the lead gave it.
+- **No duplicate work.** Only one agent can hold a task, for as long as the lead gave it, even if the whole team
+  reaches for it at once.
 - **No agent lost in the weeds.** Before an agent's time runs out, or when it goes quiet, crew asks the lead
   to give it more time or end it.
-- **No unreviewed code.** The lead decides who reviews each pull request: another agent, the lead itself, or you.
-  It also decides whether that agent may merge what it approves.
-- **No broken main.** Work lands one pull request at a time, after it's merged with main and passes your tests.
-- **Nothing to host.** crew is a Python program, a SQLite database, and a few pages of instructions for
-  agents, all copied into your project. It has no packages to install.
-- **Any agent.** An agent only needs a shell and the ability to read a Markdown file. crew has been tested
-  with Claude Code.
+- **No unreviewed code.** Every pull request gets a second pair of eyes, and never those of its author. The lead
+  decides whose: another agent, the lead itself, or you. It also decides whether that agent may merge what it approves.
+- **No broken main.** Work lands one pull request at a time, after it's merged with main and passes your tests. If
+  they fail, main stays exactly as it was.
+- **Nothing to host.** The whole system is one Python program, a SQLite database, and a few pages of instructions for
+  agents, all copied into your project. There is no server to run, no extra service to sign up for, and no package to
+  install.
+- **At home in Claude Code, open to any agent.** In Claude Code, news reaches every agent in the middle of its work, an
+  idle lead wakes up by itself, and an agent that you stop is halted. Any other agent can join the same team. It only
+  needs a shell and the ability to read a Markdown file. crew has been tested with Claude Code.
 
 ## Quickstart
 
@@ -64,16 +71,18 @@ You need the following, on Linux or macOS:
 
 4. Start a coding agent in your project and give it a goal:
 
-   > Read `.crew/AGENTS.md`. You are the lead. The goal is to add CSV import, with tests.
+   > Read `.crew/AGENTS.md`. You are the lead. The goal is version 2.0: invoices, search that forgives typos, and an
+   > import for catalogs of 200,000 products, all with tests.
 
-   The lead splits the goal into tasks, and starts helpers and reviewers. If your agent can't start others,
-   start each one yourself in its own session.
+   Think big. The lead splits the goal into tasks, starts helpers and reviewers, and works through it all with them.
+   If your agent can't start others, start each one yourself in its own session.
 
    To review the pull requests yourself, say so in the goal. The lead then sends you the address of each one.
 
 ## Six board designs
 
-Every design shows the same information, in light and in one to three dark looks. Switch between them at any time.
+These are six different ways to see a team, and not one board in six colors. Every design shows the same information,
+live, in light and in one to three dark looks. Switch between them at any time, and stay on the same task.
 
 | Lineage | Layers |
 | --- | --- |
@@ -81,9 +90,9 @@ Every design shows the same information, in light and in one to three dark looks
 | **Headquarters** | **Control tower** |
 | ![Headquarters: each agent is a pixel-art character, beside a tree of the project's tasks](docs/images/headquarters-light.webp) | ![Control tower, dark: tasks as flight strips in bays, with a chart of who is short of time or has gone quiet](docs/images/tower-dark.webp) |
 | **Transit** | **Classic** |
-| ![Transit in Subway black, one of its two dark looks: each agent is a colored line, and work goes from there to a reviewer's line and to main](docs/images/transit-dark.webp) | ![Classic: a plain board, with a timeline of every claim and a column for each state](docs/images/classic-light.webp) |
+| ![Transit in Subway black, one of its two dark looks: each agent is a colored line, and work goes from there to a reviewer's line and to main](docs/images/transit-dark.webp) | ![Classic: a board with a timeline of every claim and a column for each state](docs/images/classic-light.webp) |
 
-Transit is the default, and Classic is a plain board.
+Transit is the default. Classic has the most on one page: every agent with its timeline, and a column for each state.
 
 ## What the installer adds
 
@@ -117,9 +126,10 @@ Save the database first if you want to keep the latest tasks and history in Git.
 
 ## Watch and step in
 
-The board shows who is working on what, a timeline of every claim, each
-task by state, and the notes and the latest activity. Select a task or an agent to see its full history. The
-board is read-only and only reachable from your own machine.
+The board shows the whole project at a glance: who is working on what, a timeline of every claim, each task by state,
+and the notes and the latest activity. It follows the team as it works, without a reload. Select a task or an agent to
+see its full history, from the first claim to the commit on main. The board is read-only and only reachable from your
+own machine.
 
 A task in review shows who reviews it, or that it waits for a reviewer.
 
@@ -137,12 +147,12 @@ To open one design directly, add its name to the address, such as `/tower`. The 
 
 | Name | Look |
 | --- | --- |
-| `transit` | A transit map, with main as the trunk and each agent as a line. The default. |
-| `lineage` | One line from each goal through its subtasks to the agent on it |
+| `transit` | The project as a transit map, with main as the trunk and each agent as a line. The default. |
+| `lineage` | One line from each goal, through its subtasks, to the agent on it, its reviewer, and main |
 | `layers` | A stack: work that can start now on top, blocked work beneath what it waits for |
-| `headquarters` | Pixel-art characters and a task tree |
-| `tower` | Flight strips moving between bays |
-| `classic` | A plain board |
+| `headquarters` | Every agent as a pixel-art character of its own, beside a tree of the whole project |
+| `tower` | Flight strips moving between bays, and a scope that shows who needs you before anything goes wrong |
+| `classic` | The most on one page: a timeline of every claim, and a column for each state |
 
 To change the project's default, set `board` in `.crew/config.json` or pass `--board` to `install`. To
 change it for one run, use `.crew/crew board --design tower`.
@@ -153,7 +163,8 @@ length you enter. All designs share that choice.
 The board follows your system's light or dark setting until you choose a look in its header. Transit and
 Lineage have two dark looks, Layers has three, and the others have one. Each design remembers your choice.
 
-Sounds are off until you turn them on in the header. Each design has its own set, made from real recordings.
+You can also listen to your team: a landing, an expired claim, or the last task done each have a sound, so you can look
+away. Sounds are off until you turn them on in the header. Each design has its own set, made from real recordings.
 
 Agents that join without a name get one from a built-in set. By default these are computing pioneers, such
 as `ada` and `grace`. For cheerful names, such as `happy` and `snappy`, set `names` to `cheerful` in
@@ -170,7 +181,7 @@ To correct agents, stop them, or start them again, use the following commands:
 .crew/crew leave ada                             # release a dead agent's task or review
 ```
 
-Only you can resume. No agent can, not even the lead, so it has to ask you.
+You have the last word: only you can resume. No agent can, not even the lead, so it has to ask you.
 
 ## How it works
 
@@ -190,7 +201,8 @@ Only you can resume. No agent can, not even the lead, so it has to ask you.
   changes it with `crew edit`, crew tells whoever has it, a helper or a reviewer. What you or the lead post with
   `crew announce` goes to everyone. In Claude Code, this arrives after the agent's current step, and it keeps its task.
   Other agents see it when they run `crew show` or `crew read`.
-- **Giving up** a task with `crew release` hands it to the lead, with the reason. No helper can claim it until the
+- **Getting stuck doesn't hold up the team.** Giving up a task with `crew release` hands it to the lead, with the
+  reason, and the agent goes on with another. No helper can claim it until the
   lead has made it clearer, split it, or left it as it is, and runs `crew requeue`.
 - **Splitting** a task creates subtasks and releases it. The parent is ready again when they are done.
 - **Dependencies** are set with `crew add TITLE --after TASK` and changed with `crew after`. A task's
@@ -218,9 +230,11 @@ Only you can resume. No agent can, not even the lead, so it has to ask you.
 - **Tidying up** comes when every task is done. The lead runs `crew tidy`, which removes the worktrees of agents
   that have left, and deletes the branches whose commits are all on main, in your clone and on GitHub. A worktree
   with work that is nowhere else stays, and crew names it.
-- **The database is saved at the end**, by the lead, with `crew snapshot` and a pull request of its own. Until
+- **The history comes with the repo.** The database is saved at the end, by the lead, with `crew snapshot` and a pull
+  request of its own. In a fresh clone, a new team can go on from there. Until
   then, all agents use the ignored `live.db`, so a `git reset` or `git stash` cannot undo the team's state.
-- **Everything the team does** is recorded in the `events` table, which refuses updates and deletes.
+- **Everything the team does** is recorded in the `events` table, which refuses updates and deletes. You can ask it
+  anything: `.crew/crew sql "SELECT agent, COUNT(*) FROM landed GROUP BY agent"` tells you who landed how much.
 
 ## Limits
 
@@ -251,15 +265,18 @@ localhost.
 grep -o 'def test_[a-z_0-9]*' test_crew.py | cut -c5- | xargs -P 4 -I{} python3 test_crew.py CrewTest.{}
 ```
 
-The tests need no network and no GitHub account. The programs in `tools/fake_github` stand in for GitHub.
+The tests run the real commands against real Git repos, with agents that claim, review, and land at the same time. They
+need no network and no GitHub account. The programs in `tools/fake_github` stand in for GitHub. Every change to the code
+is tested on Linux and macOS, and all six boards in a real browser.
 
 ## Background
 
 crew is inspired by an experiment that Anthropic described in
 [Safely scaling multi-agent teams with Claude Fable 5.2](https://claude.dev/blog/safely-scaling-multi-agent-teams-with-fable-5-2/).
 In it, a lead and 999 helpers coordinated through Git and a shared database, and the lead created tables
-for announcements, assignments, notes, subtasks, and landed work. crew uses the same five tables, for teams
-small enough to run on one computer.
+for announcements, assignments, notes, subtasks, and landed work. crew brings that way of working to your own computer
+and your own repo. It uses the same five tables, together with reviewed pull requests, a check before every landing,
+and a live board.
 
 crew is an independent project. It isn't affiliated with or endorsed by Anthropic.
 
