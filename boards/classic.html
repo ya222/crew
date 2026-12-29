@@ -1229,7 +1229,7 @@
       }
 
       function drawBoard(task, missing) {
-        const shown = data.tasks.filter(t => matches(taskText(t)));
+        const shown = data.tasks.filter(foundTask);
         return h(
           "div",
           { class: "board", "data-key": "board" },
@@ -1347,10 +1347,7 @@
         const start = now - range,
           line = scale(start, now + CrewWords.ahead(data, range), trackWidth || innerWidth / 2);
         const claimsOf = agent => data.claims.filter(c => c.agent === agent.name && (c.end || now) > start),
-          team = data.agents.filter(
-            a =>
-              (a.active || claimsOf(a).length || open === a.name) && matches(a.name, ...tasksOf(a.name).map(taskText)),
-          ),
+          team = data.agents.filter(a => (a.active || claimsOf(a).length || open === a.name) && foundAgent(a)),
           names = team.map(a => a.name),
           helpers = [],
           reviewers = [];
@@ -1599,6 +1596,7 @@
       ];
 
       function drawActivity(missing) {
+        const pinned = data.announcements.slice(0, 3).filter(a => foundOrder(a.body));
         // Notes and announcements carry their text in their own tables, so they replace the bare events here.
         const feed = [
           ...data.events
@@ -1622,7 +1620,7 @@
             ]),
           ...data.announcements
             .slice(3)
-            .filter(a => matches(a.body))
+            .filter(a => foundOrder(a.body))
             .map(a => [a.at, 2e9 + a.id, () => orderRow(a)]),
         ]
           .sort((a, b) => b[0] - a[0] || b[1] - a[1])
@@ -1635,9 +1633,11 @@
             "div",
             { class: "list", "data-scroll": "activity" },
             missing ? h("div", { class: "item late" }, missing) : null,
-            data.announcements.slice(0, 3).map(orderRow),
+            pinned.map(orderRow),
             feed.map(f => f[2]()),
-            feed.length ? null : h("div", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
+            feed.length || (filterText() && pinned.length)
+              ? null
+              : h("div", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
           ),
         );
       }
@@ -1959,7 +1959,7 @@
             LABEL.claims,
             "claims",
             claims
-              .filter(c => matches(taskText(tasks.get(c.task)), outcomeOf(c)[1]))
+              .filter(foundClaim)
               .map(c =>
                 h(
                   "tr",
@@ -1977,7 +1977,7 @@
             LABEL.landed,
             "landed",
             landed
-              .filter(l => matches(taskText(tasks.get(l.task)), l.summary, l.commit_sha))
+              .filter(foundLanding)
               .map(l =>
                 h(
                   "div",

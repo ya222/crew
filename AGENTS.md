@@ -47,7 +47,8 @@ the rest of this repo.
   `data` from one answer to the next, so if a page adds something to a row, it must work that out again on every draw.
   And a row is replaced when it changes, so if a page keeps something between draws, such as a layout, it must take the
   rows in it from the latest state.
-- A page asks `foundEvent` and `foundNote` in `common.js` what the filter finds, before it cuts a list short.
+- `common.js` alone decides what the filter finds: `foundTask`, `foundAgent`, and the others there. A page only hides or
+  dims the rest, and asks before it cuts a list short.
 - `words.js` also decides which problems are open and how a claim stands, by the same rules as `lead_news` in
   `crew`. If you change one, change the other.
 - Agents write the titles, notes, and reasons, so treat them as untrusted. Put them in a page only as text nodes,

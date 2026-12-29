@@ -2010,7 +2010,7 @@
       }
 
       function drawBoard(task, missing) {
-        const shown = data.tasks.filter(t => matches(taskText(t)));
+        const shown = data.tasks.filter(foundTask);
         return h(
           "div",
           { class: "board", "data-key": "view-board" },
@@ -2170,7 +2170,7 @@
           "data-line": [...names, author].join(" "),
           "data-task": task,
           style: lineOf(author).style,
-          class: matches(...names, taskText(tasks.get(task))) && (!lit || lit.has(task)) ? "" : "off",
+          class: foundWork(task, ...names) && (!lit || lit.has(task)) ? "" : "off",
         });
 
         for (const c of data.claims.filter(isSeen)) {
@@ -2284,7 +2284,7 @@
             stop = agent.active && stopFor(agent.name),
             doing = condition(agent),
             last = lastClaim(agent.name),
-            on = held.length ? held.some(t => matches(agent.name, taskText(t))) : matches(agent.name);
+            on = foundAgent(agent);
           const born = Math.max(X(agent.joined_at), gutter),
             until = agent.active ? nowX : last ? X(last.end) : born;
           for (let k = 0; k < counts[i]; k++)
@@ -2301,7 +2301,7 @@
             h(
               "a",
               {
-                class: `bullet${look}`,
+                class: `bullet${look}${on ? "" : " off"}`,
                 style: { ...style, top: middle - 12 },
                 href: agentHref(agent.name),
                 "aria-label": agent.name,
@@ -2894,6 +2894,7 @@
       const byTime = (a, b) => b[0] - a[0] || b[1] - a[1];
 
       function drawActivity(missing) {
+        const pinned = data.announcements.slice(0, 3).filter(a => foundOrder(a.body));
         // Notes and announcements carry their text in their own tables, so they replace the bare events here.
         const feed = [
           ...data.events
@@ -2905,7 +2906,7 @@
             .map(n => [n.at, 1e9 + n.id, () => noteRow(n)]),
           ...data.announcements
             .slice(3)
-            .filter(a => matches(a.body))
+            .filter(a => foundOrder(a.body))
             .map(a => [a.at, 2e9 + a.id, () => orderRow(a)]),
         ]
           .sort(byTime)
@@ -2918,9 +2919,11 @@
             "div",
             { class: "list", "data-scroll": "activity" },
             missing ? h("div", { class: "empty wrong" }, missing) : null,
-            data.announcements.slice(0, 3).map(orderRow),
+            pinned.map(orderRow),
             feed.map(f => f[2]()),
-            feed.length ? null : h("div", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
+            feed.length || (filterText() && pinned.length)
+              ? null
+              : h("div", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
           ),
         );
       }
@@ -3180,7 +3183,7 @@
         const length = c => (c.end || now) - c.start,
           area = agent.assigned && tasks.get(agent.assigned);
         const longest = Math.max(1, ...claims.map(length));
-        const seen = claims.filter(c => matches(taskText(tasks.get(c.task)))),
+        const seen = claims.filter(foundClaim),
           claim = task && CrewWords.claim(task, data);
 
         return h(
@@ -3360,7 +3363,7 @@
             low = b - D,
             live = c.outcome === "live",
             line = lineOf(writerOf(c)),
-            off = matches(taskText(t)) ? "" : " off",
+            off = foundClaim(c) ? "" : " off",
             body = [];
           // How the work came back or got to main, or else who reviews it.
           const after = c.outcome === "submit" ? x => x.task === c.task && x.start >= c.end : x => x.before === c,

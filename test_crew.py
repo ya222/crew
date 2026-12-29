@@ -1992,6 +1992,14 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
             self.assertEqual(wrong_words(page.replace("<body>", '<body><p title="Last seen">Full history</p><i>Notes</i>'), shared),
                              ["Last seen", "Notes"])
 
+    def test_boards_leave_the_filter_to_common_js(self):
+        """What the filter finds is the same in every design only if no design has a rule of its own."""
+        for board in (SOURCE / "boards").glob("*.html"):
+            page = board.read_text()
+            self.assertEqual(re.findall(r"(?<![.\w])(?:matches|taskText)\b", page), [], board.name)
+            self.assertLessEqual({"foundTask", "foundAgent", "foundEvent", "foundNote", "foundOrder", "foundClaim"},
+                                 set(re.findall(r"\bfound[A-Z]\w+", page)), board.name)
+
     def test_board_serves_live_state(self):
         for title in ("big", "stuck"):
             self.crew("add", title)

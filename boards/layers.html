@@ -2002,7 +2002,7 @@
         });
         for (const place of p.all) {
           const name = place.tasks[0].id,
-            dim = !place.tasks.some(t => matches(taskText(t)));
+            dim = !place.tasks.some(foundTask);
           // The pale ground reaches beneath everything the task waits for. Only the box on it is sized by its count.
           for (const [a, b] of place.runs)
             for (let c = a; c <= b; c++) {
@@ -2251,7 +2251,7 @@
           out.push(
             h(
               "div",
-              { class: `aside${matches(taskText(only)) ? "" : " off"}`, "data-key": `aside-${only.id}`, style },
+              { class: `aside${foundTask(only) ? "" : " off"}`, "data-key": `aside-${only.id}`, style },
               lines.filter(l => (left -= l.rows * 14) >= 0).map(l => h("div", {}, l.node)),
             ),
           );
@@ -2544,7 +2544,7 @@
         return h(
           "div",
           {
-            class: `box ${t.state}${inReview(t) && !t.owner ? " untaken" : ""} s${Math.min(6, steps.get(t.id) || 0)}${matches(taskText(t)) ? "" : " off"}`,
+            class: `box ${t.state}${inReview(t) && !t.owner ? " untaken" : ""} s${Math.min(6, steps.get(t.id) || 0)}${foundTask(t) ? "" : " off"}`,
             "data-key": `${prefix}-${t.id}`,
             style: { left: x, top: y, width: w, height: tall, "--in": inset, "--sub": sub, "--line": line },
           },
@@ -2612,7 +2612,7 @@
       }
       function drawListing({ item, x, y, w, h: tall }, place, more) {
         const list = item.listing.map(i => i.task),
-          seen = filterText() ? list.filter(t => matches(taskText(t))) : list,
+          seen = list.filter(foundTask),
           state = place.row ? "waiting" : "ready";
         return h(
           "div",
@@ -2786,7 +2786,7 @@
       function drawBoard(missing) {
         const open = data.tasks.filter(t => t.state !== "done"),
           finished = data.tasks
-            .filter(t => t.state === "done" && matches(taskText(t)))
+            .filter(t => t.state === "done" && foundTask(t))
             .sort((a, b) => b.since - a.since || b.id - a.id),
           done = data.tasks.length - open.length,
           landed = new Set(data.landed.map(l => l.task));
@@ -2954,7 +2954,7 @@
                       return h(
                         "tr",
                         {
-                          class: `${agent.active ? "" : "gone"}${matches(agent.name, ...holding.map(taskText)) ? "" : " off"}`,
+                          class: `${agent.active ? "" : "gone"}${foundAgent(agent) ? "" : " off"}`,
                           "data-key": `a-${agent.name}`,
                         },
                         h(
@@ -3049,7 +3049,7 @@
             .filter(e => e.action !== "note" && e.action !== "announce" && foundEvent(e))
             .map(e => [e.at, e.id, () => eventRow(e)]),
           ...data.announcements
-            .filter(a => matches(a.body))
+            .filter(a => foundOrder(a.body))
             .map(a => [
               a.at,
               1e9 + a.id,
@@ -3410,7 +3410,7 @@
         const length = c => (c.end || now) - c.start,
           area = agent.assigned && tasks.get(agent.assigned),
           longest = Math.max(1, ...claims.map(length));
-        const seen = claims.filter(c => matches(taskText(tasks.get(c.task))));
+        const seen = claims.filter(foundClaim);
         const col = (width, label) => h("th", { scope: "col", style: width ? { width } : null }, label);
 
         return h(
@@ -3612,7 +3612,7 @@
             h(
               "div",
               {
-                class: `span o-${lookOf(c)}${matches(taskText(t)) ? "" : " off"}`,
+                class: `span o-${lookOf(c)}${foundClaim(c) ? "" : " off"}`,
                 "data-key": `s-${c.task}-${c.start}`,
                 style: { left: a, width: w },
               },

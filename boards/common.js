@@ -145,10 +145,33 @@ const taskText = t =>
     .map(p => p.title)
     .join(" ")}`;
 
-// Whether the filter finds an event or a note: in what the board says about it, or in the task that it is about.
-const aboutTask = id => (tasks.has(id) ? taskText(tasks.get(id)) : "");
-const foundEvent = e => matches(CrewWords.eventText(e, tasks), e.detail, aboutTask(e.task));
-const foundNote = n => matches(n.agent, n.body, aboutTask(n.task));
+// What the filter finds, for every design. A design only decides whether to hide or to dim the rest, so that the same words
+// find the same everywhere. If something else can be filtered, its rule belongs here too. Without a filter, all is found.
+//
+//   foundTask     By its number, title, author, owner, state, branch and pull request, and by what it is part of.
+//   foundAgent    By its name, its role, how it is doing, and what finds a task that it has.
+//   foundWork     Something about a task, such as a part of a timeline: by what finds the task, and by more words.
+//   foundClaim, foundLanding                A claim or a review, and a landing: also by how it ended, its summary and commit.
+//   foundEvent, foundNote, foundOrder       By what the board says, and by the title and people of the task that it is about.
+const about = id => (tasks.has(id) ? taskText(tasks.get(id)) : "");
+const taskWords = t =>
+  [taskText(t), STATE[t.state], stateText(t), returnedOf(t) && LABEL.returned, t.branch, t.pr && `PR ${t.pr}`]
+    .filter(Boolean)
+    .join(" ");
+const foundWork = (id, ...more) => !filterText() || matches(tasks.has(id) ? taskWords(tasks.get(id)) : "", ...more);
+const foundTask = t => foundWork(t.id);
+const foundAgent = a =>
+  !filterText() ||
+  matches(a.name, CrewWords.roles[a.role] || "", CrewWords.agent[condition(a)], ...tasksOf(a.name).map(taskWords));
+const foundLanding = l => foundWork(l.task, l.agent, l.reviewer, l.summary, l.commit_sha);
+function foundClaim(c) {
+  if (!filterText()) return true;
+  const landing = landingOf(c);
+  return foundWork(c.task, c.agent, writerOf(c), OUTCOME[endOf(c)], landing?.summary, landing?.commit_sha);
+}
+const foundEvent = e => !filterText() || matches(CrewWords.eventText(e, tasks), e.detail, about(e.task));
+const foundNote = n => !filterText() || matches(n.agent, n.body, about(n.task));
+const foundOrder = text => matches(LABEL.everyone, text); // An announcement.
 
 // What is open, from the address: { task }, { agent }, { missing } with a sentence about a task that does not exist, or {}.
 

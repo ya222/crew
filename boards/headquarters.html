@@ -1212,7 +1212,7 @@
       .sign .crest {
         --s: 1;
       }
-      .gate .off {
+      :is(.gate, .road) .off {
         opacity: 0.22;
       }
       .loose .stop::after {
@@ -3360,7 +3360,7 @@
         const team = data.agents.filter(
           a => a.active || data.claims.some(c => c.agent === a.name && (c.end || now) > r.start),
         );
-        const shown = team.filter(a => matches(a.name) || tasksOf(a.name).some(t => matches(taskText(t))));
+        const shown = team.filter(foundAgent);
         const first = shown.find(isReviewer),
           queue = queueText(t => ids([t.id]));
         $("crew").classList.toggle("many", shown.length > 12);
@@ -3475,7 +3475,7 @@
         const packed = data.tasks.length > 110 || (open && innerHeight < 900 && windowWidth > 1000),
           numbered = !packed && data.tasks.length <= 70 && (windowWidth > 1420 || windowWidth <= 1000),
           worked = agent && !isBoss(agent) && new Set(data.claims.filter(c => c.agent === agent).map(c => c.task));
-        const faded = t => (worked ? !worked.has(t.id) : filterText() && !matches(taskText(t))),
+        const faded = t => (worked ? !worked.has(t.id) : !foundTask(t)),
           awaited = new Set(task ? outside(task) : []);
         const tile = (t, small) => {
           const manned = isActive(t) && t.owner,
@@ -3566,7 +3566,7 @@
               { class: "road", "data-key": `road-${t.id}` },
               h(
                 "div",
-                { class: "goal" },
+                { class: `goal${[t, ...all].every(faded) ? " off" : ""}` }, // It also names what a task below it is part of.
                 crest(t),
                 h("a", { class: "cut", href: taskHref(t.id), "data-tip": t.title }, t.title),
                 h(
@@ -3587,6 +3587,7 @@
                     "a",
                     {
                       href: taskHref(t.id),
+                      class: faded(t) ? "off" : null,
                       tabindex: "-1",
                       "aria-hidden": "true",
                       "data-tip": `#${t.id} ${t.title}\nThe castle is built as subtasks are done and flies its flag when the goal is done. ${CrewWords.share(all.filter(k => k.state === "done").length, all.length)} done.`,
@@ -3635,7 +3636,7 @@
       function drawColumn([title, look, states, none]) {
         // An expired task that something still holds back is not ready for anyone.
         const place = t => (t.state === "expired" && t.waiting_for.length ? "waiting" : t.state);
-        let list = data.tasks.filter(t => states.includes(place(t)) && matches(taskText(t)));
+        let list = data.tasks.filter(t => states.includes(place(t)) && foundTask(t));
         const total = list.length;
         list.sort(byUrgency);
         if (look === "done") list = list.slice(0, DONE_LIMIT);
@@ -3803,15 +3804,17 @@
       function drawLog() {
         const notes = data.notes.filter(foundNote);
         const events = data.events.filter(foundEvent).sort(newest);
-        const orders = data.announcements.map(a =>
-          h(
-            "li",
-            { class: "order", "data-key": `a${a.id}` },
-            mark("ready", "note"),
-            h("div", {}, h("b", {}, `${LABEL.everyone}: `), a.body),
-            h("span", { class: "age" }, ago(a.at)),
-          ),
-        );
+        const orders = data.announcements
+          .filter(a => foundOrder(a.body))
+          .map(a =>
+            h(
+              "li",
+              { class: "order", "data-key": `a${a.id}` },
+              mark("ready", "note"),
+              h("div", {}, h("b", {}, `${LABEL.everyone}: `), a.body),
+              h("span", { class: "age" }, ago(a.at)),
+            ),
+          );
         fill($("log"), [
           panel(
             LABEL.notes,
@@ -4147,7 +4150,7 @@
                 h(
                   "div",
                   { class: "scroll" },
-                  landed.length
+                  landed.some(foundLanding)
                     ? h(
                         "table",
                         {},
@@ -4165,25 +4168,27 @@
                         h(
                           "tbody",
                           {},
-                          landed.map(l =>
-                            h(
-                              "tr",
-                              { "data-key": `l${l.id}` },
-                              h("td", {}, commitLink(l)),
+                          landed
+                            .filter(foundLanding)
+                            .map(l =>
                               h(
-                                "td",
-                                { class: "cut" },
-                                taskLink(tasks.get(l.task)),
-                                l.summary === tasks.get(l.task).title
-                                  ? null
-                                  : h("span", { class: "dim" }, `: ${l.summary}`),
+                                "tr",
+                                { "data-key": `l${l.id}` },
+                                h("td", {}, commitLink(l)),
+                                h(
+                                  "td",
+                                  { class: "cut" },
+                                  taskLink(tasks.get(l.task)),
+                                  l.summary === tasks.get(l.task).title
+                                    ? null
+                                    : h("span", { class: "dim" }, `: ${l.summary}`),
+                                ),
+                                h("td", { class: "num" }, when(l.at)),
                               ),
-                              h("td", { class: "num" }, when(l.at)),
                             ),
-                          ),
                         ),
                       )
-                    : h("p", { class: "empty" }, NONE.landed),
+                    : h("p", { class: "empty" }, landed.length ? NONE.match : NONE.landed),
                 ),
                 "grow",
               ),
@@ -4202,7 +4207,8 @@
           r = reviews.length > 0 && ruler(reviews[0].start - 60, now + 60, 10),
           reviewed = figuresOf(self).reviewed;
         const past = record("agent", name);
-        const said = past.events.filter(e => e.action === "announce");
+        const said = past.events.filter(e => e.action === "announce"),
+          told = said.filter(e => foundOrder(e.detail));
         // An incomplete record would give wrong numbers, so there are none until it is complete.
         const given = action => past.full && past.events.filter(e => e.action === action).length;
         return [
@@ -4259,7 +4265,8 @@
                   "ul",
                   { class: "scroll feed" },
                   remark(past, said, "No announcements yet."),
-                  said.map(e =>
+                  said.length > 0 && !told.length && h("li", { class: "empty" }, NONE.match),
+                  told.map(e =>
                     h(
                       "li",
                       { "data-key": `a${e.id}` },
@@ -4280,6 +4287,7 @@
       }
 
       function claimPanel(claims, first) {
+        const found = first === "task" ? claims.filter(foundClaim) : claims;
         const longest = Math.max(...claims.map(c => (c.end || now) - c.start), 1);
         const table = () =>
           h(
@@ -4301,7 +4309,7 @@
             h(
               "tbody",
               {},
-              claims.map(c =>
+              found.map(c =>
                 h(
                   "tr",
                   { "data-key": `${c.agent}-${c.task}-${c.start}` },
@@ -4338,7 +4346,11 @@
           LABEL.claims,
           claims.length,
           "claims",
-          h("div", { class: "scroll" }, claims.length ? table() : h("p", { class: "empty" }, NONE.claims)),
+          h(
+            "div",
+            { class: "scroll" },
+            found.length ? table() : h("p", { class: "empty" }, claims.length ? NONE.match : NONE.claims),
+          ),
         );
       }
 

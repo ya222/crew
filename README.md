@@ -112,8 +112,12 @@ A task in review shows who reviews it, or that it waits for a reviewer.
 Stops, expired claims, and failed landings stay at the top until they are resolved. A task in progress says
 when its agent was last active, and warns when the claim is about to expire or the agent has gone quiet.
 
-The filter finds tasks, agents, notes, and activity by any word that the board shows about them, and by the task
-that they belong to. It works the same in every design.
+The filter finds the same in every design:
+
+- Tasks, by number, title, author, owner, state, branch, or pull request, and by the title of what they're part of
+- Agents, by name, role, or how they're doing, and by the tasks that they have
+- Claims and landings, by their task, their people, and how they ended
+- Notes, activity, and announcements, by what they say, and by the title and people of their task
 
 To open one design directly, add its name to the address, such as `/tower`. The names are as follows:
 

@@ -1070,6 +1070,41 @@ async function main() {
           }`),
         ),
       );
+      // The same words must find the same tasks and agents in all designs. Some hide what they do not find, and others dim it.
+      await attempt("the filter finds the same tasks and agents as in every design", () =>
+        page.js(
+          madeUp(`const field = document.getElementById("filter");
+          const tasks = [
+            task(1, "Import orders", "waiting", { waiting_for: [2] }),
+            task(2, "Parse the file", "claimed", { parent: 1, owner: "ada", branch: "crew/2-parse", lease_until: now + 1500 }),
+            task(3, "Round the tax", "review", { owner: "lin", author: "ada", branch: "crew/3-tax", pr: 41 }),
+            task(4, "Sort the shops", "review", { author: "ada", branch: "crew/4-sort", pr: 42 }),
+            task(5, "Show a banner", "ready"),
+            task(6, "Send the mail", "waiting", { owner: "lead" }),
+            task(7, "Print the bill", "done", { owner: "ada", author: "ada", branch: "crew/7-print", pr: 40 }) ];
+          const dimmed = ".off, .quiet, .faded, .out, .unlit";
+          const found = kind => [...new Set([...document.querySelectorAll('a[href^="#' + kind + '-"]')]
+            .filter(node => node.checkVisibility() && !node.closest(dimmed)).map(node => node.hash.split("-")[1]))].sort().join();
+          for (const [words, ids] of [["in progress", "2"], ["ready", "5"], ["waiting for the lead", "6"], ["waiting for a reviewer", "4"],
+            ["in review", "3,4"], ["crew/3-tax", "3"], ["pr 42", "4"], ["#5", "5"], ["import orders", "1,2"], ["lin", "3"], ["zzzz", ""]]) {
+            field.value = words;
+            show(tasks, { agents: [] });
+            // What is found names its parent, #1. And #4 is also in the line of what waits for a reviewer, which is no list.
+            const got = found("task").split(",").filter(id => ids.includes(id) || !(id === "4" || (id === "1" && ids))).join();
+            if (got !== ids) throw new Error(words + ": tasks " + got + ", not " + ids);
+          }
+          const team = real.agents.filter(a => ["ada", "lin"].includes(a.name)).map(a => ({ ...a, assigned: null }));
+          for (const [words, names] of [["working", "ada"], ["reviewing", "lin"], ["round the tax", "lin"], ["zzzz", ""]]) {
+            field.value = words;
+            show(tasks.slice(1, 3).map(t => ({ ...t, parent: null, author: "kay" })), { agents: team });
+            const got = found("agent").split(",").filter(who => who !== "kay").join(); // Who wrote it is in the row of its reviewer.
+            if (got !== names) throw new Error(words + ": agents " + got + ", not " + names);
+          }
+          field.value = "zzzz";
+          show(tasks, { announcements: [{ id: 2, at: now - 40, body: "The latest order" }, { id: 1, at: now - 50, body: "Another order" }] });
+          if (document.body.innerText.includes("Another order")) throw new Error("shows an announcement that has nothing to do with it");`),
+        ),
+      );
       await open("#agent-ada");
       await attempt("a filter that finds nothing says so on the page of an agent", async () => {
         await page.js(

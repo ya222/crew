@@ -2590,8 +2590,6 @@
           f = Math.floor(i);
         return x[f] + ((x[f + 1] ?? x[f]) - x[f]) * (i - f);
       };
-      // What the filter looks for in the task of an event, a note or a claim, if it has one.
-      const about = id => (id ? taskText(tasks.get(id)) : "");
 
       const agentLink = (name, key, plate = "") =>
         h("a", { class: `name ${plate}`, href: agentHref(name), "data-key": key }, name);
@@ -2806,7 +2804,7 @@
         const shown = data.agents
           .map(a => ({ a, claims: data.claims.filter(c => isSeen(c) && host(c) === a.name), held: tasksOf(a.name) }))
           .filter(({ a, claims }) => a.active || claims.length)
-          .filter(({ a, held }) => matches(a.name, agentState(a)[1], ...held.map(taskText)));
+          .filter(({ a }) => foundAgent(a));
         const tops = new Map(),
           reviewers = shown.findIndex(({ a }) => isReviewer(a));
         let end = 18;
@@ -3004,7 +3002,7 @@
       }
 
       function drawBays(open) {
-        const shown = data.tasks.filter(t => matches(taskText(t), STATE[t.state]));
+        const shown = data.tasks.filter(foundTask);
         return BAYS.map(([look, states]) => {
           let list = shown.filter(t => states.includes(bayState(t)));
           const total = list.length;
@@ -3592,7 +3590,7 @@
                   over = f.to[0] > R && !f.lane ? (R - f.x) / (f.to[0] - f.x) : 1;
                 return s(
                   "g",
-                  { "data-key": `y-${f.a.name}`, class: matches(f.a.name, taskText(f.t)) ? null : "faded" },
+                  { "data-key": `y-${f.a.name}`, class: foundWork(f.t.id, f.a.name) ? null : "faded" },
                   f.lane
                     ? null
                     : f.paths.map(([a, b], i) => [
@@ -3613,7 +3611,7 @@
                 "a",
                 {
                   href: agentHref(f.a.name),
-                  class: matches(f.a.name, taskText(f.t)) ? null : "faded",
+                  class: foundWork(f.t.id, f.a.name) ? null : "faded",
                   "data-key": `p-${f.a.name}`,
                   "aria-label": `${f.a.name}, #${f.t.id}, ${f.stand.full}, held for ${span(f.age)}`,
                   "data-tip": `${f.a.name}${stop ? ", stopped" : ""}\n#${f.t.id} ${f.t.title}\n${f.stand.full}\nHeld for ${span(f.age)}`,
@@ -3691,6 +3689,7 @@
       const orderEntry = a => entry(`o-${a.id}`, a.at, "order", [h("b", {}, `${LABEL.everyone}: `), a.body], "order");
 
       function drawLog(missing) {
+        const pinned = data.announcements.slice(0, 3).filter(a => foundOrder(a.body));
         // Notes carry their text in their own table, so they replace the bare "note" events here.
         const feed = [
           ...data.events
@@ -3715,7 +3714,7 @@
             })),
           ...data.announcements
             .slice(3)
-            .filter(a => matches(a.body))
+            .filter(a => foundOrder(a.body))
             .map(a => ({ at: a.at, order: 2e9 + a.id, node: () => orderEntry(a) })),
         ]
           .sort((a, b) => b.at - a.at || b.order - a.order)
@@ -3728,9 +3727,11 @@
             "div",
             { class: "scroll", "data-scroll": "log" },
             missing ? h("p", { class: "empty" }, missing) : null,
-            data.announcements.slice(0, 3).map(orderEntry),
+            pinned.map(orderEntry),
             feed.map(f => f.node()),
-            feed.length ? null : h("p", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
+            feed.length || (filterText() && pinned.length)
+              ? null
+              : h("p", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
           ),
         );
       }
@@ -4022,12 +4023,10 @@
           done = helper ? own.done : ended("land", "return");
         const busy = all.reduce((sum, c) => sum + length(c), 0),
           most = Math.max(1, mid, ...all.map(length));
-        const shown = all.filter(c =>
-          matches(about(c.task), outcome(c)[1], c.landed ? `${c.landed.commit_sha} ${c.landed.summary}` : ""),
-        );
+        const shown = all.filter(foundClaim);
         const notes = p.notes.filter(foundNote);
-        const told = a ? [] : p.events.filter(e => e.action === "announce" && matches(e.detail));
-        const added = data.tasks.filter(k => k.created_by === name && matches(about(k.id), STATE[k.state])).reverse();
+        const told = a ? [] : p.events.filter(e => e.action === "announce" && foundOrder(e.detail));
+        const added = data.tasks.filter(k => k.created_by === name && foundTask(k)).reverse();
         const events = withNotes(p).filter(foundEvent);
 
         const first = a ? Math.min(a.joined_at, ...all.map(c => c.start)) : 0,
@@ -4467,7 +4466,7 @@
                   "a",
                   {
                     ...linkTo(x),
-                    class: `arc ${x.kind === "land" ? "" : "review"}${matches(about(x.task), x.from) ? "" : " faded"}`,
+                    class: `arc ${x.kind === "land" ? "" : "review"}${foundWork(x.task, x.from) ? "" : " faded"}`,
                     "data-key": `w-${x.kind}-${x.task}-${x.start}`,
                   },
                   spot(x.kind === "land" ? "done" : "returned", px(x.end) + 9, B + 12.5, 7),
@@ -4479,7 +4478,7 @@
                 "a",
                 {
                   ...linkTo(x),
-                  class: `arc review${matches(about(x.task), x.to) ? "" : " faded"}`,
+                  class: `arc review${foundWork(x.task, x.to) ? "" : " faded"}`,
                   "data-key": `w-${x.task}-${x.start}`,
                 },
                 line("drop", x0, B + 12.5, x1, B + 12.5),
@@ -4500,7 +4499,7 @@
               return s(
                 "a",
                 {
-                  class: `arc ${lookIn(c)}${matches(about(k.id), word) ? "" : " faded"}`,
+                  class: `arc ${lookIn(c)}${foundClaim(c) ? "" : " faded"}`,
                   href: taskHref(k.id),
                   "data-key": `f-${c.task}-${c.start}`,
                   "aria-label": claimText(c, ", "),

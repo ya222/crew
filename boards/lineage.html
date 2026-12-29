@@ -1995,7 +1995,7 @@
           return h(
             "a",
             {
-              class: `${look}${isReviewer(agent) ? " reviewer" : ""}${matches(agent.name, ...held.map(taskText)) ? "" : " out"}`,
+              class: `${look}${isReviewer(agent) ? " reviewer" : ""}${foundAgent(agent) ? "" : " out"}`,
               href: agentHref(agent.name),
               "data-key": `team-${agent.name}`,
               "data-agent": agent.name,
@@ -2050,7 +2050,7 @@
       function goals() {
         const word = filterText(),
           hit = word
-            ? new Set(data.tasks.filter(t => matches(taskText(t))).flatMap(t => [t.id, ...parentsOf(t).map(p => p.id)]))
+            ? new Set(data.tasks.filter(foundTask).flatMap(t => [t.id, ...parentsOf(t).map(p => p.id)]))
             : null;
         const keep = hit ? t => hit.has(t.id) : isOpen;
         return data.tasks.filter(t => !t.parent && keep(t)).map(t => branchOf(t, 1, keep));
@@ -2796,7 +2796,7 @@
         return h(
           "div",
           {
-            class: `task ${t.state}${filterText() && !matches(taskText(t)) ? " quiet" : ""}${r.tall && n.wrap ? " wrapped" : ""}${here ? " here" : ""}`,
+            class: `task ${t.state}${!foundTask(t) ? " quiet" : ""}${r.tall && n.wrap ? " wrapped" : ""}${here ? " here" : ""}`,
             "data-key": `t-${t.id}`,
             "data-waits": links.map(l => l.id).join(" ") || null,
             style: { left: x, top: r.mid - 9 - r.y, width: Math.round(end - x) },
@@ -3082,7 +3082,7 @@
         const facts = new Map(data.landed.map(l => [l.task, l])),
           ways = new Map(passed.filter(x => x.kind === "land").map(x => [x.task, x])),
           all = data.tasks
-            .filter(t => t.state === "done" && matches(taskText(t)))
+            .filter(t => t.state === "done" && foundTask(t))
             .sort((a, b) => b.since - a.since || b.id - a.id),
           landed = data.landed.filter(l => l.at > now - range).length;
         let last = null;
@@ -3238,7 +3238,7 @@
             .filter(foundNote)
             .slice(0, 300)
             .map(n => [n.at, () => noteRow(n)]),
-          ...data.announcements.filter(a => matches(a.body)).map(a => [a.at, () => orderRow(a)]),
+          ...data.announcements.filter(a => foundOrder(a.body)).map(a => [a.at, () => orderRow(a)]),
         ]
           .sort((a, b) => b[0] - a[0])
           .slice(0, 150);
@@ -3248,7 +3248,7 @@
         const free = data.agents
           .filter(a => {
             const t = taskOf(a.name);
-            return !isReviewer(a) && !(t && isActive(t)) && a.active && matches(a.name);
+            return !isReviewer(a) && !(t && isActive(t)) && a.active && foundAgent(a);
           })
           .sort(
             (a, b) =>
@@ -3795,7 +3795,7 @@
         const look = condition(agent),
           bad = look === "stopped" || look === "expired";
         const longest = Math.max(1, ...claims.map(length)),
-          seen = claims.filter(c => matches(taskText(tasks.get(c.task)))),
+          seen = claims.filter(foundClaim),
           up = task ? parentsOf(task) : [];
         return h(
           "article",
@@ -4017,7 +4017,7 @@
           );
         }
         const topOf = c => placed.get(c).row.top + placed.get(c).level * H + H / 2,
-          offOf = task => (matches(taskText(tasks.get(task))) ? null : ".25");
+          offOf = task => (foundWork(task) ? null : ".25");
         let last = -99;
         for (const c of seen) {
           const t = tasks.get(c.task),
