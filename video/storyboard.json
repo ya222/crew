@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "title": "crew launch video", "durationSec": 51, "note": "The times of the scenes are before the cut of 1 s between 17.5 and 20 s, see src/timing.ts", "fps": 60, "width": 1920, "height": 1080, "bpm": 120,
+    "narrativeStructure": "montage-focus", "publishing": "LinkedIn feed, muted autoplay, so every claim is a burned-in caption",
+    "direction": "Night line: one metro line through a quiet, charcoal metro map, and every board is a station on it",
+    "fonts": { "display": { "family": "Overpass", "weights": ["800"] }, "body": { "family": "JetBrains Mono", "weights": ["400"] } },
+    "colors": { "background": "#0f0f11", "surface": "#17171a", "primary": "#f6f4ef", "muted": "#a5a29b", "accent": "#4d8dff", "highlight": "#ffd23f" }
+  },
+  "voice": { "enabled": false },
+  "scenes": [
+    { "id": "goal", "act": "hook", "startSec": 0, "durationSec": 4, "caption": ["Give one agent a goal."], "beats": [0.3],
+      "purpose": "One person, one prompt", "elements": "Empty Transit board, blurred at 14%, behind a prompt box that types the goal at 44 characters a second",
+      "camera": "Push from 1.00 to 1.06", "transitionOut": "Enter: the box itself shrinks into the first station" },
+    { "id": "crew", "act": "reveal", "startSec": 4, "durationSec": 2, "caption": ["Get a whole crew."], "beats": [4.35],
+      "joins": [4.35, 4.505, 4.641, 4.761, 4.867, 4.96, 5.042, 5.114, 5.177, 5.233, 5.282, 5.325],
+      "purpose": "The prompt becomes a team", "elements": "The prompt box shrinks into a station at the left. 12 coloured lines leave it one by one, one note each, and run along the 12 rows of the Transit board, which then lights up under them" },
+    { "id": "transit", "act": "showcase", "startSec": 6, "durationSec": 6, "caption": ["One leads.", "The rest build in parallel."], "beats": [6.1, 7],
+      "looks": ["light", "bone", "black"], "color": "#1c63e6", "label": "Transit", "purpose": "Parallel work", "camera": "Wide, then along the lines, then to main, where the first landing joins at 11.0 s" },
+    { "id": "classic", "act": "showcase", "startSec": 12, "durationSec": 4, "caption": ["Not reviewed and tested?", "Not on main."], "beats": [12.1, 13.5],
+      "looks": ["light", "dark"], "color": "#df6a1c", "label": "Classic", "purpose": "The check guards main", "camera": "Snaps to the red banner as the check fails at 13.0 s, then pulls back" },
+    { "id": "lineage", "act": "showcase", "startSec": 16, "durationSec": 6, "caption": ["An agent goes silent?", "The next one takes over."], "beats": [16.1, 20],
+      "looks": ["light", "watch", "negative"], "lookFrom": [16, 17.5, 20], "color": "#2fa9df", "label": "Lineage", "purpose": "Work outlives its agent", "camera": "Dives to task 24, which expires at 17.5 s and is taken over at 20.0 s" },
+    { "id": "tower", "act": "showcase", "startSec": 22, "durationSec": 4, "caption": ["Step in whenever you like."], "beats": [22.1],
+      "looks": ["light", "dark"], "color": "#e5b800", "label": "Control tower", "purpose": "A human is in charge", "camera": "Snaps to the stop at 23.0 s. Then everything freezes, and 24.6 to 26.0 s is silent" },
+    { "id": "layers", "act": "showcase", "startSec": 26, "durationSec": 8, "caption": ["Every task waits its turn.", "Then it all opens up."], "beats": [26.1, 32],
+      "looks": ["light", "dial", "blue", "sheets"], "color": "#c93388", "label": "Layers", "purpose": "Real dependencies", "camera": "A slow push that builds up, and a punch out as the release opens at 32.0 s" },
+    { "id": "headquarters", "act": "climax", "startSec": 34, "durationSec": 10, "lookSec": 4, "caption": ["Everything landed."], "beats": [42],
+      "looks": ["light", "dark"], "color": "#1f9d68", "label": "Headquarters", "purpose": "The payoff", "camera": "Along the characters, over to the castles, where the last ten tasks land from 38 s on and the last of all at 42 s" },
+    { "id": "wall", "act": "climax", "startSec": 44, "durationSec": 4, "caption": ["Six boards.", "Sixteen looks.", "One crew."], "beats": [44.2, 45.5, 47],
+      "purpose": "The hero moment: every look at once, all live", "elements": "4 by 4 wall. A tile lights up every 0.25 s, then every 0.125 s. All are lit from 47 s", "camera": "Pulls back from Headquarters, which is the last tile" },
+    { "id": "close", "act": "close", "startSec": 48, "durationSec": 4, "caption": [], "beats": [],
+      "purpose": "The name and the address", "elements": "Blue crew wordmark over the dimmed wall, a line that ends at a terminus, 'Full swarm orchestration in one lightweight tool.', github.com/ya222/crew" }
+  ]
+}

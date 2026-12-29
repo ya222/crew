@@ -1,0 +1,4643 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+<script src="../replay.js"></script>
+<script src="../board.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>crew</title>
+    <link rel="icon" href="data:," />
+    <script src="../theme.js" data-design="headquarters" data-looks="dark"></script>
+    <script src="../words.js"></script>
+    <script src="../time.js"></script>
+    <script src="../common.js"></script>
+    <style>
+      /* A small pixel typeface for names, numbers and timeline labels. One pixel is a tenth of the font size, so use 10, 20, 30 or 40px. */
+      @font-face {
+        font-family: "Crew Pixel";
+        src: url(data:font/woff;base64,d09GRgABAAAAAAoIAAoAAAAAJhwAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAAA9AAAAEUAAABgVNpOlWNtYXAAAAE8AAAATQAAAFwBMwH1Z2x5ZgAAAYwAAAZoAAAgyFOsWq1oZWFkAAAH9AAAACoAAAA2YQtC2mhoZWEAAAggAAAAHgAAACQFFgHiaG10eAAACEAAAABEAAABRKt8AGRsb2NhAAAIhAAAAOkAAAFIAAU32G1heHAAAAlwAAAAGAAAACAAXQAtbmFtZQAACYgAAABrAAAAxAvmI81wb3N0AAAJ9AAAABMAAAAg/58AZHjaY2BhkmWcwMDKwMD4hfELAwNDCoQGihkx6jCgAkZkjnOQaziDA4MCQxWzwn8LBgZmBYYTMDWMX5j2ACkFBkYAXboMCAAAAHjaY2BgYGRgBmIGBh4GFoYAIC0AhMxAWpFBmcGawZ4hiiGeoer/f6CIAlBEFSjiCBRJ/P///8P/D/7f/3/n/+3/1/9fA5uBAgDPGBUcAAAAeNqdWd1t40gMHtvxBcH5sDgcFofDPuzDPdzDqQAVsEVsASpApagAF5AiUoAKcCl+jbMz5JDzkZqR5QRIFI2lGf58JD/SYRfiz27av4VDvKaf6TamlbQeV+lCfwd65jk/FX/SWggfZ/6Un76d4kqf1+m93TWufwvfy3vNny7tJb+697D8xc8/zvEv/z/T2SFdzRuwnq54Srrfdfm5Z5U36fl7+BL+Cn9H2VclV0nktCCn8pn0F9ZvlyxLkUrep+vtkjUo6/Ikr4coWV3O7+Hf8F/4f4Olrfwi3yy+K7YFawZZZ+snlGQ92RvyXp+lBbnTExFRg/Gu6Hty9suWEbuJd3dXRcMuaZ/xGFCHuCpnHlgjtVFo6GwQHIa4A2GYV/c/9fP1/Qarm0ga36fd0q7p/v2H7nfk0+ITB/VdeNBfq/Hh/SfP3kZr/+K52ttFpxgl7K8x+2NSOTiHXKOW3i4zxp/EW5iTPeyK7rXPkTy7XONRaXaNnyRMdLspSqV5LOmacIe4yZo73ICFjpXYCg/Fvb824hyu8kQ5O528Ifdo5hoWWc2uDpzlUm5JV45FQsOJV7KNZn5G9klRlv57f1X7kCeoXix87dFImWwQ7BP+XwGzIfxmbP1H+DN8Df+sajyBVr3oSZ4+lfzBWkp+ip8apGAFEJ/ovv3jOECZxL56PzIM0jNejvisuRdbS72ls5NFGvbIuDnXY5dtr3mxs1UxyWVibzYxcDA4/FKRQGLrmq8lN7CulKsFV1wxMq7kjCd3RjvKAqJX/jNWVpyZnAKY/uj3P/PdwWHOnQpRqlEsmkIEsedmqHmf4g4eOyU2+Cy5L9ry+W0saa2le1nXGNxs95ZkxQYoCVXMGfOdyK4n7znzxnvPIT3T44jMiEr+SvUgv7esu8GxCstlJLaUe7icI34KmzJOlZnezTbMmfI1MQKTaUqsNyOt7ge0f8qr4pl0AmGT5TuY/ZtRRhF9sVXiNoLdWPo3yL1wpUjvOUoyUz04Ozf4F2cSyScL/vWmdt7Dfm43kTLvo9IL+yKLnHNvci58pVLDMKPxTlRbWnqbvV5wr+VOS+tR3joYvSoIAFt1hdHVbSZeT+tgu6a+TXRN6azIVguq3rK8vFdXsd2AOb/Uf0U8emCoYGRVd8m4tq4U3q183ZxlejrbKYUNPNtml7nO76Qfkqu8JRZTXjC5Pu9U54+a+dBvR5FXs0xGpTIqrNkrWR2zpHB5o2PutYCz/WBdlFmcGnH+vK2aZHtUbWtxRz2HPXeq8IfDCktRVoJVVXKn5IccqyePIpNzFkyhFjuaf0wVkPhRZvJZruC0ybW9czjsbWUiLUfxatGy0r/4vg5t/Bg3d7+Yl1FWayfMG8Ve0m+CnI/0aM7zlptrjp4sf+L6Waq4skeMSWQxM1Y/qPJnjtB79bCFVIlwxiT/l333SH9i+/auzmhkeicoKVzd5owHYt6873MNT/toikMRL5/C+WV+wf3Jy8rca+vspN6zw+zKzOpGi1ftDtqzO47Jyfb2astBqvcn/NjV53JexmL3jOyGDObsY7Rt6r9XmDBWnrWZh8SVdKfYZ1dmH2j5HFtlPqMZSydqgj3qB5LEYX1CJlYTJkYSXkqfUSTQ2BsEmZD/XyqdYvBTlcKXKXv19drgdLjPjTvtcLUH5tlMhRtX5NxdDZ8le7BNDefQ3u39Vc8pcr7cszXaGbNtkVy7iB4Zm2qx1+8h6ix4ruWsUgcp9xbMB1/VqI/s13XRPS7I2p2fr5SFB9RafEQxZnFT8+6Au4usBjFj8f7W714kUnRi/cTcYI0f4WS4eARi8ixVBzj7AGcc1WcbOukWnzZ5Ce6pHo3mWxrNcrkL0IlItsPezOhDc9o/uGq6NzgPtd7YMhrxmked8Rzue1x0h5NHAO4Fezy5XHG3Qyxxp51EI3NoD7o3sRHuzQZIZu0TMMclPxHfvOgsv7nvarRdiRHMtShTu05xh0Z8OZRBflh0Y8eFfVv19wrzXJjOSW4vkagzOYNr4LF2zvuZnKdTPT91lmmQw7XDH2vPdUEnV1prDf6222cjz6RzrM9bPPMzZ7tId73NdRFf5dstiJDCNc3ZD3FN3w8Vzdz3p5ZhAif1fA55tPm+1MxAAHfeBqUG3umYdcY7+uqX8+ZgcaKVDznD83osmWhE7A0+lmDWOjqMaCz9AjadHpd42mNgZGBgAGJxqQ/O8fw2XxmYmV8wYID/FoxfmPYAGRwMTCDVAMcvBukAAHjaY2BkYGBW+G/BwMAUwQAEjF8YGBlQQSAARB8C/QAAeNpj/MLAwDiBgYHhBAMDUwQCg/iMOhAMEwPzv2CoTUHWhw3DzCKkDmzHBOLUkYtB7kdx1wSIGC73wdQj60PHABw+Imt42i3QoVYCURCA4V9FWRXWhQV2gV0hGIwEIsFAIBoMBh/ABzAYCEaDwUA0GA0GgsEHMBB4AIPBQDAQDEYDvx72nO/cOffOzp078P8drV3ARkkvsPnnHbaOdQ2Foe410xK2I93BTk9jKKaaQFCT+cE37I7kunepRxnv3+gTSud60g+UT+R+eQGh9ULrheYcPMj7Is+jV6hkuoKqa9X+YnNja8ee1fp6hrp16r/QsLfGFBJzE/9J3iA1Tm/1Bc0z2VPTN7YGmkO7IGfQdj8zzowz78kdTW5P+QccdmVfHd/bcQ7dU81W/+4s6QAAAHjaY2BkYGAIZNBh4GYAAUYGNAAADiQAi3jabYs9C0BgFEaPz7IYJBnlB4jVapcMdkVSokj8fDfe3snydJ7nngu41FgYtodBCIpNfGkfW8Skim1ZS8UOkf51CRio2Bm5SGiYuYUXWsmJU6iX65+RUPzuneTOIX1jfa2MXJvaewBdqRfMAHjaY2BmAIP/cxhSGLAAAC6dAgMA)
+          format("woff");
+      }
+      :root {
+        color-scheme: light;
+        --desk: #2d7480;
+        --desk-ink: #f3faf4;
+        --panel: #e3efec;
+        --card: #fbfefc;
+        --line: #abc7c4;
+        --edge: #0e3139;
+        --plate: #143f4a;
+        --plate-ink: #f0f8ee;
+        --plate-dim: #a4cbc9;
+        --ink: #0f262c;
+        --ink-2: #446064;
+        --hover: #cfe6ec;
+        --fog: #bcd3d0;
+        --on-dark: #ffffff;
+        --live: #1c6fc4;
+        --landing: #f0b419;
+        --done: #0d846a;
+        --trouble: #b84300;
+        --stopped: #74123c;
+        --quiet: #546a6e;
+        --pixel: "Crew Pixel", "Ubuntu Sans Mono", ui-monospace, monospace;
+      }
+      :root:where([data-theme="dark"]) {
+        color-scheme: dark;
+        --desk: #0b171c;
+        --desk-ink: #eff5ea;
+        --panel: #1a3038;
+        --card: #254149;
+        --line: #35555e;
+        --edge: #050c0f;
+        --plate: #17505c;
+        --plate-ink: #f0f8ee;
+        --plate-dim: #a6cfcc;
+        --ink: #eff5ea;
+        --ink-2: #a7bfba;
+        --hover: #30545e;
+        --fog: #35505a;
+        --on-dark: #0c191c;
+        --live: #58a6f5;
+        --landing: #f7cb45;
+        --done: #56d0a6;
+        --trouble: #fc935c;
+        --stopped: #cf316a;
+        --quiet: #8ba3a5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 8px 10px 10px;
+        background: var(--desk);
+        color: var(--ink);
+        font:
+          12px/1.35 "Ubuntu Sans",
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 1px;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul {
+        margin: 0;
+        padding: 0;
+      }
+      ul {
+        list-style: none;
+      }
+      .pixel,
+      .name {
+        font-family: var(--pixel);
+        font-weight: 400;
+        font-size: 20px;
+        line-height: 20px;
+      }
+      .tiny {
+        font-family: var(--pixel);
+        font-size: 10px;
+        line-height: 10px;
+      }
+      .goal .tiny {
+        white-space: nowrap;
+      }
+      .id {
+        font-family: var(--pixel);
+        font-size: 10px;
+        line-height: 10px;
+        white-space: nowrap;
+      }
+      .dim {
+        color: var(--ink-2);
+      }
+      .cut {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .push {
+        margin-left: auto;
+      }
+      .bad {
+        color: var(--trouble);
+        font-weight: 600;
+      }
+
+      /* A state always brings its colour, its glyph and, wherever there is room, its word. */
+      .working,
+      .live,
+      .done,
+      .land,
+      .expiring,
+      .expired,
+      .expire,
+      .stopped,
+      .idle,
+      .left,
+      .waiting,
+      .split,
+      .release {
+        --on: var(--on-dark);
+      }
+      .working,
+      .live {
+        --c: var(--live);
+      }
+      .landing {
+        --c: var(--landing);
+        --on: #14262a;
+      }
+      /* Work in review keeps the blue of work in progress, as the frame of a pane of glass, or checkered where that is too small. */
+      .review {
+        --c: var(--live);
+        --on: #0f262c;
+        --glass: #d3e9fb;
+        --pane: #1c6fc4;
+        --check: repeating-conic-gradient(var(--pane) 0 25%, var(--glass) 0 50%) 0 100% / 4px 4px;
+        --k1: #8fc6ea;
+        --k2: #b3daf2;
+        --k3: #d2ebf8;
+        --k4: #edf8fb;
+      }
+      .done,
+      .land {
+        --c: var(--done);
+      }
+      .expiring,
+      .expired,
+      .expire {
+        --c: var(--trouble);
+      }
+      .stopped {
+        --c: var(--stopped);
+        --on: #ffffff;
+      }
+      .ready {
+        --c: var(--ink);
+        --on: var(--panel);
+      }
+      .idle,
+      .left,
+      .waiting,
+      .split,
+      .release {
+        --c: var(--quiet);
+      }
+      .glyph {
+        width: 7px;
+        height: 7px;
+        flex: none;
+        fill: currentColor;
+        shape-rendering: crispEdges;
+      }
+      .glyph.x2 {
+        width: 14px;
+        height: 14px;
+      }
+      .mark {
+        color: var(--c);
+        display: inline-flex;
+        align-items: center;
+        flex: none;
+      }
+      .state.review,
+      .tile.review,
+      .span.review,
+      #map .bar .mark.review,
+      #board h2 .mark.review {
+        background: var(--glass);
+        color: var(--on);
+        box-shadow: inset 0 0 0 2px var(--pane);
+      }
+      .state {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 0 6px;
+        height: 17px;
+        background: var(--c);
+        color: var(--on);
+        font-weight: 600;
+        font-size: 11px;
+        white-space: nowrap;
+        flex: none;
+      }
+
+      /* Frames with the corners knocked out, drawn by shadows so that focus rings are never clipped */
+      .panel {
+        background: var(--panel);
+        box-shadow:
+          0 -2px var(--edge),
+          0 2px var(--edge),
+          -2px 0 var(--edge),
+          2px 0 var(--edge);
+        min-height: 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .panel > h2,
+      .bar {
+        background: var(--plate);
+        color: var(--plate-ink);
+        font-size: 12px;
+        font-weight: 600;
+        min-height: 24px;
+        padding: 2px 8px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
+      }
+      .panel > h2 .dim,
+      .bar .dim {
+        color: var(--plate-dim);
+        font-weight: 400;
+      }
+      .panel :is(h2, .bar) :focus-visible {
+        outline-color: var(--plate-ink);
+      }
+      .scroll {
+        overflow: auto;
+        flex: 1;
+        min-height: 0;
+        scrollbar-width: thin;
+        scrollbar-color: var(--quiet) transparent;
+      }
+      .empty {
+        color: var(--ink-2);
+        padding: 8px;
+      }
+
+      /* Characters */
+      .sprite {
+        display: block;
+        flex: none;
+        width: calc(28px * var(--s, 2));
+        height: calc(26px * var(--s, 2));
+        background-size: calc(56px * var(--s, 2)) calc(26px * var(--s, 2));
+        image-rendering: pixelated;
+      }
+      .pose-working {
+        animation: frames 1.3s steps(1) infinite;
+      }
+      .pose-landing {
+        animation: frames 0.6s steps(1) infinite;
+      }
+      .pose-review,
+      .pose-idle {
+        animation: frames 2.6s steps(1) infinite;
+      }
+      .pose-expiring {
+        animation: frames 0.5s steps(1) infinite;
+      }
+      .pose-left {
+        filter: grayscale(1) contrast(0.6);
+        opacity: 0.6;
+      }
+      @keyframes frames {
+        50% {
+          background-position: calc(-28px * var(--s, 2)) 0;
+        }
+      }
+      .face {
+        display: inline-block;
+        flex: none;
+        width: calc(20px * var(--s, 1));
+        height: calc(15px * var(--s, 1));
+        background-size: 100% 100%;
+        image-rendering: pixelated;
+        vertical-align: -3px;
+      }
+      /* Every character stands outdoors, and those who review stand at the castle wall. While it holds a claim the sun is the clock: overhead when the claim is new, on the horizon when it runs out. */
+      .stand {
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        flex: none;
+        overflow: hidden;
+        background: linear-gradient(var(--k1) 0 24%, var(--k2) 24% 46%, var(--k3) 46% 64%, var(--k4) 64%);
+      }
+      .stand > * {
+        position: relative;
+      }
+      .stand .land {
+        position: absolute;
+        inset: auto 0 0;
+        height: calc(14px * var(--s, 2));
+        background-size: calc(48px * var(--s, 2)) 100%;
+        background-position: 50% 0;
+        image-rendering: pixelated;
+      }
+      .stand .wall {
+        height: calc(24px * var(--s, 2));
+      }
+      .stand .sun {
+        position: absolute;
+        left: calc(1px * var(--s, 2));
+        top: calc((100% - 14px * var(--s, 2)) * (1 - var(--f)) + 1px * var(--s, 2));
+        width: calc(7px * var(--s, 2));
+        height: calc(7px * var(--s, 2));
+        background-size: 100% 100%;
+        image-rendering: pixelated;
+        transition: top 1.5s linear;
+      }
+      .working {
+        --k1: #3d86cf;
+        --k2: #5ba0dd;
+        --k3: #86bfe9;
+        --k4: #b9dff2;
+      }
+      .landing {
+        --k1: #e59c1c;
+        --k2: #f0b83a;
+        --k3: #f8d368;
+        --k4: #fdeaa6;
+      }
+      .expiring {
+        --k1: #7d3357;
+        --k2: #bd4a45;
+        --k3: #e87a38;
+        --k4: #f8b14e;
+      }
+      .expired {
+        --k1: #2b1b36;
+        --k2: #4c213c;
+        --k3: #7b2c33;
+        --k4: #a94a2b;
+      }
+      .idle {
+        --k1: #1b2648;
+        --k2: #26345f;
+        --k3: #344779;
+        --k4: #465f92;
+      }
+      .stopped {
+        --k1: #3a0b22;
+        --k2: #5b1232;
+        --k3: #7e1e45;
+        --k4: #9d3560;
+      }
+      .left {
+        --k1: #5d6f73;
+        --k2: #6f8285;
+        --k3: #849698;
+        --k4: #9babac;
+      }
+      .waiting {
+        --k1: #5b84a0;
+        --k2: #7a9fb5;
+        --k3: #9dbac7;
+        --k4: #c3d6d8;
+      }
+      .ready {
+        --k1: #4f9f9a;
+        --k2: #6db5ae;
+        --k3: #93ccc3;
+        --k4: #bfe2d8;
+      }
+      .done {
+        --k1: #2f9d86;
+        --k2: #51b59a;
+        --k3: #83cdb0;
+        --k4: #bbe6cd;
+      }
+
+      /* Each goal has a coat of arms, so a card, an agent and a road can be matched at a glance, and a castle that is built as its subtasks finish. */
+      .crest {
+        display: inline-block;
+        flex: none;
+        width: calc(9px * var(--s, 2));
+        height: calc(9px * var(--s, 2));
+        background-size: 100% 100%;
+        image-rendering: pixelated;
+        vertical-align: -4px;
+      }
+      .castle {
+        display: block;
+        flex: none;
+        width: calc(22px * var(--k, 2));
+        height: calc(16px * var(--k, 2));
+        background-size: 100% 100%;
+        image-rendering: pixelated;
+      }
+
+      /* Top */
+      #top {
+        color: var(--desk-ink);
+        display: flex;
+        align-items: center;
+        gap: 8px 16px;
+        flex-wrap: wrap;
+        min-height: 26px;
+      }
+      #top h1 {
+        display: flex;
+        gap: 8px;
+      }
+      #progress {
+        flex: 1;
+        min-width: 160px;
+        height: 16px;
+        display: flex;
+        gap: 2px;
+        background: var(--edge);
+        padding: 3px;
+        box-shadow:
+          0 -2px var(--edge),
+          0 2px var(--edge),
+          -2px 0 var(--edge),
+          2px 0 var(--edge);
+      }
+      #progress i {
+        background: var(--c);
+        min-width: 2px;
+        transition: flex-grow 0.6s;
+      }
+      #progress .waiting {
+        background: var(--quiet);
+      }
+      #progress .ready {
+        background: var(--plate-ink);
+      }
+      #progress .expired {
+        background: repeating-linear-gradient(135deg, var(--c) 0 3px, transparent 3px 5px);
+      }
+      :is(#progress, .pips) .review {
+        background: var(--check);
+      }
+      #progress .landing {
+        background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 4px);
+      }
+      .pace {
+        display: flex;
+        align-items: flex-end;
+        gap: 1px;
+        height: 20px;
+        border-bottom: 2px solid var(--desk-ink);
+      }
+      .pace i {
+        width: 5px;
+        background: #f7cb45;
+      }
+      input,
+      select,
+      #range {
+        font: inherit;
+        color: var(--ink);
+        background: var(--card);
+        border: 2px solid var(--edge);
+        border-radius: 0;
+        padding: 2px 6px;
+        height: 26px;
+      }
+      select,
+      #range {
+        appearance: none;
+        height: 20px;
+        padding: 0 20px 0 6px;
+        font-size: 11px;
+        cursor: pointer;
+        background-repeat: no-repeat;
+        background-size:
+          10px 2px,
+          6px 2px,
+          2px 2px;
+        background-image:
+          linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink)),
+          linear-gradient(var(--ink), var(--ink));
+        background-position:
+          right 5px top calc(50% - 2px),
+          right 7px top 50%,
+          right 9px top calc(50% + 2px);
+      }
+      #design {
+        height: 26px;
+        font-size: 12px;
+        font-weight: 600;
+        background-color: var(--plate);
+        color: var(--plate-ink);
+        --ink: var(--plate-ink);
+      }
+      #design option {
+        background: var(--card);
+        color: CanvasText;
+      }
+      #filter {
+        width: 200px;
+        text-overflow: ellipsis;
+      }
+      #top :focus-visible {
+        outline-color: var(--desk-ink);
+      }
+      #alerts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 8px;
+      }
+      :where([data-theme="dark"]) .alert.stopped {
+        background: #8f1f49;
+      }
+      #alerts:empty {
+        display: none;
+      }
+      .alert {
+        flex: 1 1 auto;
+        max-width: 100%;
+        box-shadow:
+          0 -2px var(--edge),
+          0 2px var(--edge),
+          -2px 0 var(--edge),
+          2px 0 var(--edge);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 26px;
+        padding: 3px 10px;
+        background: var(--c);
+        color: var(--on);
+        font-weight: 500;
+      }
+      #fresh.bad {
+        background: var(--trouble);
+        color: var(--on-dark);
+        padding: 2px 6px;
+      }
+      #top .dim {
+        color: inherit;
+        opacity: 0.85;
+      }
+      ::placeholder {
+        color: var(--ink-2);
+        opacity: 1;
+      }
+      .alert::before {
+        content: "";
+        align-self: stretch;
+        width: 44px;
+        flex: none;
+        margin: -3px 0 -3px -10px;
+        background: repeating-linear-gradient(135deg, var(--on) 0 7px, transparent 7px 14px);
+      }
+      .alert a {
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .alert :focus-visible {
+        outline-color: var(--on);
+      }
+
+      /* Layout: the crew stays on the left and the campaign map on top, whatever is open below */
+      #hq {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(470px, 37fr) 63fr;
+        gap: 12px;
+      }
+      #left,
+      #right {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+        min-width: 0;
+      }
+      #main {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      #board {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 0.86fr 0.76fr 1.38fr 1.25fr 0.95fr;
+        gap: 8px;
+      }
+      #log {
+        height: 178px;
+        flex: none;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      #main.open > :not(#page) {
+        visibility: hidden;
+      }
+      #page {
+        position: absolute;
+        inset: 2px;
+      }
+
+      /* Crew */
+      #crew {
+        flex: 0 1 auto;
+        position: relative;
+      }
+      #crew .bar {
+        gap: 8px;
+      }
+      #crew-count,
+      #range {
+        white-space: nowrap;
+        flex: none;
+      }
+      .key {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        font-weight: 400;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .key .span {
+        position: static;
+        width: 13px;
+        height: 9px;
+      }
+      .axis {
+        position: relative;
+        height: 15px;
+        margin-left: 74px;
+        margin-right: 8px;
+        flex: none;
+        color: var(--ink-2);
+      }
+      .axis span {
+        position: absolute;
+        top: 4px;
+        transform: translateX(-50%);
+        white-space: nowrap;
+      }
+      .axis .here {
+        color: var(--ink);
+      }
+      #roster {
+        --row: 84px;
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+      }
+      #roster > li {
+        flex: 0 1 var(--row);
+        min-height: 54px;
+        display: grid;
+        grid-template-columns: 66px minmax(0, 1fr);
+        gap: 0 8px;
+        padding: 2px 8px 2px 2px;
+        border-top: 2px solid var(--line);
+        position: relative;
+      }
+      #roster > li:hover {
+        background: var(--hover);
+      }
+      #roster > li:last-child {
+        overflow: clip; /* A trail there must not make the list scroll. */
+      }
+      #roster > li.open {
+        background: var(--card);
+        box-shadow: inset 4px 0 var(--ink);
+      }
+      #roster .stand {
+        height: 100%;
+        --s: 2;
+      }
+      /* The whole row opens the agent; the links and bars in it stay on top. */
+      #roster .name::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+      }
+      #roster .name:hover {
+        text-decoration: none;
+      }
+      #roster .stand,
+      #roster .line :is(a:not(.name), [data-tip]) {
+        z-index: 1;
+      }
+      #roster .line :is(a:not(.name), [data-tip]) {
+        position: relative;
+      }
+      .lines {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-evenly;
+        min-width: 0;
+      }
+      .line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        height: 18px;
+      }
+      .line.first {
+        height: 20px;
+      }
+      .many .line {
+        height: 14px;
+      }
+      .many .line.first {
+        height: 20px;
+      }
+      .many #roster > li {
+        padding-block: 0;
+        min-height: 50px;
+      }
+      .many #roster .track {
+        height: 14px;
+      }
+      .line .name {
+        flex: 0 0.1 auto;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        padding-bottom: 2px;
+        height: 22px;
+      }
+      .figure {
+        white-space: nowrap;
+      }
+      .figure b {
+        font-weight: 700;
+      }
+      .hp {
+        width: 62px;
+        height: 8px;
+        padding: 1px;
+        background: var(--fog);
+        box-shadow: 0 0 0 1px var(--edge);
+        margin-right: 1px;
+        flex: 0 1 62px;
+        min-width: 16px;
+      }
+      .hp i {
+        display: block;
+        height: 100%;
+        background: repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 6px);
+      }
+      .few #roster {
+        --row: 104px;
+      }
+      .few #roster > li {
+        grid-template-columns: 94px minmax(0, 1fr);
+        min-height: 84px;
+      }
+      /* The heading between those who write and those who review. */
+      #roster > li.rank {
+        flex: none;
+        min-height: 18px;
+        display: flex;
+        gap: 6px;
+        padding: 1px 8px;
+        background: var(--fog);
+        font-weight: 600;
+      }
+      .few #roster .stand {
+        --s: 3;
+      }
+      .few .axis {
+        margin-left: 102px;
+      }
+      .few #log {
+        flex: 1;
+        height: auto;
+        min-height: 120px;
+        grid-template-columns: 1fr;
+      }
+
+      /* Claim timeline. Finished is solid, given back is hollow, expired is striped. */
+      .track {
+        position: relative;
+        height: 16px;
+        background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 2px no-repeat;
+        flex: none;
+      }
+      .track > * {
+        position: absolute;
+      }
+      .tick {
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background: var(--line);
+      }
+      .now {
+        top: -2px;
+        bottom: -2px;
+        width: 2px;
+        background: var(--ink);
+      }
+      .span {
+        top: 1px;
+        bottom: 1px;
+        min-width: 3px;
+        background: var(--c);
+        color: var(--on);
+        overflow: hidden;
+        white-space: nowrap;
+        font-family: var(--pixel);
+        font-size: 10px;
+        line-height: 10px;
+        align-content: center;
+        padding-left: 3px;
+        border-right: 1px solid var(--panel);
+      }
+      a.span:hover {
+        text-decoration: none;
+        filter: brightness(1.15);
+        z-index: 2;
+      }
+      .span:focus-visible {
+        z-index: 3;
+      }
+      .span.split,
+      .span.release {
+        background: var(--panel);
+        color: var(--ink);
+        box-shadow: inset 0 0 0 2px var(--c);
+      }
+      .span.expire {
+        background: repeating-linear-gradient(
+          135deg,
+          var(--c) 0 4px,
+          color-mix(in srgb, var(--c) 45%, var(--panel)) 4px 8px
+        );
+        color: var(--ink);
+      }
+      .span.expire b {
+        background: var(--panel);
+        font-weight: 400;
+        padding: 0 2px;
+        margin-left: -1px;
+      }
+      /* What was handed over, to a reviewer, back to its author or into main, has a seal. A checkered trail follows for as long as it waits for a reviewer. */
+      .seal {
+        top: 1px;
+        bottom: 1px;
+        margin-bottom: -4px;
+        background: var(--check) repeat-x;
+      }
+      .seal i {
+        position: absolute;
+        inset: 0 100% 4px auto;
+        display: grid;
+        place-content: center;
+        background: var(--edge);
+        color: #f0f8ee;
+        z-index: 1;
+      }
+      .seal.land i {
+        background: var(--done);
+        color: var(--on-dark);
+      }
+      .seal:is(:hover, :focus-visible) i {
+        filter: brightness(1.25);
+      }
+      /* Pointing at a task shows its way from hand to hand. */
+      .track > .off {
+        opacity: 0.25;
+      }
+      #way {
+        position: absolute;
+        inset: auto 0 0;
+        overflow: hidden;
+        pointer-events: none;
+        z-index: 2;
+      }
+      #way i {
+        position: absolute;
+        width: 4px;
+        margin-left: -2px;
+        background: var(--check);
+      }
+      .ahead {
+        top: 4px;
+        bottom: 4px;
+        background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 6px);
+      }
+      .ahead.beyond {
+        mask: linear-gradient(90deg, #000 60%, transparent);
+      }
+      .halt {
+        top: 0;
+        bottom: 0;
+        background: repeating-linear-gradient(135deg, var(--stopped) 0 3px, transparent 3px 8px);
+        opacity: 0.8;
+      }
+
+      /* Campaign map: one road per goal, one tile per task, lit when done */
+      #map {
+        max-height: 31vh;
+        flex: none;
+      }
+      #map .bar {
+        gap: 14px;
+        flex-wrap: wrap;
+        row-gap: 0;
+      }
+      #map .bar .key {
+        font-size: 12px;
+      }
+      #map .bar .key b {
+        font-weight: 700;
+      }
+      #map .bar .mark,
+      #board h2 .mark {
+        background: var(--c);
+        color: var(--on);
+        width: 15px;
+        height: 15px;
+        justify-content: center;
+      }
+      #map .bar .ready.mark,
+      #board h2 .ready.mark {
+        background: var(--plate-ink);
+        color: var(--plate);
+      }
+      .road {
+        display: grid;
+        grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        padding: 2px 8px;
+        min-height: 30px;
+        border-top: 2px solid var(--line);
+      }
+      .road:first-child {
+        border: 0;
+      }
+      .latest {
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .goal {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-weight: 600;
+      }
+      .steps {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 0;
+      }
+      .stop {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        position: relative;
+        margin-right: 10px;
+        padding: 1px;
+      }
+      .stop::after {
+        content: "";
+        position: absolute;
+        left: 100%;
+        top: 50%;
+        width: 10px;
+        height: 4px;
+        margin-top: -2px;
+        background: var(--fog);
+      }
+      .stop:last-child::after {
+        display: none;
+      }
+      .stop.lit::after {
+        background: var(--done);
+      }
+      .stop.group {
+        background: var(--fog);
+        padding: 2px;
+      }
+      .stop.group.lit {
+        background: color-mix(in srgb, var(--done) 40%, var(--panel));
+      }
+      .stop .stop {
+        margin: 0;
+        padding: 0;
+      }
+      .stop .stop::after {
+        display: none;
+      }
+      .tile {
+        width: 22px;
+        height: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        background: var(--c);
+        color: var(--on);
+        transition:
+          background-color 0.8s,
+          opacity 0.2s;
+      }
+      .tile.small {
+        width: 15px;
+        height: 15px;
+      }
+      .stop.keep {
+        background: none;
+        gap: 3px;
+        padding: 0;
+      }
+      .stop.keep > a:first-child:hover {
+        filter: brightness(1.12);
+      }
+      .tile .num {
+        font-family: var(--pixel);
+        font-size: 10px;
+        line-height: 10px;
+      }
+      .numbered .tile:not(.manned) {
+        width: auto;
+        padding: 0 4px;
+        gap: 3px;
+      }
+      .numbered .tile.small {
+        height: 18px;
+        padding: 0 3px;
+      }
+      .roomy .road {
+        min-height: 56px;
+      }
+      .roomy .castle {
+        --k: 3;
+      }
+      .tile.waiting {
+        background: var(--panel);
+        color: var(--quiet);
+        box-shadow: inset 0 0 0 2px var(--fog);
+      }
+      .tile.ready {
+        background: var(--card);
+        color: var(--ink);
+        box-shadow: inset 0 0 0 2px var(--ink);
+      }
+      .tile.manned {
+        width: 42px;
+        height: 28px;
+        align-items: flex-end;
+        background: color-mix(in srgb, var(--c) 70%, var(--panel));
+        box-shadow: inset 0 -4px var(--c);
+        --s: 2;
+        padding-bottom: 0;
+        overflow: hidden;
+      }
+      .tile.review:not(.manned) {
+        box-shadow: none;
+        border: 2px dashed var(--pane);
+      }
+      .tile.review.manned {
+        background:
+          var(--check) repeat-x,
+          var(--glass);
+        box-shadow: none;
+      }
+      .tile:hover {
+        filter: brightness(1.12);
+      }
+      .tile.off {
+        opacity: 0.22;
+      }
+      .tile.on {
+        outline: 2px solid var(--ink);
+        outline-offset: 1px;
+      }
+      .packed .castle {
+        --k: 1;
+      }
+      .packed .crest {
+        --s: 1;
+      }
+      .packed .tile {
+        width: 14px;
+        height: 14px;
+      }
+      .packed .tile.small {
+        width: 11px;
+        height: 11px;
+      }
+      .packed .tile.manned {
+        width: 24px;
+        height: 17px;
+        --s: 1;
+      }
+      .packed .road {
+        min-height: 22px;
+        padding-block: 1px;
+      }
+      .packed .stop {
+        margin-right: 5px;
+      }
+      .packed .stop::after {
+        width: 5px;
+      }
+      .packed .door {
+        --g: 1;
+      }
+      .packed .sign {
+        height: 11px;
+        padding: 0 3px;
+      }
+
+      /* A gate stands across the road in front of a task that comes after others. The sign beside it names what is still unfinished; the gate opens when that is done. */
+      .door {
+        display: block;
+        flex: none;
+        width: calc(14px * var(--g, 2));
+        height: calc(11px * var(--g, 2));
+        background-size: 100% 100%;
+        image-rendering: pixelated;
+      }
+      .stop.gate {
+        gap: 0;
+        padding: 0;
+      }
+      .steps > .gate::after {
+        background: repeating-linear-gradient(90deg, var(--quiet) 0 2px, transparent 2px 4px);
+      }
+      .steps > .gate.open::after {
+        background: var(--done);
+      }
+      .sign {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 18px;
+        padding: 0 5px;
+        background: var(--plate);
+        color: var(--plate-ink);
+        font-family: var(--pixel);
+        font-size: 10px;
+        line-height: 10px;
+        white-space: nowrap;
+      }
+      .sign a {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+      }
+      .sign .crest {
+        --s: 1;
+      }
+      :is(.gate, .road) .off {
+        opacity: 0.22;
+      }
+      .loose .stop::after {
+        display: none;
+      }
+      .tile.awaited {
+        outline: 2px dashed var(--ink);
+        outline-offset: 1px;
+      }
+      #map .bar .door {
+        --g: 1;
+      }
+
+      /* Cards */
+      .list {
+        overflow-x: hidden;
+        padding: 5px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .card {
+        background: var(--card);
+        box-shadow: inset 4px 0 var(--c);
+        border-bottom: 2px solid var(--line);
+        padding: 3px 6px 3px 9px;
+        position: relative;
+        display: flex;
+        gap: 6px;
+        flex: none;
+      }
+      .card.review {
+        background:
+          var(--check) repeat-y,
+          var(--card);
+        box-shadow: none;
+      }
+      .card:hover {
+        background-color: var(--hover);
+      }
+      .card > div {
+        flex: 1;
+        min-width: 0;
+      }
+      .card .title {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        font-weight: 500;
+      }
+      .card .title::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+      }
+      .card .title:focus-visible {
+        outline: none;
+      }
+      .card .title:focus-visible::after {
+        outline: 2px solid var(--ink);
+        outline-offset: -1px;
+      }
+      .card a:not(.title) {
+        position: relative;
+        z-index: 1;
+      }
+      .card .who {
+        font-weight: 700;
+      }
+      .card .face {
+        --s: 2;
+      }
+      .card .who .face {
+        display: block;
+      }
+      .card > .who {
+        margin: 1px 0 0 -2px;
+        flex: none;
+        align-self: flex-start;
+        background: color-mix(in srgb, var(--c) 45%, var(--card));
+      }
+      /* From who wrote it to who reviews it. The name is below the face, where there is room for all of it. */
+      .pair {
+        display: flex;
+        gap: 5px;
+        margin-top: 2px;
+      }
+      .pair .who {
+        display: grid;
+        max-width: 50%;
+        font-weight: 700;
+      }
+      .pair .face {
+        --s: 2;
+        background-color: var(--glass);
+      }
+      .pair .slot {
+        width: 40px;
+        height: 30px;
+        display: grid;
+        place-content: center;
+        border: 2px dashed var(--c);
+        color: var(--c);
+      }
+      .pair .hand {
+        margin-top: 8px;
+      }
+      .meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--ink-2);
+        font-size: 11px;
+        min-height: 18px;
+      }
+
+      .meta .bad {
+        white-space: nowrap;
+      }
+      .card .meta:not(.held) {
+        flex-wrap: wrap;
+        row-gap: 0;
+      }
+      .meta .hp {
+        flex: 1 1 16px;
+        max-width: 62px;
+      }
+      .meta .who {
+        color: var(--ink);
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .meta .push {
+        white-space: nowrap;
+        flex: none;
+      }
+      .held {
+        color: var(--ink);
+        font-weight: 600;
+        align-items: flex-start;
+        padding-top: 1px;
+      }
+      .held .door {
+        --g: 1;
+        margin-top: 2px;
+      }
+      .held a {
+        text-decoration: underline;
+        text-decoration-color: var(--quiet);
+        text-underline-offset: 2px;
+      }
+      .pips {
+        display: inline-flex;
+        gap: 2px;
+        flex: none;
+        flex-wrap: wrap;
+        max-width: 100px;
+        max-height: 16px;
+        overflow: hidden;
+      }
+      .pips i {
+        width: 7px;
+        height: 7px;
+        background: var(--c);
+      }
+      .pips .waiting {
+        background: none;
+        box-shadow: inset 0 0 0 1px var(--quiet);
+      }
+      .pips .ready {
+        background: none;
+        box-shadow: inset 0 0 0 2px var(--ink);
+      }
+      .pips .expired {
+        background: linear-gradient(135deg, var(--c) 50%, transparent 50%);
+        box-shadow: inset 0 0 0 1px var(--c);
+      }
+      .done.card .title {
+        display: block;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      /* Notes and events */
+      .feed > li {
+        display: flex;
+        gap: 6px;
+        padding: 3px 8px;
+        border-bottom: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      .feed > li > div {
+        flex: 1;
+        min-width: 0;
+      }
+      .feed .age {
+        color: var(--ink-2);
+        font-size: 11px;
+        white-space: nowrap;
+        flex: none;
+      }
+      .feed .mark {
+        width: 9px;
+        height: 16px;
+      }
+      .feed b,
+      .feed .who {
+        font-weight: 700;
+      }
+      .feed .order {
+        background: color-mix(in srgb, var(--landing) 30%, var(--panel));
+        font-weight: 500;
+      }
+      .feed .order .age {
+        color: inherit;
+      }
+
+      /* Agent and task pages */
+      #page {
+        gap: 10px;
+        display: flex;
+        flex-direction: column;
+      }
+      .sheet .bar {
+        grid-column: 1 / -1;
+      }
+      .sheet {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) minmax(270px, 0.8fr);
+        gap: 0 16px;
+        flex: none;
+        padding: 0;
+      }
+      .sheet .stand {
+        width: 176px;
+        min-height: 164px;
+        --s: 5;
+      }
+      .sheet .stand .castle {
+        --k: 5;
+        margin-bottom: 14px;
+      }
+      .sheet .stand .door {
+        --g: 8;
+        margin-bottom: 14px;
+      }
+      .sheet .stand .glyph {
+        width: 70px;
+        height: 70px;
+        margin-bottom: 30px;
+        color: var(--edge);
+      }
+      .keepsake {
+        --k: 5;
+        padding: 10px 14px 0;
+        display: flex;
+        align-items: flex-end;
+        justify-content: flex-end;
+        gap: 14px;
+      }
+      .keepsake > div {
+        align-self: center;
+        min-width: 0;
+      }
+      .keepsake .pixel {
+        font-size: 30px;
+        line-height: 34px;
+      }
+      .keepsake a {
+        font-weight: 600;
+      }
+      .tally {
+        display: inline-flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .tally a {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .who-am-i {
+        padding: 8px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      .who-am-i h2 {
+        font-family: var(--pixel);
+        font-weight: 400;
+        font-size: 40px;
+        line-height: 40px;
+        outline: none;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .who-am-i h2.words {
+        font:
+          600 18px/1.25 "Ubuntu Sans",
+          system-ui,
+          sans-serif;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .orders {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .says {
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .says a {
+        font-weight: 600;
+      }
+      dl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 16px;
+        margin: auto 0 0;
+      }
+      dl > div {
+        display: flex;
+        gap: 5px;
+      }
+      dt {
+        color: var(--ink-2);
+        white-space: nowrap;
+      }
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+        font-weight: 500;
+      }
+      dl > div:has(div) {
+        flex-basis: 100%;
+      }
+      .record {
+        padding: 8px 12px 8px 0;
+        display: grid;
+        grid-template-columns: auto minmax(60px, 1fr) auto;
+        align-content: space-evenly;
+        align-items: center;
+        gap: 2px 10px;
+      }
+      .record .pixel {
+        text-align: right;
+        white-space: nowrap;
+      }
+      .gauge {
+        position: relative;
+        height: 10px;
+        background: var(--fog);
+      }
+      .gauge i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: repeating-linear-gradient(90deg, var(--c) 0 7px, transparent 7px 8px);
+      }
+      .gauge u {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 2px;
+        background: var(--ink);
+      }
+      .record p {
+        grid-column: 1 / -1;
+        font-size: 11px;
+      }
+      .career {
+        flex: none;
+      }
+      .career .axis {
+        margin: 0 10px;
+      }
+      .career .track {
+        height: 28px;
+        margin: 2px 10px 0;
+      }
+      .career .span {
+        text-overflow: ellipsis;
+      }
+      .lane {
+        position: relative;
+        height: 17px;
+        margin: 2px 10px 4px;
+      }
+      .lane > * {
+        position: absolute;
+        top: 2px;
+        transform: translateX(-3px);
+        color: var(--c);
+      }
+      .halves {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1.15fr 1fr;
+        gap: 10px;
+      }
+      .halves > div {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 0;
+        min-width: 0;
+      }
+      .halves .panel {
+        flex: 0 1 auto;
+        min-height: 76px;
+      }
+      .halves .panel:last-child {
+        flex: 1 1 auto;
+      }
+      .halves .panel:last-child:is(.grow, .wide) {
+        flex: 1 1 0;
+      }
+      #main.open {
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--edge) transparent;
+        padding: 2px;
+        margin: -2px;
+      }
+      #hq:has(#main.open) #map {
+        max-height: 26vh;
+      }
+      #hq:has(#main.open) #map.packed {
+        max-height: 20vh;
+      }
+      #main.open .halves {
+        min-height: 270px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th {
+        text-align: left;
+        font-weight: 400;
+        color: var(--ink-2);
+        font-size: 11px;
+        position: sticky;
+        top: 0;
+        background: var(--panel);
+        z-index: 1;
+      }
+      th,
+      td {
+        padding: 2px 8px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: middle;
+      }
+      td {
+        height: 22px;
+      }
+      td.cut {
+        max-width: 0;
+        width: 70%;
+      }
+      td.num,
+      th.num {
+        text-align: right;
+        white-space: nowrap;
+      }
+      .outcome {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .commit {
+        font-family: "Ubuntu Sans Mono", ui-monospace, monospace;
+        font-size: 12px;
+      }
+      .body {
+        padding: 8px 10px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 13px;
+      }
+      .branch {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 8px;
+        border-bottom: 1px solid var(--line);
+        min-height: 22px;
+      }
+      .ways {
+        flex: none;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+      }
+      .ways .door {
+        --g: 3;
+      }
+      .ways .panel {
+        align-self: stretch;
+      }
+      .ways .scroll {
+        max-height: 112px;
+      }
+      .ways .branch:last-child {
+        border: 0;
+      }
+      #main.open .ways ~ .halves {
+        min-height: 248px;
+      }
+      .sheet.tight .stand {
+        min-height: 124px;
+      }
+      .sheet.tight .stand .door {
+        --g: 7;
+      }
+      .back {
+        color: var(--plate-ink);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* First run */
+      .poses {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+        gap: 10px;
+        padding: 12px;
+      }
+      .poses li {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        background: var(--card);
+      }
+      .poses .stand {
+        width: 92px;
+        height: 88px;
+        --s: 3;
+      }
+      .poses .state {
+        margin-bottom: 4px;
+      }
+      #board.first {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .start {
+        padding: 24px;
+        max-width: 620px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        font-size: 14px;
+      }
+      .start code {
+        display: block;
+        background: var(--plate);
+        color: var(--plate-ink);
+        padding: 6px 10px;
+        margin-top: 4px;
+        font:
+          13px "Ubuntu Sans Mono",
+          ui-monospace,
+          monospace;
+      }
+
+      #tip {
+        position: fixed;
+        z-index: 10;
+        pointer-events: none;
+        max-width: 340px;
+        padding: 5px 8px;
+        background: var(--plate);
+        color: var(--plate-ink);
+        box-shadow: 0 0 0 2px var(--plate-dim);
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+      }
+      #tip:empty {
+        display: none;
+      }
+
+      /* Words that a label can lose where the full form does not fit. */
+      @media (min-width: 1001px) and (max-width: 1720px), (max-width: 560px) {
+        .more {
+          display: none;
+        }
+      }
+      @media (max-width: 1420px) {
+        .key.legend,
+        .latest,
+        .length,
+        .card .word {
+          display: none;
+        }
+        #board {
+          grid-template-columns: 0.82fr 0.8fr 1.2fr 1.1fr 0.88fr;
+          gap: 6px;
+        }
+        .card .hp {
+          display: none;
+        }
+        .sheet .stand {
+          width: 140px;
+        }
+      }
+      @media (min-width: 1001px) {
+        .halves .panel:not(:last-child) {
+          max-height: 58%;
+        }
+      }
+      @media (max-width: 1280px) {
+        #filter {
+          width: 130px;
+        }
+      }
+      @media (max-width: 1150px) {
+        #project,
+        #progress,
+        #fresh {
+          order: -1;
+        }
+        #filter {
+          flex: 1;
+        }
+      }
+      @media (max-width: 1000px) {
+        body {
+          height: auto;
+          min-height: 100vh;
+        }
+        #hq {
+          display: flex;
+          flex-direction: column;
+        }
+        #left,
+        #right {
+          display: contents;
+        }
+        #map {
+          max-height: none;
+          order: 1;
+        }
+        #crew {
+          order: 2;
+        }
+        #main {
+          order: 3;
+          display: contents;
+        }
+        #board {
+          order: 3;
+          grid-template-columns: 1fr 1fr;
+          flex: none;
+        }
+        #board .panel {
+          max-height: 440px;
+        }
+        #log,
+        .few #log {
+          order: 4;
+          height: 320px;
+          flex: none;
+        }
+        #main.open > :not(#page) {
+          display: none;
+        }
+        #page {
+          position: static;
+          order: 0;
+        }
+        .halves {
+          grid-template-columns: 1fr;
+        }
+        .halves .panel {
+          max-height: 420px;
+        }
+        .halves .panel:last-child:is(.grow, .wide, .panel) {
+          flex: none;
+        }
+      }
+      @media (max-width: 760px) {
+        .ways {
+          grid-template-columns: minmax(0, 1fr);
+          justify-items: center;
+        }
+        .ways .panel {
+          width: 100%;
+        }
+        .sheet {
+          grid-template-columns: auto minmax(0, 1fr);
+        }
+        .record,
+        .keepsake {
+          grid-column: 1 / -1;
+          padding: 8px 12px;
+        }
+        .keepsake {
+          justify-content: flex-start;
+          --k: 3;
+        }
+        .who-am-i {
+          padding-right: 12px;
+        }
+        .road {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #filter {
+          flex: 1 1 100px;
+          width: 100px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
+      /* Sound */
+      #theme {
+        --crew-theme-border: 2px;
+        --crew-theme-line: var(--edge);
+        --crew-theme-ink: var(--plate-ink);
+        --crew-theme-paper: var(--plate);
+        --crew-theme-on: var(--landing);
+        --crew-theme-on-ink: #0c191c;
+        --crew-theme-radius: 0;
+        display: flex;
+      }
+      #theme svg {
+        shape-rendering: crispEdges;
+      }
+      #sound,
+      .crew-time {
+        --crew-sound-paper: var(--panel);
+        --crew-sound-ink: var(--ink);
+        --crew-sound-dim: var(--ink-2);
+        --crew-sound-line: var(--edge);
+        --crew-sound-hover: var(--hover);
+        --crew-sound-accent: var(--ink);
+        --crew-sound-radius: 0;
+        --frame: var(--edge);
+        --speaker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM6 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM7 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM7 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM7 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM6 6h1v1h-1zM3 7h1v1h-1z'/%3E%3C/svg%3E");
+      }
+      #sound[data-state="off"],
+      #sound[data-state="unavailable"] {
+        --speaker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM7 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM3 7h1v1h-1z'/%3E%3C/svg%3E");
+      }
+      #sound > button {
+        height: 26px;
+        padding: 0 8px;
+        border: 2px solid var(--edge);
+        background: var(--plate);
+        color: var(--plate-ink);
+        font-weight: 600;
+      }
+      #sound > .crew-sound-more {
+        border-left: 0;
+        padding: 0 6px;
+      }
+      #sound > button:hover,
+      #sound > button[aria-expanded="true"] {
+        background: var(--edge);
+      }
+      #sound .crew-sound-icon > * {
+        display: none;
+      }
+      #sound > .crew-sound-toggle .crew-sound-icon {
+        background: currentColor;
+        mask: var(--speaker) 0 0 / 100% 100%;
+      }
+      #sound > .crew-sound-more .crew-sound-icon {
+        background:
+          linear-gradient(currentColor, currentColor) 0 2px / 10px 2px no-repeat,
+          linear-gradient(currentColor, currentColor) 2px 4px / 6px 2px no-repeat,
+          linear-gradient(currentColor, currentColor) 4px 6px / 2px 2px no-repeat;
+      }
+      #sound .crew-sound-panel {
+        padding: 0 0 4px;
+        border: 0;
+        font-size: 12px;
+        box-shadow:
+          0 -2px var(--edge),
+          0 2px var(--edge),
+          -2px 0 var(--edge),
+          2px 0 var(--edge),
+          0 10px 0 2px rgb(0 0 0 / 0.22);
+      }
+      #sound .crew-sound-panel :focus-visible {
+        outline-color: var(--ink);
+      }
+      .crew-sound-problem {
+        padding: 10px 10px 0;
+        color: var(--trouble);
+      }
+      .crew-sound-volume {
+        padding: 10px 10px 0;
+      }
+      #sound .crew-sound-levels {
+        padding: 0 10px 8px;
+      }
+      #sound .crew-sound-group {
+        --c: var(--live);
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      #sound .crew-sound-group:nth-of-type(1) {
+        --c: var(--trouble);
+      }
+      #sound .crew-sound-group:nth-of-type(2) {
+        --c: var(--done);
+      }
+      #sound .crew-sound-heading {
+        margin: 0;
+        padding: 0 10px;
+        min-height: 22px;
+        align-items: center;
+        font-weight: 600;
+        background: var(--plate);
+        color: var(--plate-ink);
+      }
+      #sound .crew-sound-silent {
+        color: var(--plate-dim);
+      }
+      #sound .crew-sound-list {
+        padding: 3px 5px;
+      }
+      #sound .crew-sound-play {
+        padding: 3px 5px;
+      }
+      #sound .crew-sound-play .crew-sound-icon {
+        width: 8px;
+        height: 14px;
+        background: var(--c);
+        clip-path: polygon(
+          0 0,
+          25% 0,
+          25% 14.3%,
+          50% 14.3%,
+          50% 28.6%,
+          75% 28.6%,
+          75% 42.9%,
+          100% 42.9%,
+          100% 57.1%,
+          75% 57.1%,
+          75% 71.4%,
+          50% 71.4%,
+          50% 85.7%,
+          25% 85.7%,
+          25% 100%,
+          0 100%
+        );
+      }
+      #sound input {
+        appearance: none;
+        padding: 0;
+        height: auto;
+        border: 0;
+        background: none;
+        cursor: pointer;
+      }
+      #sound input[type="range"]::-webkit-slider-runnable-track {
+        height: 8px;
+        background: var(--card);
+        border: 2px solid var(--frame);
+      }
+      #sound input[type="range"]::-moz-range-track {
+        height: 8px;
+        background: var(--card);
+        border: 2px solid var(--frame);
+        box-sizing: border-box;
+      }
+      #sound input[type="range"]::-webkit-slider-thumb {
+        appearance: none;
+        width: 10px;
+        height: 18px;
+        margin-top: -7px;
+        background: var(--landing);
+        border: 2px solid var(--frame);
+      }
+      #sound input[type="range"]::-moz-range-thumb {
+        width: 10px;
+        height: 18px;
+        box-sizing: border-box;
+        border-radius: 0;
+        background: var(--landing);
+        border: 2px solid var(--frame);
+      }
+      #sound input[type="radio"] {
+        width: 10px;
+        height: 10px;
+        margin: 2px;
+        flex: none;
+        background: var(--card);
+        box-shadow:
+          0 -2px var(--frame),
+          0 2px var(--frame),
+          -2px 0 var(--frame),
+          2px 0 var(--frame);
+      }
+      #sound input[type="radio"]:checked {
+        background: var(--landing);
+        border: 2px solid var(--card);
+      }
+      #sound input[type="radio"]:focus-visible {
+        outline-offset: 3px;
+      }
+      :where([data-theme="dark"]) #sound {
+        --frame: var(--quiet);
+      }
+      [data-theme="dark"] .crew-time {
+        --crew-sound-line: var(--quiet);
+      }
+      .crew-time {
+        border-width: 2px;
+      }
+      .crew-time form > :not(span) {
+        border-width: 2px;
+      }
+      .crew-time form > select {
+        padding-right: 20px;
+      }
+      @media (forced-colors: active) {
+        #sound input {
+          appearance: auto;
+        }
+        #sound .crew-sound-icon {
+          forced-color-adjust: none;
+        }
+      }
+      @media (max-width: 1420px) {
+        .crew-sound-label {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        #sound[data-state="waiting"] .crew-sound-toggle::after,
+        #sound[data-state="unavailable"] .crew-sound-toggle::after {
+          content: "";
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: var(--landing);
+        }
+      }
+      #pickers {
+        display: flex;
+        gap: 16px;
+      }
+      @media (max-width: 760px) {
+        #top,
+        #pickers {
+          column-gap: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header id="top">
+      <h1 class="pixel" id="project">crew</h1>
+      <div id="progress" role="img" aria-label="Progress"></div>
+      <div id="figures" style="display: flex; align-items: center; gap: 16px"></div>
+      <input id="filter" type="search" />
+      <div id="pickers">
+        <span id="sound"></span>
+        <select id="design"></select>
+        <span id="theme"></span>
+      </div>
+      <span id="fresh"></span>
+    </header>
+    <section id="alerts" aria-label="Alerts"></section>
+    <div id="hq">
+      <div id="left">
+        <section id="crew" class="panel">
+          <div class="bar">
+            <h2 id="crew-count" style="font-size: 12px"></h2>
+            <button type="button" id="range" data-range="pick"></button>
+          </div>
+          <div class="axis tiny" id="axis" aria-hidden="true"></div>
+          <ul id="roster" class="scroll"></ul>
+          <div id="way" class="review" aria-hidden="true"></div>
+        </section>
+      </div>
+      <div id="right">
+        <section id="map" class="panel" aria-label="Task tree">
+          <div class="bar" id="counts"></div>
+          <div id="roads" class="scroll"></div>
+        </section>
+        <main id="main">
+          <div id="board"></div>
+          <div id="log"></div>
+          <div id="page" hidden></div>
+        </main>
+      </div>
+    </div>
+    <div id="tip" role="tooltip"></div>
+    <script>
+      "use strict";
+      // Characters. A name always gives the same character: its letters seed every choice below.
+      // Each one is drawn on a 28 by 26 grid, mirrored about the middle of columns 12 and 13, with the prop for its state on the right.
+      const LEAD = "lead",
+        HUMAN = "human"; // Neither is an agent. A human is at the terminal.
+      const SW = 28,
+        SH = 26,
+        OUTLINE = "#1a1822";
+      const CLOTH = [
+        "#cf4a3f",
+        "#3f74cf",
+        "#3f9a62",
+        "#8455bd",
+        "#e08a30",
+        "#2ba0a0",
+        "#d86a97",
+        "#5f7189",
+        "#dcb63e",
+        "#8c5d3e",
+        "#e2e4da",
+        "#444458",
+      ];
+      const HAIR = ["#3b2a2a", "#7a4526", "#d9a441", "#c9552d", "#d8d6cf", "#2f3f66", "#a34a78", "#4d8a7a"];
+      const SKIN = ["#f6d0ac", "#e8b288", "#c98a5e", "#9a6242", "#6f452f"];
+      const FUR = ["#d9742f", "#8d939d", "#4a4656", "#e9e2d4", "#a8703f", "#d8b070"];
+      const HATS = 15,
+        KINDS = [
+          "human",
+          "human",
+          "human",
+          "human",
+          "human",
+          "robot",
+          "fox",
+          "owl",
+          "frog",
+          "mushroom",
+          "rabbit",
+          "goblin",
+          "bear",
+        ];
+
+      function mix(a, b, t) {
+        const part = i =>
+          Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t)
+            .toString(16)
+            .padStart(2, "0");
+        return `#${part(1)}${part(3)}${part(5)}`;
+      }
+
+      function traits(name) {
+        let seed = 9252;
+        for (const letter of name) seed = Math.imul(seed ^ letter.codePointAt(0), 16777619) >>> 0;
+        const pick = n => {
+          seed = (seed + 0x6d2b79f5) >>> 0;
+          let v = Math.imul(seed ^ (seed >>> 15), seed | 1);
+          v ^= v + Math.imul(v ^ (v >>> 7), v | 61);
+          return ((v ^ (v >>> 14)) >>> 0) % n;
+        };
+        const coat = pick(CLOTH.length);
+        if (name === HUMAN)
+          return {
+            kind: "human",
+            hat: 15,
+            build: 4,
+            coat: "#3f74cf",
+            trim: "#cf4a3f",
+            hair: HAIR[1],
+            skin: SKIN[1],
+            tool: 0,
+          };
+        return {
+          kind: KINDS[pick(KINDS.length)],
+          hat: pick(HATS),
+          build: pick(6),
+          coat: CLOTH[coat],
+          trim: CLOTH[(coat + 1 + pick(CLOTH.length - 1)) % CLOTH.length],
+          hair: HAIR[pick(HAIR.length)],
+          skin: SKIN[pick(SKIN.length)],
+          fur: FUR[pick(FUR.length)],
+          beard: !pick(4),
+          glasses: !pick(5),
+          scarf: !pick(3),
+          tool: pick(3),
+        };
+      }
+
+      // A pose is a look, or "plain".
+      function pixels(name, pose, frame) {
+        const t = traits(name),
+          grid = new Array(SW * SH).fill(null);
+        let part = 0,
+          dy = 0;
+        const put = (x, y, color, flat) => {
+          y += dy;
+          if (x >= 0 && x < SW && y >= 0 && y < SH) grid[y * SW + x] = { color, part, flat };
+        };
+        const rect = (x, y, w, h, color, flat) => {
+          part++;
+          for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(x + i, y + j, color, flat);
+        };
+        const both = (x, y, w, h, color, flat) => {
+          rect(x, y, w, h, color, flat);
+          rect(26 - x - w, y, w, h, color, flat);
+        };
+        const wide = (y, halves, color) => {
+          part++;
+          halves.forEach((half, j) => {
+            for (let i = -half; i < half; i++) put(13 + i, y + j, color);
+          });
+        };
+        const art = (x, y, rows, colors) => {
+          part++;
+          rows.forEach((row, j) =>
+            [...row].forEach((c, i) => {
+              if (c !== ".") put(x + i, y + j, colors[c], true);
+            }),
+          );
+        };
+        const metal = "#b9c3cc",
+          dark = "#262433",
+          white = "#f7f4e8",
+          gold = "#f2c23c",
+          red = "#d8354f",
+          wood = "#9a6a3c";
+        const human = t.kind === "human",
+          { coat, trim, hair } = t;
+        const skin = human
+          ? t.skin
+          : { robot: metal, frog: "#6fb04a", goblin: "#8fae4b", mushroom: "#f1dfc0" }[t.kind] || t.fur;
+        const headHalf = { human: 5, robot: 6, fox: 6, owl: 6, frog: 7, mushroom: 4, rabbit: 5, goblin: 5, bear: 6 }[
+          t.kind
+        ];
+
+        const working = pose === "working",
+          landing = pose === "landing",
+          reading = pose === "review";
+        dy = { idle: 1, expired: 1 }[pose] || (landing && frame ? -1 : 0);
+
+        // Behind the body
+        if (human && t.hat === 1) wide(5, [5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5], hair);
+        if (human && t.hat === 5) wide(1, [4, 6, 7, 8, 8, 8, 8, 8, 7, 6], hair);
+        if (t.build === 4) wide(14, [5, 6, 7, 7, 7, 8, 8, 8, 8], trim);
+
+        // Body
+        const torso = [3, 4, 6, 4, 4, 4][t.build],
+          ground = 23 - dy;
+        if (t.build === 0) {
+          wide(14, [3, 4, 4, 5, 5, 6, 6, 6, 7, 7].slice(0, ground - 13), coat);
+          wide(ground, [7], trim);
+          rect(12, 15, 2, ground - 15, trim);
+        } else {
+          const hip = t.build === 2 ? 21 : 20;
+          both(13, hip, 3, ground - hip, mix(trim, dark, 0.45));
+          both(13, ground, 4, 1, "#4b3a36");
+          if (t.build === 2) {
+            wide(14, [5, 6, 7, 7, 7, 6, 5], coat);
+            wide(16, [3, 4, 3], trim);
+          } else if (t.build === 3) {
+            wide(14, [4, 4, 4, 4, 4, 4], coat);
+            both(16, 14, 4, 2, metal);
+            wide(18, [4], gold);
+            rect(12, 15, 2, 2, trim);
+          } else if (t.build === 5) {
+            wide(14, [4, 4, 4, 4, 5, 6, 6], coat);
+            wide(17, [4], trim);
+          } else {
+            wide(14, [4, 4, 4, 4, 4, 4], coat);
+            wide(18, [4], t.build === 1 ? trim : gold);
+          }
+        }
+
+        // Arms
+        const shoulder = 13 + torso + (t.build === 3 ? 1 : 0),
+          raised = Math.max(shoulder, 13 + headHalf + 1);
+        const down = x => {
+          rect(x, 15, 2, 4, coat);
+          rect(x, 19, 2, 1, skin);
+        };
+        down(24 - shoulder - (landing ? 99 : 0));
+        if (landing) {
+          rect(24 - raised, 11, 2, 5, coat);
+          rect(24 - raised, 9, 2, 2, skin);
+        }
+        if ((working || reading) && !frame) {
+          rect(raised, 11, 2, 5, coat);
+          rect(raised, 9, 2, 2, skin);
+        } else if (working || reading || landing || pose === "expiring") {
+          rect(shoulder, 15, 20 - shoulder, 2, coat);
+          rect(20, 15, 2, 2, skin);
+        } else down(shoulder);
+
+        // Head
+        const head = color =>
+          wide(6, [headHalf - 1, headHalf, headHalf, headHalf, headHalf, headHalf, headHalf, headHalf - 1], color);
+        if (t.kind === "robot") {
+          wide(5, [6, 6, 6, 6, 6, 6, 6, 6, 6], mix(metal, coat, 0.35));
+          both(19, 8, 1, 3, trim);
+          if (t.hat % 2) {
+            rect(12, 2, 2, 3, metal);
+            rect(11, 0, 4, 2, gold);
+          } else both(16, 1, 1, 4, metal);
+          wide(8, [5, 5, 5], dark);
+        } else if (t.kind === "frog") {
+          both(15, 4, 4, 5, skin);
+          wide(7, [6, 7, 7, 7, 7, 7, 6], skin);
+        } else if (t.kind === "mushroom") {
+          head(skin);
+          wide(1, [4, 6, 8, 9, 9, 9, 8], coat);
+          art(6, 2, ["....ww......", "ww..ww....ww", "ww......w.ww", "......www..."], { w: white });
+        } else head(skin);
+        if (t.kind === "fox") {
+          both(16, 2, 2, 2, skin);
+          both(15, 4, 4, 3, skin);
+          both(16, 4, 1, 2, "#e9a9a0", true);
+          wide(11, [3, 3, 2], white);
+        }
+        if (t.kind === "bear") {
+          both(16, 3, 4, 4, skin);
+          both(17, 4, 2, 2, "#e9b9a0", true);
+          wide(11, [2, 3, 2], mix(skin, white, 0.6));
+        }
+        if (t.kind === "rabbit") {
+          both(14, 0, 3, 7, skin);
+          both(15, 1, 1, 5, "#eaa3a6", true);
+        }
+        if (t.kind === "owl") {
+          both(17, 3, 2, 4, skin);
+          both(14, 7, 4, 5, mix(skin, white, 0.75));
+          rect(12, 10, 2, 2, gold);
+        }
+        if (t.kind === "goblin") {
+          both(18, 8, 4, 2, skin);
+          both(18, 10, 2, 1, skin);
+          rect(12, 11, 2, 1, mix(skin, dark, 0.35), true);
+          if (t.hat % 2) wide(3, [1, 2, 3], hair);
+        }
+
+        // Hair and hats
+        if (human) {
+          const top = (color = hair) => {
+            wide(4, [4, 5, 5], color);
+            both(17, 7, 1, 3, color);
+          };
+          [
+            () => top(),
+            () => {
+              top();
+              rect(8, 7, 5, 1, hair);
+            },
+            () => {
+              top();
+              [8, 11, 14, 17].forEach((x, i) => {
+                rect(x, 2, 2, 3, hair);
+                rect(x + (i > 1 ? 1 : 0), 1, 1, 1, hair);
+              });
+            },
+            () => {
+              wide(0, [1, 2, 2, 2, 2, 2, 2], hair);
+              both(17, 7, 1, 2, mix(skin, dark, 0.25));
+            },
+            () => {
+              top();
+              wide(0, [2, 3, 3, 2], hair);
+            },
+            () => {
+              wide(4, [5, 6, 5], hair);
+            },
+            () => {
+              wide(-1, [1, 1, 2, 3, 4, 5], trim);
+              wide(4, [5], gold);
+              wide(5, [9, 8], trim);
+            },
+            () => {
+              wide(3, [4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5], metal);
+              wide(8, [5, 5], dark);
+              rect(12, 9, 2, 5, metal);
+              wide(0, [1, 2, 2], coat);
+            },
+            () => {
+              wide(3, [4, 5, 5, 5], trim);
+              rect(16, 6, 5, 1, mix(trim, dark, 0.3));
+            },
+            () => {
+              wide(2, [1, 3, 5, 6, 7], coat);
+              both(18, 7, 2, 7, coat);
+            },
+            () => {
+              wide(3, [4, 5, 6, 6], metal);
+              both(19, 4, 2, 2, white);
+              both(20, 1, 2, 3, white);
+            },
+            () => {
+              top();
+              both(19, 5, 3, 3, hair);
+              both(20, 8, 2, 5, hair);
+            },
+            () => {
+              wide(0, [4, 4, 4, 4, 4], "#4a4862");
+              wide(4, [4], trim);
+              wide(5, [7], "#4a4862");
+            },
+            () => {
+              top();
+              wide(2, [4, 6], dark);
+              both(18, 4, 1, 4, dark);
+              both(18, 7, 2, 4, trim);
+            },
+            () => {
+              wide(2, [3, 4, 4], "#e0be6a");
+              wide(4, [4], trim);
+              wide(5, [9, 9], "#e0be6a");
+            },
+            () => {
+              top();
+              wide(3, [6, 6], gold);
+              part++;
+              [7, 12, 17].forEach(x => {
+                put(x, 1, gold);
+                put(x + 1, 1, gold);
+                put(x, 2, gold);
+                put(x + 1, 2, gold);
+              });
+              [9, 12, 13, 16].forEach(x => put(x, 4, red, true));
+            },
+          ][t.hat]();
+          if (t.beard && t.hat !== 7) {
+            both(17, 10, 1, 2, hair);
+            wide(12, [5, 5, 4, 2], hair);
+          }
+        }
+        if (t.scarf && t.kind !== "mushroom") {
+          wide(13, [5, 5], trim);
+          rect(9, 15, 2, 3, trim);
+        }
+
+        // Face. Eyes sit at columns 10 and 15 unless the head needs them elsewhere.
+        const eye = { frog: [16, 6], owl: [15, 8], robot: [15, 8], mushroom: [14, 9] }[t.kind] || [15, 9];
+        const glow = t.kind === "robot" || (human && t.hat === 7),
+          ink = glow ? "#8ff0e4" : dark;
+        if (t.kind === "frog") both(15, 5, 3, 3, white, true);
+        if (pose === "idle" || pose === "expired") both(eye[0], eye[1] + 1, 2, 1, glow ? "#4d8b88" : ink, true);
+        else if (landing) {
+          both(eye[0], eye[1], 1, 1, ink, true);
+          both(eye[0] - 1, eye[1] + 1, 1, 1, ink, true);
+          both(eye[0] + 1, eye[1] + 1, 1, 1, ink, true);
+        } else if (pose === "expiring" && !glow) {
+          both(eye[0] - 1, eye[1] - 1, 3, 3, white, true);
+          both(eye[0], eye[1], 1, 1, dark, true);
+        } else both(eye[0], eye[1], glow ? 2 : 1, 2, ink, true);
+        if (human && t.glasses && t.hat !== 7 && pose !== "expiring") {
+          both(14, 8, 3, 1, dark, true);
+          both(14, 11, 3, 1, dark, true);
+          both(13, 9, 1, 2, dark, true);
+          both(17, 9, 1, 2, dark, true);
+        }
+        if (!["robot", "owl"].includes(t.kind) && !(human && (t.beard || t.hat === 7))) {
+          const lip = mix(skin, "#5a1e28", 0.6),
+            y = 12;
+          if (t.kind === "frog") rect(8, y - 1, 10, 1, lip, true);
+          else if (t.kind === "fox" || t.kind === "bear" || t.kind === "rabbit") rect(12, 11, 2, 1, dark, true);
+          else if (landing) rect(11, y, 4, 1, lip, true);
+          else if (pose !== "idle") rect(12, y, 2, 1, lip, true);
+        }
+
+        // The prop says what is going on, in shape as well as colour.
+        dy = 0;
+        const glass = [
+          "#######",
+          ".#####.",
+          ".#www#.",
+          "..#s#..",
+          "...#...",
+          "..#w#..",
+          ".#wsw#.",
+          ".#sss#.",
+          "#######",
+        ];
+        if (working) {
+          const tool = [
+            [".mmmmm", ".mmmmm", ".mmmmm"],
+            ["..mm..", "mmmmmm", "m....m"],
+            [".mm.mm", ".mm.mm", "..mmm."],
+          ][t.tool];
+          if (!frame) {
+            rect(raised, 3, 2, 6, wood);
+            part++;
+            art(Math.min(raised - 2, 22), 2, tool, { m: metal });
+          } else {
+            rect(22, 15, 3, 2, wood);
+            rect(24, 12, 3, 7, metal);
+            art(21, 17, ["y....", ".y...", "y...."], { y: gold });
+          }
+          rect(20, 20, 7, 4, "#c98d4b");
+          rect(20, 21, 7, 1, wood, true);
+        }
+        if (landing) {
+          rect(21, 2, 1, 22, wood);
+          art(
+            22,
+            frame ? 3 : 2,
+            frame
+              ? ["yyy..", "yyyyy", "yyyyy", "yyyyy", "yyyyy", "..yyy"]
+              : ["yyyyy", "yyyyy", "yyyyy", "yyyyy", "yyyyy"],
+            { y: gold },
+          );
+          rect(19, 23, 5, 1, "#6d8a4d");
+        }
+        // Two pages on a stand, held up to the eye through a lens and then read line by line.
+        if (reading) {
+          rect(23, 20, 2, 4, wood);
+          rect(20, 19, 8, 1, wood);
+          art(21, 12, ["wwwwwww", "w-----w", "wwwwwww", "w----ww", "wwwwwww", "w-----w", "wwwwwww"], {
+            w: white,
+            "-": "#8fa0a8",
+          });
+          if (frame) rect(19, 16, 3, 2, wood);
+          else rect(eye[0] + 4, eye[1] + 1, Math.max(1, raised - eye[0] - 3), 2, wood);
+          const [x, y] = frame ? [21, 12] : [eye[0] - 2, eye[1] - 2];
+          art(x, y, [".gggg.", "gwwwwg", "gwwwwg", "gwwwwg", "gwwwwg", ".gggg."], { g: gold, w: "#c9ecfb" });
+          art(x + 2, y + 2, frame ? ["--", "..", "--"] : ["kk", "kk"], { k: dark, "-": "#6d8a96" });
+        }
+        if (pose === "idle") {
+          art(20, frame ? 6 : 7, ["zzzz", "..z.", ".z..", "zzzz"], { z: white });
+          art(23, frame ? 1 : 2, ["zzz", ".z.", "zzz"], { z: white });
+        }
+        if (pose === "expiring") {
+          art(20, 6, glass, { "#": wood, w: white, s: "#f08a3c" });
+          art(3, frame ? 6 : 4, [".b.", "bbb", "bbb"], { b: "#6cc4f5" });
+        }
+        if (pose === "expired")
+          art(19, 17, ["#......#", "##....##", "#w#..#s#", "#ww##ss#", "#w#..#s#", "##....##", "#......#"], {
+            "#": wood,
+            w: white,
+            s: "#f08a3c",
+          });
+        if (pose === "stopped") {
+          both(21, 16, 2, 8, "#8b8f9b");
+          part++;
+          for (let y = 17; y < 22; y++) for (let x = 2; x < 24; x++) put(x, y, (x + y) % 6 < 3 ? red : white, true);
+        }
+
+        const at = (x, y) => (x < 0 || y < 0 || x >= SW || y >= SH ? null : grid[y * SW + x]);
+        return grid.map((cell, i) => {
+          const x = i % SW,
+            y = (i / SW) | 0,
+            right = at(x + 1, y),
+            below = at(x, y + 1),
+            left = at(x - 1, y),
+            above = at(x, y - 1);
+          if (!cell) return right || below || left || above ? OUTLINE : null;
+          if (cell.flat) return cell.color;
+          const edge = other => !other || (other.part !== cell.part && !other.flat);
+          return edge(right) || edge(below)
+            ? mix(cell.color, "#2a1c46", 0.3)
+            : edge(left) || edge(above)
+              ? mix(cell.color, "#fff6d8", 0.32)
+              : cell.color;
+        });
+      }
+
+      const sheets = new Set();
+      // Draws a picture once and keeps it in a CSS variable.
+      function picture(key, w, h, paint) {
+        if (!sheets.has(key)) {
+          const canvas = document.createElement("canvas"),
+            pen = canvas.getContext("2d");
+          [canvas.width, canvas.height] = [w, h];
+          paint((x, y, color, wide = 1, tall = 1) => {
+            pen.fillStyle = color;
+            pen.fillRect(x, y, wide, tall);
+          });
+          document.documentElement.style.setProperty(key, `url(${canvas.toDataURL()})`);
+          sheets.add(key);
+        }
+        return `var(${key})`;
+      }
+      const stamp = (put, x, y, rows, colors) =>
+        rows.split(" ").forEach((row, j) =>
+          [...row].forEach((c, i) => {
+            if (c !== ".") put(x + i, y + j, colors[c]);
+          }),
+        );
+
+      // Scenery for each state: far hills, near ground and a landmark.
+      const PINE = "...a... ..aaa.. ..aab.. .aaabb. ..aab.. .aaabb. aaaabbb ...t... ...t...";
+      const LAND = {
+        working: ["#6fa9b8", "#4f9a62", "#3c7c50", PINE, { a: "#2f7d57", b: "#226046", t: "#6b4a2e" }],
+        review: ["#8fb6c4", "#5fa572", "#4a875b"],
+        landing: ["#d9a840", "#8fae4a", "#6d8c3a", PINE, { a: "#d9772e", b: "#b85a22", t: "#6b4a2e" }],
+        expiring: ["#8e3b4c", "#5a3444", "#432735", PINE, { a: "#3d2636", b: "#2e1c2a", t: "#2a1822" }],
+        expired: [
+          "#4b2136",
+          "#38202e",
+          "#281621",
+          "..t..t. t.t.t.. .ttt..t ..t..t. ..ttt.. ..tt... ..t.... ..t....",
+          { t: "#1c0f18" },
+        ],
+        idle: [
+          "#2c3c66",
+          "#2b4a52",
+          "#203a43",
+          "...a... ..aaa.. ..aka.. .aakaa. .akkka. aakkkaa",
+          { a: "#c96f4a", k: "#3a2030" },
+        ],
+        stopped: [
+          "#6b1a3c",
+          "#4a1730",
+          "#360f23",
+          "..aaa.. ..aba.. ..aaa.. ...k... ...k... ...k... ..kkk..",
+          { a: "#f0503f", b: "#ffe6a0", k: "#1f0a14" },
+        ],
+        left: ["#7b8d8f", "#66787a", "#546567"],
+        waiting: ["#4f7f88", "#4a7a5a", "#3b6549"],
+        ready: ["#79b8ac", "#4f9a7a", "#3c7c62"],
+        done: ["#6dbb9c", "#4a9c66", "#387d52"],
+      };
+      // Behind those who review is the wall of the castle instead of the hills.
+      const land = (look, wall) =>
+        picture(`--${wall ? "wall" : "land"}-${look}`, 48, wall ? 24 : 14, put => {
+          const [far, near, deep, landmark, colors] = LAND[look],
+            wave = (x, n, shift) => Math.sin((x / 48) * Math.PI * 2 * n + shift),
+            foot = wall ? 24 : 14,
+            joint = mix(far, "#66757e", 0.7);
+          for (let x = 0; x < 48; x++) {
+            const hill = Math.round(7 + 2 * wave(x, 2, 1) + 1.3 * wave(x, 5, 0));
+            if (!wall) put(x, foot - hill, far, 1, hill);
+            else put(x, x % 7 < 4 ? 5 : 8, mix(far, "#aeb9bf", 0.55), 1, foot);
+            for (let y = 9; wall && y < foot; y += 4) {
+              put(x, y, joint);
+              if (x % 7 === (y % 8 === 1 ? 3 : 6)) put(x, y, joint, 1, 4);
+            }
+            const ground = 4 + (wave(x, 3, 2) > 0.4 ? 1 : 0);
+            put(x, foot - ground, near, 1, 1);
+            put(x, foot + 1 - ground, deep, 1, ground);
+          }
+          if (landmark && !wall) stamp(put, 8, 10 - landmark.split(" ").length, landmark, colors);
+        });
+      const DISC = "..aaa.. .aaaaa. aabbbaa aabbbaa aabbbaa .aaaaa. ..aaa..",
+        MOON = "..aaa.. .aaa... aaa.... aaa.... aaa.... .aaa..a ..aaaa.";
+      const SUN = {
+        working: ["#ffd84a", "#fff3b0"],
+        landing: ["#fff3b8", "#ffffff"],
+        expiring: ["#ffcf5a", "#ffe9a0"],
+        stopped: ["#d98a94", "#f0b9b4"],
+        idle: ["#f4efd2", "#ffffff"],
+      };
+      // `share` is how much of the claim is left. An idle agent has no claim, so it gets a moon that stays put.
+      function stand(look, share, art, wall, link) {
+        const clock = share > 0 || look === "idle";
+        return h(
+          link ? "a" : "div",
+          { class: `stand ${look}`, ...link },
+          clock &&
+            SUN[look] &&
+            h("i", {
+              class: "sun",
+              "data-key": "sun",
+              style: {
+                "--f": look === "idle" ? "0.9" : Math.min(1, share).toFixed(3),
+                "background-image": picture(`--sun-${look}`, 7, 7, put =>
+                  stamp(put, 0, 0, look === "idle" ? MOON : DISC, { a: SUN[look][0], b: SUN[look][1] }),
+                ),
+              },
+            }),
+          h("i", {
+            class: `land${wall ? " wall" : ""}`,
+            "data-key": "land",
+            style: { "background-image": land(look, wall) },
+          }),
+          art,
+        );
+      }
+
+      const DOOR = {
+        stone: "s.s........s.s sss.wwwwww.sss",
+        shut: "sdswwkwwkwwsds ssswwkwwkwwsss sssiiiiiiiisss sdswwkyykwwsds ssswwkyykwwsss ssswwkwwkwwsss sdsiiiiiiiisds ssswwkwwkwwsss ssswwkwwkwwsss",
+        open: "s.s........s.s sss.kkkkkk.sss sdsk......ksds sssw......wsss sssi......isss sdsw......wsds sssw......wsss sssw......wsss sdsi......isds sssw......wsss sssw......wsss",
+      };
+      const door = shut =>
+        h("i", {
+          class: "door",
+          style: {
+            "background-image": picture(`--door-${shut ? "shut" : "open"}`, 14, 11, put =>
+              stamp(put, 0, 0, shut ? `${DOOR.stone} ${DOOR.shut}` : DOOR.open, {
+                s: "#aeb9bf",
+                d: "#7d8b94",
+                w: "#b9793c",
+                k: "#7a4a22",
+                i: "#5a4a48",
+                y: "#ffd84a",
+              }),
+            ),
+          },
+        });
+
+      // Goals: a coat of arms by the order they were added, and a castle in five stages of building.
+      const ARMS = ["#7a4cc8", "#c43e7c", "#12869c", "#857012", "#8d4a28", "#2f4a9e", "#5d7024", "#6c5a78"];
+      const CHARGES = [
+        "..#.. .###. ##### .###. ..#..",
+        "..#.. ..#.. ##### ..#.. ..#..",
+        "#.#.# #.#.# ##### ##### .....",
+        "##### ..... ##### ..... #####",
+        "..#.. .###. ##.## #...# .....",
+        "##.## ##.## ..... ##.## ##.##",
+        "...## ..##. .#### ..##. .##..",
+        ".###. #.... #.... #.... .###.",
+      ];
+      let goals = new Map();
+      const goalOf = t => {
+        while (t.parent) t = tasks.get(t.parent);
+        return goals.has(t.id) ? t : null;
+      };
+      const crestArt = n =>
+        picture(`--crest-${n}`, 9, 9, put => {
+          [
+            "#########",
+            "#########",
+            "#########",
+            "#########",
+            "#########",
+            "#########",
+            ".#######.",
+            "..#####..",
+            "...###...",
+          ].forEach((row, y) =>
+            [...row].forEach((c, x) => {
+              if (c === "#") put(x, y, "#fdf6dc");
+            }),
+          );
+          put(1, 1, ARMS[n % 8], 7, 5);
+          put(2, 6, ARMS[n % 8], 5);
+          put(3, 7, ARMS[n % 8], 3);
+          stamp(put, 2, 1, CHARGES[(n + (n >> 3)) % 8], { "#": "#fdf6dc" });
+        });
+      const crest = (t, tip = true) => {
+        const goal = t && goalOf(t);
+        return (
+          goal &&
+          h("span", {
+            class: "crest",
+            "data-tip": tip && goal !== t ? `${LABEL.partOf} #${goal.id} ${goal.title}` : null,
+            style: { "background-image": crestArt(goals.get(goal.id)) },
+          })
+        );
+      };
+      function castle(goal) {
+        const all = under(goal),
+          done = all.filter(k => k.state === "done").length,
+          won = goal.state === "done",
+          stage = won ? 4 : Math.floor((done / all.length) * 4),
+          n = goals.get(goal.id);
+        return h("span", {
+          class: "castle",
+          style: {
+            "background-image": picture(`--castle-${n % 8}-${stage}-${won}`, 22, 16, put => {
+              const stone = "#aeb9bf",
+                shade = "#7d8b94",
+                ghost = "#8fa9ab66",
+                roof = ARMS[n % 8];
+              const block = (built, x, y, w, tall) => {
+                put(x, y, built ? stone : ghost, w, tall);
+                for (let i = 0; i < w; i += 2) put(x + i, y - 1, built ? stone : ghost);
+                if (built) {
+                  put(x + w - 1, y, shade, 1, tall);
+                  for (let j = 2; j < tall; j += 3) put(x + 1 + (j % 2), y + j, shade, 2);
+                }
+              };
+              block(stage > 2, 17, 7, 5, 8);
+              block(stage > 1, 0, 7, 5, 8);
+              block(stage > 0, 5, 11, 3, 4);
+              block(stage > 0, 14, 11, 3, 4);
+              block(stage > 3, 8, 6, 6, 9);
+              if (stage > 1) put(2, 9, "#26343c", 1, 2);
+              if (stage > 2) put(19, 9, "#26343c", 1, 2);
+              if (stage > 3) {
+                put(8, 5, roof, 6);
+                put(9, 4, roof, 4);
+                put(10, 3, roof, 2);
+                put(10, 11, "#26343c", 2, 4);
+                put(10, 7, won ? "#ffe27a" : "#26343c", 2, 2);
+              }
+              if (won) {
+                put(10, 0, "#5a4632", 1, 3);
+                put(11, 0, "#f2c23c", 5, 2);
+              }
+              put(0, 15, stage ? "#5f7a4e" : ghost, 22);
+            }),
+          },
+        });
+      }
+      const under = t => (children.get(t.id) || []).flatMap(k => [k, ...under(k)]);
+      // Two frames side by side for a full figure, or one cropped head for small places.
+      function sheet(name, pose) {
+        const face = pose === "face";
+        return picture(`--${pose}-${name}`, face ? 20 : SW * 2, face ? 15 : SH, put =>
+          (face ? [0] : [0, 1]).forEach(frame =>
+            pixels(name, face ? "plain" : pose, frame).forEach((color, i) => {
+              const x = (i % SW) + (face ? -3 : frame * SW);
+              if (color && (!face || (x >= 0 && x < 20))) put(x, (i / SW) | 0, color);
+            }),
+          ),
+        );
+      }
+
+      // Glyphs, on a 7 by 7 grid
+      const GLYPHS = {
+        done: ".#..... .####.. .###### .####.. .#..... .#..... .#.....",
+        landing: "..###.. ..###.. ####### .#####. ..###.. ...#... #######",
+        working: ".#####. .#####. .#####. ...#... ...#... ...#... ...#...",
+        review: ".###... #...#.. #...#.. #...#.. .####.. ....##. .....##",
+        submit: "####### ##...## #.#.#.# #..#..# #.....# ####### .......",
+        return: "..#...# .##...# ######. .##.... ..#.... ....... .......",
+        hand: "....... ....#.. .....#. ####### .....#. ....#.. .......",
+        ready: "...#... ..###.. .##.##. ##...## .##.##. ..###.. ...#...",
+        expired: "####### .#...#. ..###.. ...#... ..#.#.. .#####. #######",
+        waiting: "....... ....... ....... ##.#.## ##.#.## ....... .......",
+        stopped: ".#####. ####### ####### #.....# ####### ####### .#####.",
+        expiring: "..###.. ..###.. ..###.. ..###.. ....... ..###.. ..###..",
+        idle: "####### ....##. ...##.. ..##... .##.... ####### .......",
+        left: "###.... #...#.. #...##. #.##### #...##. #...#.. ###....",
+        release: "..#.... .##.... ######. .##..## ..#...# .....## ..####.",
+        split: "...#... ...#... ..###.. .#...#. #.....# #.....# #.....#",
+        note: "####### #.....# #.###.# #.....# ####### ..##... ..#....",
+        add: "....... ...#... ...#... .#####. ...#... ...#... .......",
+        after: "#.....# ####### #.#.#.# #.#.#.# ####### #.#.#.# #.#.#.#",
+      };
+      Object.assign(GLYPHS, {
+        live: GLYPHS.working,
+        claimed: GLYPHS.working,
+        land: GLYPHS.done,
+        expire: GLYPHS.expired,
+        claim: GLYPHS.working,
+        stop: GLYPHS.stopped,
+        "land-start": GLYPHS.landing,
+        "land-failed": GLYPHS.expiring,
+        leave: GLYPHS.left,
+        resume: GLYPHS.ready,
+        join: GLYPHS.ready,
+        announce: GLYPHS.note,
+        renew: GLYPHS.add,
+        end: GLYPHS.stopped,
+      });
+      for (const [kind, art] of Object.entries(GLYPHS))
+        GLYPHS[kind] = art
+          .split(" ")
+          .flatMap((row, y) => [...row].map((c, x) => (c === "#" ? `M${x} ${y}h1v1h-1z` : "")))
+          .join("");
+      const glyph = (kind, size = "") =>
+        s(
+          "svg",
+          { viewBox: "0 0 7 7", class: `glyph ${size}`, "aria-hidden": "true" },
+          s("path", { d: GLYPHS[kind] || GLYPHS.add }),
+        );
+
+      const COLUMNS = [
+        [STATE.waiting, "waiting", ["waiting"], NONE.waiting],
+        [STATE.ready, "ready", ["expired", "ready"], NONE.ready],
+        [STATE.claimed, "working", ["claimed"], NONE.claimed],
+        [STATE.review, "review", ["landing", "review"], NONE.review],
+        [STATE.done, "done", ["done"], NONE.done],
+      ];
+      const LOOK = {
+        claimed: "working",
+        review: "review",
+        landing: "landing",
+        done: "done",
+        expired: "expired",
+        ready: "ready",
+        waiting: "waiting",
+      };
+      const EVENT_LOOK = {
+        land: "done",
+        done: "done",
+        "land-start": "landing",
+        "land-failed": "expired",
+        expire: "expired",
+        stop: "stopped",
+        end: "stopped",
+        claim: "working",
+        submit: "review",
+        review: "review",
+        return: "review",
+        resume: "ready",
+        join: "ready",
+        renew: "ready",
+      };
+      const DONE_LIMIT = 100,
+        FEW = 6;
+
+      let windowWidth = 0,
+        pointed = null, // The task whose way is shown, as the pointer or the focus is on it.
+        scale; // The ruler of the roster.
+
+      const ago = at => span(now - at);
+      const newest = (a, b) => b.at - a.at || b.id - a.id;
+      const median = list => {
+        const s = [...list].sort((a, b) => a - b),
+          m = s.length >> 1;
+        return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null;
+      };
+
+      const more = text => h("span", { class: "more" }, text);
+      const id = n => h("span", { class: "id" }, `#${n}`);
+      const mark = (look, kind = look, size) => h("span", { class: `mark ${look}` }, glyph(kind, size));
+      const badge = (look, word) => h("span", { class: `state ${look}` }, glyph(look), word);
+      const face = name => h("span", { class: "face", style: { "background-image": sheet(name, "face") } });
+      const agentLink = (name, ...content) =>
+        isKnown(name)
+          ? h("a", { href: agentHref(name), class: "who" }, content.length ? content : name)
+          : h("b", {}, content.length ? content : name);
+      const taskLink = (t, props) => h("a", { href: taskHref(t.id), ...props }, id(t.id), ` ${t.title}`);
+      // Task numbers as links, such as "#31, #43".
+      const ids = (list, most = 8) => [
+        ...list
+          .slice(0, most)
+          .map((n, i) => [
+            i ? ", " : "",
+            h("a", { href: taskHref(n), "data-tip": `${tasks.get(n).title}\n${STATE[tasks.get(n).state]}` }, `#${n}`),
+          ]),
+        list.length > most ? ` and ${list.length - most} more` : "",
+      ];
+      const waitingFor = t =>
+        !isActive(t) && outside(t).length
+          ? `\n${LABEL.waiting} ${outside(t)
+              .map(n => `#${n}`)
+              .join(", ")}`
+          : "";
+      const outcome = c => lower(OUTCOME[endOf(c)]);
+      // How a claim looks in a timeline, by what came of it.
+      const stretch = c =>
+        c.kind === "review"
+          ? "review"
+          : ({ return: "release", stop: "release", landing: "review" }[resultOf(c)] ?? resultOf(c));
+      // From the author of a task to its reviewer. It leads to the pull request.
+      const hand = (t, size) => h("a", { ...linkTo(sentOver(t)), class: "hand" }, glyph("hand", size));
+      function pair(t) {
+        const portrait = name => agentLink(name, face(name), h("span", { class: "cut" }, name));
+        return h(
+          "div",
+          { class: "pair review" },
+          portrait(t.author),
+          hand(t, "x2"),
+          t.owner ? portrait(t.owner) : h("span", { class: "slot" }, glyph("review", "x2")),
+        );
+      }
+      // Keeps the given order, except that a task goes after the ones it needs.
+      function inOrder(list) {
+        const placed = new Set(),
+          place = t => {
+            if (placed.has(t)) return;
+            for (const n of t.needs) if (list.includes(tasks.get(n))) place(tasks.get(n));
+            placed.add(t);
+          };
+        list.forEach(place);
+        return [...placed];
+      }
+      const figure = (name, pose) =>
+        h("span", {
+          class: `sprite pose-${pose}`,
+          style: { "background-image": sheet(name, pose), "animation-delay": `-${(name.length * 370) % 1300}ms` },
+        });
+      const claimOf = t => (t && (t.lease_until || inReview(t)) ? CrewWords.claim(t, data) : null);
+      // What is left of a claim. A review has no time limit.
+      const hp = (t, look) =>
+        t.lease_until &&
+        h(
+          "span",
+          { class: `hp ${look}`, "data-tip": claimOf(t).tip },
+          h("i", { style: { width: `${claimOf(t).part * 100}%` } }),
+        );
+
+      const wordOf = look =>
+        ({ expiring: "Expiring", review: CrewWords.agent.reviewing })[look] ?? CrewWords.agent[look];
+      const poseOf = (look, claim) => (look === "working" && claim.alarm ? "expiring" : look);
+      // Everything the board says about how an agent is doing comes from here.
+      function status(agent) {
+        const task = taskOf(agent.name),
+          claim = claimOf(task),
+          doing = condition(agent),
+          look = ["working", "reviewing"].includes(doing) ? lookOf(task) : doing;
+        return {
+          look,
+          word: wordOf(look),
+          // A reviewer without a review is awake, as it has no task to look for.
+          pose: look === "idle" && isReviewer(agent) ? "plain" : poseOf(look, claim),
+          task,
+          claim,
+          stop: stopFor(agent.name),
+        };
+      }
+
+      function draw() {
+        windowWidth = innerWidth;
+        goals = new Map(data.tasks.filter(t => !t.parent && children.has(t.id)).map((t, i) => [t.id, i]));
+        const { task, agent, missing } = route();
+        const open = Boolean(task || agent || missing);
+        const fresh = !data.tasks.length && !data.agents.length;
+        const few = data.agents.length <= FEW;
+        const side = $(few ? "left" : "main");
+        document.body.classList.toggle("few", few);
+        if ($("log").parentNode !== side) side.append($("log"));
+        if (!open && data.tasks.length) {
+          const done = data.tasks.filter(t => t.state === "done").length;
+          document.title = CrewWords.title(data.project, CrewWords.share(done, data.tasks.length));
+        }
+
+        drawTop();
+        drawAlerts();
+        drawRoster(agent);
+        drawMap(open, task, agent);
+        $("map").hidden = fresh;
+        fill($("board"), fresh ? drawStart() : COLUMNS.map(drawColumn));
+        $("board").classList.toggle("first", fresh);
+        drawLog();
+        $("page").hidden = !open;
+        $("main").classList.toggle("open", open);
+        fill($("page"), agent ? agentPage(agent) : task ? taskPage(task) : missing ? emptyPage(missing) : []);
+        drawWay();
+      }
+
+      function drawTop() {
+        const of = state => data.tasks.filter(t => t.state === state).length,
+          done = of("done"),
+          total = data.tasks.length;
+        fill($("project"), [data.project, " ", h("span", { class: "dim" }, "crew")]);
+        fill(
+          $("progress"),
+          ["done", "landing", "review", "claimed", "expired", "ready", "waiting"].map(s =>
+            h("i", { class: LOOK[s], style: { flex: `${of(s)} 0 0px`, display: of(s) ? "block" : "none" } }),
+          ),
+        );
+        $("progress").setAttribute("aria-label", `${CrewWords.share(done, total)} ${FIGURE.done}`);
+
+        const size = range / 16,
+          finished = data.claims.filter(c => c.outcome === "land" || c.outcome === "done");
+        const pace = Array.from(
+            { length: 16 },
+            (_, i) => finished.filter(c => Math.floor((now - c.end) / size) === 15 - i).length,
+          ),
+          most = Math.max(...pace, 1);
+        const landed = data.landed.filter(l => l.at > now - range).length;
+        fill($("range"), [CrewTime.last(data)]);
+        fill($("figures"), [
+          h("span", {}, h("span", { class: "pixel" }, CrewWords.share(done, total)), ` ${lower(STATE.done)}`),
+          h(
+            "span",
+            {
+              style: { display: "flex", "align-items": "center", gap: "6px" },
+              "data-tip": `Tasks done per ${span(size)}, ${CrewTime.within(data)}. Most: ${most}.`,
+            },
+            h(
+              "span",
+              { class: "pace" },
+              pace.map(n => h("i", { style: { height: `${(n / most) * 18}px` } })),
+            ),
+            `${landed} ${CrewTime.landed(data)}`,
+          ),
+        ]);
+
+        fill($("counts"), [
+          h("h2", { style: { "font-size": "12px" } }, "Task tree"),
+          ...["done", "landing", "review", "claimed", "expired", "ready", "waiting"].map(state =>
+            h(
+              "span",
+              { class: "key" },
+              mark(LOOK[state]),
+              h("b", {}, String(of(state))),
+              state === "expired" && of(state) > 1 ? FIGURE.expired : lower(STATE[state]),
+            ),
+          ),
+          data.tasks.some(t => t.needs.some(n => tasks.get(n).state !== "done")) &&
+            h("span", { class: "key legend dim push" }, door(true), "shut until the tasks on its sign are done"),
+        ]);
+      }
+
+      // Everything that has gone wrong, in one strip.
+      function drawAlerts() {
+        fill($("alerts"), [
+          failure &&
+            h(
+              "div",
+              { class: "alert expired", role: "alert", style: { "flex-basis": "100%" }, "data-key": "failure" },
+              h("span", {}, CrewWords.offline(failure, data?.now)),
+            ),
+          ...(data ? CrewWords.problems(data, stopper) : []).map(({ key, kind, words }) =>
+            h(
+              "div",
+              {
+                class: `alert ${kind === "failed" ? "expiring" : kind}`,
+                "data-key": key,
+                "data-tip": CrewWords.plain(words),
+              },
+              h("span", { class: "cut" }, wording(words, true)),
+            ),
+          ),
+        ]);
+      }
+
+      function ruler(start, end, most) {
+        const step = CrewTime.step(end - start, most),
+          ticks = ticksOf(start, end, step);
+        const at = t => ((Math.min(Math.max(t, start), end) - start) / (end - start)) * 100;
+        const label = t =>
+          step >= 86400 ? CrewTime.mark(t, step) : end - start > 129600 ? `${day(t)} ${clock(t)}` : clock(t);
+        return {
+          at,
+          start,
+          end,
+          ticks,
+          axis: [
+            ...ticks
+              .filter(t => at(t) > 2 && at(t) < 97 && (end < now || Math.abs(at(t) - at(now)) > 8))
+              .map(t => h("span", { style: { left: `${at(t)}%` } }, label(t))),
+            end >= now && h("span", { class: "here", style: { left: `${at(now)}%` } }, "Now"),
+          ],
+        };
+      }
+
+      // Close to the real width, without measuring the page during a redraw. An id that would not fit is left out.
+      const trackWidth = long =>
+        windowWidth <= 1000 ? windowWidth - (long ? 50 : 130) : long ? windowWidth * 0.6 : windowWidth * 0.3;
+
+      // The timeline of an agent, or of a task on its page. `held` is the task whose claim still runs. Each hand-over is one link:
+      // a seal at the end of the claim before it, and a trail for as long as it waits.
+      function track(claims, r, held, page) {
+        const until = x => x.end || now,
+          passOf = c => passed.find(x => x.before === c),
+          shown = claims.filter(c => until(passOf(c) ?? c) > r.start),
+          tracks = layTracks(shown);
+        return h(
+          "div",
+          { class: "track" },
+          r.ticks.map(t => h("span", { class: "tick", style: { left: `${r.at(t)}%` } })),
+          shown.map(c => {
+            const x = passOf(c),
+              sealed = x?.start > r.start,
+              width = r.at(until(c)) - r.at(c.start),
+              room = (width / 100) * trackWidth(page),
+              key = `${page ? "own-" : ""}${c.agent}-${c.task}-${c.start}`,
+              tip = `${c.agent}, ${claimText(c)}`;
+            // Reviews at the same time, which only the lead can have, share the height.
+            const shared = shown.some(o => o.track !== c.track && o.start < until(c) && c.start < until(o)),
+              level = shared && {
+                top: `${(c.track / tracks) * 100}%`,
+                bottom: `${(1 - (c.track + 1) / tracks) * 100}%`,
+              };
+            const text =
+              page === "task"
+                ? [face(c.agent), width > 6 && ` ${c.agent}`]
+                : `#${c.task}${page && width > 9 ? ` ${tasks.get(c.task).title}` : ""}`;
+            const fits = !shared && room - (sealed ? 11 : 0) >= `#${c.task}`.length * 6 + 4;
+            return [
+              x &&
+                h(
+                  "a",
+                  {
+                    ...linkTo(x),
+                    class: `seal ${x.kind}`,
+                    "data-key": `seal-${key}`,
+                    style: { left: `${r.at(x.start)}%`, width: `${r.at(until(x)) - r.at(x.start)}%`, ...level },
+                  },
+                  sealed &&
+                    h(
+                      "i",
+                      { style: { width: room < 22 ? 4 : 11 } },
+                      room >= 22 && glyph(x.kind === "review" ? "submit" : x.kind),
+                    ),
+                ),
+              until(c) > r.start &&
+                h(
+                  "a",
+                  {
+                    href: page === "task" ? agentHref(c.agent) : taskHref(c.task),
+                    class: `span ${stretch(c)}`,
+                    style: { left: `${r.at(c.start)}%`, width: `${width}%`, ...level },
+                    "data-key": key,
+                    "data-task": c.task,
+                    "aria-label": tip,
+                    "data-tip": tip,
+                  },
+                  fits && (c.outcome === "expire" ? h("b", {}, text) : text),
+                ),
+            ];
+          }),
+          held?.lease_until > now &&
+            h("span", {
+              class: `ahead live${r.at(held.lease_until) > 99.9 ? " beyond" : ""}`,
+              "data-key": "ahead",
+              style: { left: `${r.at(now)}%`, width: `${r.at(held.lease_until) - r.at(now)}%` },
+              "data-tip": claimOf(held).tip,
+            }),
+          r.end >= now && h("span", { class: "now", "data-key": "now", style: { left: `${r.at(now)}%` } }),
+        );
+      }
+
+      // The way of the task that is pointed at, over the roster: from who wrote it down to who took the review, and up again if
+      // it was returned.
+      function drawWay() {
+        const roster = $("roster"),
+          way = $("way");
+        for (const node of roster.querySelectorAll(".track > a"))
+          node.classList.toggle("off", pointed !== null && node.dataset.task !== pointed);
+        way.style.top = `${roster.offsetTop}px`;
+        const home = way.getBoundingClientRect(),
+          rowOf = name => roster.querySelector(`[data-key="${name}"] .track`)?.getBoundingClientRect();
+        fill(
+          way,
+          passed
+            .filter(x => String(x.task) === pointed && x.end > scale.start)
+            .map(x => [x.end, rowOf(x.from), rowOf(x.to)])
+            .filter(([, from, to]) => from && to)
+            .map(([end, from, to]) => {
+              const top = Math.min(from.bottom, to.bottom),
+                left = from.left - home.left + (from.width * scale.at(end)) / 100;
+              return h("i", { style: { left, top: top - home.top, height: Math.max(from.top, to.top) - top } });
+            }),
+        );
+      }
+      function point(target) {
+        const task = target?.closest("[data-task]")?.dataset.task ?? null;
+        if (task === pointed) return;
+        pointed = task;
+        drawWay();
+      }
+
+      function drawRoster(opened) {
+        const r = (scale = ruler(now - range, now + CrewWords.ahead(data, range), 9));
+        const team = data.agents.filter(
+          a => a.active || data.claims.some(c => c.agent === a.name && (c.end || now) > r.start),
+        );
+        const shown = team.filter(foundAgent);
+        const first = shown.find(isReviewer),
+          queue = queueText(t => ids([t.id]));
+        $("crew").classList.toggle("many", shown.length > 12);
+        $("crew-count").textContent = `${LABEL.agents}, ${team.filter(a => a.active).length} active`;
+        $("axis").hidden = !shown.length;
+        fill($("axis"), r.axis);
+        fill(
+          $("roster"),
+          shown.length
+            ? shown.map(agent => {
+                const s = status(agent),
+                  mine = data.claims.filter(c => c.agent === agent.name),
+                  last = mine.filter(c => c.end).sort((a, b) => b.end - a.end)[0];
+                const { done, reviewed } = figuresOf(agent),
+                  review = isReviewer(agent),
+                  others = tasksOf(agent.name).slice(1),
+                  open = agent.name === opened;
+                const heading =
+                  agent === first &&
+                  h(
+                    "li",
+                    { class: "rank", "data-key": "reviewers" },
+                    LABEL.reviewers,
+                    queue && h("span", { class: "figure cut push" }, queue),
+                  );
+                const row = h(
+                  "li",
+                  { class: `${s.look}${open ? " open" : ""}`, "data-key": agent.name },
+                  stand(s.look, s.claim?.part || 0, figure(agent.name, s.pose), review, {
+                    href: agentHref(agent.name),
+                    tabindex: "-1",
+                    "aria-hidden": "true",
+                    "data-tip":
+                      s.task?.lease_until > now ? `${s.claim.full}\nThe sun sets when the claim expires.` : null,
+                  }),
+                  h(
+                    "div",
+                    { class: "lines" },
+                    h(
+                      "div",
+                      { class: "line first" },
+                      h(
+                        "a",
+                        {
+                          class: "name",
+                          href: agentHref(agent.name),
+                          "data-key": `name-${agent.name}`,
+                          "data-tip": `${agent.name}\n${CrewWords.member(agent, now)}`,
+                          "aria-current": open ? "page" : null,
+                        },
+                        agent.name,
+                      ),
+                      badge(s.look, s.word),
+                      review && h("span", { class: "sign" }, CrewWords.roles[agent.role]),
+                      agent.assigned &&
+                        h(
+                          "a",
+                          {
+                            class: "cut dim",
+                            href: taskHref(agent.assigned),
+                            "data-tip": `${LABEL.assigned} #${agent.assigned} ${tasks.get(agent.assigned).title} and its subtasks`,
+                          },
+                          `${lower(LABEL.assigned)} `,
+                          id(agent.assigned),
+                        ),
+                      h(
+                        "span",
+                        { class: "figure push" },
+                        h("b", {}, String(review ? reviewed : done)),
+                        ` ${lower(review ? LABEL.reviewed : STATE.done)}`,
+                      ),
+                      s.task ? null : h("span", { class: "figure dim" }, lifeText(agent)),
+                    ),
+                    h(
+                      "div",
+                      { class: "line" },
+                      s.task
+                        ? [
+                            inReview(s.task) && [agentLink(s.task.author, face(s.task.author)), hand(s.task)],
+                            crest(s.task),
+                            taskLink(s.task, { class: "cut", "data-key": `task-${agent.name}` }),
+                            others.length > 0 && h("span", { class: "figure" }, "+ ", ids(others.map(t => t.id))),
+                            h(
+                              "span",
+                              { class: `figure push${s.claim.alarm ? " bad" : ""}`, "data-tip": s.claim.tip },
+                              lifeText(agent),
+                            ),
+                            hp(s.task, s.look),
+                          ]
+                        : h(
+                            "span",
+                            { class: "cut dim" },
+                            last ? wording(CrewWords.last(last, tasks, now)) : NONE.claims,
+                          ),
+                    ),
+                    track(mine, r, s.task),
+                  ),
+                );
+                return [heading, row];
+              })
+            : [
+                h(
+                  "li",
+                  { class: "empty", style: { display: "block", padding: "8px" } },
+                  filterText() ? NONE.match : NONE.agents,
+                ),
+              ],
+        );
+      }
+
+      function drawMap(open, task, agent) {
+        const packed = data.tasks.length > 110 || (open && innerHeight < 900 && windowWidth > 1000),
+          numbered = !packed && data.tasks.length <= 70 && (windowWidth > 1420 || windowWidth <= 1000),
+          worked = agent && !isBoss(agent) && new Set(data.claims.filter(c => c.agent === agent).map(c => c.task));
+        const faded = t => (worked ? !worked.has(t.id) : !foundTask(t)),
+          awaited = new Set(task ? outside(task) : []);
+        const tile = (t, small) => {
+          const manned = isActive(t) && t.owner,
+            look = lookOf(t),
+            off = faded(t);
+          return h(
+            "a",
+            {
+              href: taskHref(t.id),
+              "data-key": `tile-${t.id}`,
+              class: `tile ${look}${manned ? " manned" : small ? " small" : ""}${off ? " off" : ""}${t === task ? " on" : awaited.has(t.id) ? " awaited" : ""}`,
+              "aria-label": `#${t.id} ${t.title}, ${stateWord(t).toLowerCase()}${waitingFor(t)}`,
+              "data-tip":
+                [
+                  `#${t.id} ${t.title}`,
+                  inReview(t) || !t.owner || withLead(t) ? stateText(t) : `${STATE[t.state]}, ${t.owner}`,
+                  ...(inReview(t) ? peopleText(peopleOf(t)) : []),
+                ].join("\n") + waitingFor(t),
+            },
+            manned
+              ? face(t.owner)
+              : [glyph(look, small || packed ? "" : "x2"), numbered && h("span", { class: "num" }, String(t.id))],
+          );
+        };
+        // A gate across the road before a task and its subtasks. Its sign names only what is still unfinished.
+        const gate = t => {
+          if (!t.needs.length || t.state === "done") return null;
+          const left = t.needs.filter(n => tasks.get(n).state !== "done");
+          return h(
+            "div",
+            {
+              class: `stop gate${left.length ? "" : " open"}`,
+              "data-key": `gate-${t.id}`,
+              "data-tip": `#${t.id} ${t.title}\n${left.length ? LABEL.after : "The way is open. Came after"}\n${t.needs.map(n => `#${n} ${tasks.get(n).title}: ${STATE[tasks.get(n).state].toLowerCase()}`).join("\n")}`,
+            },
+            h("span", { class: faded(t) ? "off" : "" }, door(left.length > 0)),
+            left.length > 0 &&
+              h(
+                "span",
+                { class: `sign${faded(t) ? " off" : ""}` },
+                left
+                  .slice(0, 4)
+                  .map(n =>
+                    h(
+                      "a",
+                      {
+                        href: taskHref(n),
+                        "data-key": `gate-${t.id}-${n}`,
+                        "aria-label": `#${t.id} ${lower(LABEL.after)} #${n} ${tasks.get(n).title}`,
+                      },
+                      crest(tasks.get(n), false),
+                      `#${n}`,
+                    ),
+                  ),
+                left.length > 4 && `+${left.length - 4}`,
+              ),
+          );
+        };
+        // Subtasks come before the task they unlock.
+        const stop = (t, depth) => {
+          const kids = children.get(t.id) || [];
+          return h(
+            "div",
+            {
+              class: `stop${kids.length || gate(t) ? " group" : ""}${t.state === "done" ? " lit" : ""}`,
+              "data-key": `stop-${t.id}`,
+            },
+            gate(t),
+            inOrder(kids).map(k => stop(k, depth + 1)),
+            tile(t, depth > 0),
+          );
+        };
+        const latest = list => {
+          const at = Math.max(...list.filter(k => k.state === "done").map(k => k.since));
+          return at > 0 ? `last done ${ago(at)} ago` : "none done yet";
+        };
+        const roots = data.tasks.filter(t => !t.parent),
+          roads = inOrder(roots.filter(t => goals.has(t.id))),
+          single = inOrder(roots.filter(t => !children.has(t.id)));
+        $("map").classList.toggle("packed", packed);
+        $("map").classList.toggle("numbered", numbered);
+        $("map").classList.toggle("roomy", !packed && data.tasks.length <= 15);
+        fill($("roads"), [
+          ...roads.map(t => {
+            const all = under(t);
+            return h(
+              "div",
+              { class: "road", "data-key": `road-${t.id}` },
+              h(
+                "div",
+                { class: `goal${[t, ...all].every(faded) ? " off" : ""}` }, // It also names what a task below it is part of.
+                crest(t),
+                h("a", { class: "cut", href: taskHref(t.id), "data-tip": t.title }, t.title),
+                h(
+                  "span",
+                  { class: "tiny push" },
+                  CrewWords.share(all.filter(k => k.state === "done").length, all.length),
+                ),
+              ),
+              h(
+                "div",
+                { class: "steps" },
+                gate(t),
+                inOrder(children.get(t.id)).map(k => stop(k, 0)),
+                h(
+                  "div",
+                  { class: `stop keep${t.state === "done" ? " lit" : ""}`, "data-key": `keep-${t.id}` },
+                  h(
+                    "a",
+                    {
+                      href: taskHref(t.id),
+                      class: faded(t) ? "off" : null,
+                      tabindex: "-1",
+                      "aria-hidden": "true",
+                      "data-tip": `#${t.id} ${t.title}\nThe castle is built as subtasks are done and flies its flag when the goal is done. ${CrewWords.share(all.filter(k => k.state === "done").length, all.length)} done.`,
+                    },
+                    castle(t),
+                  ),
+                  tile(t),
+                ),
+              ),
+              h("span", { class: "dim latest" }, latest(all)),
+            );
+          }),
+          single.length > 0 &&
+            h(
+              "div",
+              { class: "road loose", "data-key": "single" },
+              h(
+                "div",
+                { class: "goal" },
+                h("span", { class: "cut" }, roads.length ? "Other tasks" : "All tasks"),
+                h(
+                  "span",
+                  { class: "tiny push" },
+                  CrewWords.share(single.filter(k => k.state === "done").length, single.length),
+                ),
+              ),
+              h(
+                "div",
+                { class: "steps" },
+                single.map(k => stop(k, 0)),
+              ),
+              h("span", { class: "dim latest" }, latest(single)),
+            ),
+          !roots.length && h("div", { class: "empty" }, NONE.tasks),
+        ]);
+      }
+
+      const panel = (title, count, key, content, extra = "") =>
+        h(
+          "section",
+          { class: `panel ${extra}`, "aria-label": title, "data-key": key },
+          h("h2", {}, title, count !== null && h("span", { class: "dim push" }, String(count))),
+          content,
+        );
+
+      function drawColumn([title, look, states, none]) {
+        // An expired task that something still holds back is not ready for anyone.
+        const place = t => (t.state === "expired" && t.waiting_for.length ? "waiting" : t.state);
+        let list = data.tasks.filter(t => states.includes(place(t)) && foundTask(t));
+        const total = list.length;
+        list.sort(byUrgency);
+        if (look === "done") list = list.slice(0, DONE_LIMIT);
+        return h(
+          "section",
+          { class: "panel", "aria-label": title },
+          h("h2", {}, mark(look), title, h("span", { class: "push" }, String(total))),
+          h(
+            "div",
+            { class: "scroll list" },
+            list.map(card),
+            total > list.length && h("div", { class: "empty" }, CrewWords.hidden(total - list.length)),
+            !total && h("div", { class: "empty" }, filterText() ? NONE.match : none),
+          ),
+        );
+      }
+
+      // A held task looks the way its owner does.
+      function lookOf(t) {
+        if (!isActive(t)) return LOOK[t.state];
+        if (stopFor(t.owner)) return "stopped";
+        return t.state === "claimed" && claimOf(t).look === "expires" ? "expiring" : LOOK[t.state];
+      }
+
+      function card(t) {
+        const kids = children.get(t.id) || [],
+          claim = claimOf(t),
+          busy = underWay(t),
+          look = lookOf(t),
+          parent = tasks.get(t.parent),
+          returned = returnedLink(t);
+        return h(
+          "div",
+          { class: `card ${look}`, "data-key": `card-${t.id}` },
+          t.state === "claimed" && agentLink(t.owner, face(t.owner)),
+          h(
+            "div",
+            {},
+            taskLink(t, {
+              class: "title",
+              "data-key": `title-${t.id}`,
+              "data-tip": parent ? `${t.title}\n${LABEL.partOf} #${parent.id} ${parent.title}` : null,
+            }),
+            t.state === "expired" &&
+              h(
+                "div",
+                { class: "meta" },
+                h("span", { class: "bad" }, upper(CrewWords.expiredAgo(now - t.lease_until))),
+                h("span", { class: "cut" }, lower(LABEL.wasWith), " ", agentLink(t.owner)),
+              ),
+            withLead(t) && h("div", { class: "meta held" }, door(true), h("span", {}, stateWord(t))),
+            !busy &&
+              outside(t).length > 0 &&
+              h("div", { class: "meta held" }, door(true), h("span", {}, `${LABEL.waiting} `, ids(outside(t)))),
+            inReview(t) && pair(t),
+            (busy || t.state === "done" || parent || kids.length > 0 || t.notes > 0 || returned) &&
+              h(
+                "div",
+                { class: "meta" },
+                ["claimed", "done"].includes(t.state) && agentLink(t.owner),
+                parent && crest(t),
+                ["landing", "stopped"].includes(look) &&
+                  h("span", { class: "outcome" }, mark(look), h("span", { class: "word" }, look)),
+                returned && h("span", { class: "outcome" }, glyph("return"), returned),
+                kids.some(k => k.state !== "done") &&
+                  h(
+                    "span",
+                    {
+                      class: "pips",
+                      "data-tip": kids.map(k => `#${k.id} ${k.title}: ${STATE[k.state].toLowerCase()}`).join("\n"),
+                    },
+                    kids.slice(0, 24).map(k => h("i", { class: LOOK[k.state] })),
+                  ),
+                !busy &&
+                  t.state !== "done" &&
+                  parent &&
+                  h("span", { class: "cut" }, `in #${parent.id} ${parent.title}`),
+                busy &&
+                  t.notes > 0 &&
+                  h(
+                    "span",
+                    { class: "outcome", "data-tip": count(t.notes, "note"), "aria-label": count(t.notes, "note") },
+                    glyph("note"),
+                    String(t.notes),
+                  ),
+                h(
+                  "span",
+                  { class: "push" },
+                  t.state === "done" &&
+                    kids.length > 0 &&
+                    h("span", { class: "word" }, `${count(kids.length, "subtask")}, `),
+                  [
+                    kids.some(k => k.state !== "done")
+                      ? CrewWords.share(kids.filter(k => k.state === "done").length, kids.length)
+                      : null,
+                    t.notes && !busy ? count(t.notes, "note") : null,
+                    t.state === "done" ? ago(t.since) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+                  busy &&
+                    h(
+                      "span",
+                      { class: claim.alarm ? "bad" : null, "data-tip": claim.tip },
+                      `${kids.some(k => k.state !== "done") ? ", " : ""}${isActive(t) ? claim.text : claim.full}`,
+                    ),
+                ),
+                t.state === "claimed" && hp(t, look),
+              ),
+          ),
+        );
+      }
+
+      // The words come from words.js, the same for every design. Here they get their looks.
+      // In an alert, what someone wrote is as plain to read as the rest.
+      const wording = (parts, alert) =>
+        parts.map(([kind, value]) =>
+          kind === "agent"
+            ? agentLink(value)
+            : kind === "task"
+              ? taskLink(tasks.get(value))
+              : kind === "id"
+                ? tasks.has(value)
+                  ? ids([value], 99)
+                  : `#${value}`
+                : kind === "quiet" && !alert
+                  ? h("span", { class: "dim" }, value)
+                  : value,
+        );
+      const describe = (e, about) => wording(CrewWords.event(e, tasks, about || {}));
+      const eventRow = (e, about, faces) =>
+        h(
+          "li",
+          { "data-key": `e${e.id}` },
+          mark(EVENT_LOOK[e.action] || "idle", e.action),
+          faces && face(e.agent),
+          h("div", {}, describe(e, about)),
+          h("span", { class: "age", "data-tip": when(e.at) }, about ? `${when(e.at)}` : ago(e.at)),
+        );
+      const noteRow = (n, about) =>
+        h(
+          "li",
+          { "data-key": `n${n.id}` },
+          about?.agent ? null : face(n.agent),
+          h(
+            "div",
+            {},
+            about?.agent ? null : [agentLink(n.agent), about ? ": " : null],
+            about?.task
+              ? null
+              : n.task
+                ? [
+                    about ? "" : " on ",
+                    h("a", { href: taskHref(n.task), "data-tip": tasks.get(n.task).title }, id(n.task)),
+                    ": ",
+                  ]
+                : about
+                  ? null
+                  : ": ",
+            n.body,
+          ),
+          h("span", { class: "age", "data-tip": when(n.at) }, ago(n.at)),
+        );
+
+      function drawLog() {
+        const notes = data.notes.filter(foundNote);
+        const events = data.events.filter(foundEvent).sort(newest);
+        const orders = data.announcements
+          .filter(a => foundOrder(a.body))
+          .map(a =>
+            h(
+              "li",
+              { class: "order", "data-key": `a${a.id}` },
+              mark("ready", "note"),
+              h("div", {}, h("b", {}, `${LABEL.everyone}: `), a.body),
+              h("span", { class: "age" }, ago(a.at)),
+            ),
+          );
+        fill($("log"), [
+          panel(
+            LABEL.notes,
+            null,
+            "notes",
+            h(
+              "ul",
+              { class: "scroll feed" },
+              orders,
+              notes.slice(0, 300).map(n => noteRow(n)),
+              !orders.length && !notes.length && h("li", { class: "empty" }, filterText() ? NONE.match : NONE.notes),
+            ),
+          ),
+          panel(
+            LABEL.activity,
+            null,
+            "events",
+            h(
+              "ul",
+              { class: "scroll feed" },
+              events.map(e => eventRow(e, null, true)),
+              !events.length && h("li", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
+            ),
+          ),
+        ]);
+      }
+
+      function drawStart() {
+        const poses = [
+          ["working", 0.8, "ada", "Holds a task. The sun sinks until its claim expires."],
+          ["review", 0, "lin", CrewWords.reviewing],
+          ["landing", 0.5, "grace", "Running the check and merging into main."],
+          ["expiring", 0.1, "alan", "The claim is about to expire."],
+          ["expired", 0, "ken", "The claim expired, so anyone can claim the task."],
+          ["idle", 0, "dennis", "Has no task."],
+          ["stopped", 0.6, "hedy", "Cannot claim or land until a human resumes it."],
+        ];
+        return [
+          h(
+            "section",
+            { class: "panel", "data-key": "start" },
+            h("h2", {}, "Set up the crew"),
+            h(
+              "div",
+              { class: "start" },
+              h("p", {}, "This board fills in by itself once there is a task or an agent."),
+              h(
+                "div",
+                {},
+                "Add the first task from the main checkout.",
+                h("code", {}, '.crew/crew add "Parse the config file" --body "What done looks like"'),
+              ),
+              h("div", {}, "Start an agent and have it run this.", h("code", {}, ".crew/crew join")),
+            ),
+          ),
+          h(
+            "section",
+            { class: "panel", "data-key": "poses" },
+            h("h2", {}, "How to read a character"),
+            h(
+              "ul",
+              { class: "poses" },
+              poses.map(([look, share, name, text]) =>
+                h(
+                  "li",
+                  { class: look },
+                  stand(look, share, figure(name, look), look === "review"),
+                  h("div", {}, badge(look, wordOf(look)), h("p", {}, text)),
+                ),
+              ),
+            ),
+            h("p", { class: "empty" }, "Every agent gets its own character, drawn from its name."),
+          ),
+        ];
+      }
+
+      const back = () =>
+        h("div", { class: "bar" }, h("a", { class: "back", href: "#", "data-key": "back" }, LABEL.back));
+      const emptyPage = text => h("section", { class: "panel" }, back(), h("p", { class: "empty" }, text));
+      // What a list from a record says above its items: that some could not be loaded, or that it has none.
+      const remark = (past, list, none) =>
+        past.error
+          ? h("li", { class: "empty bad" }, CrewWords.noHistory(past.error))
+          : !list.length && h("li", { class: "empty" }, past.full ? none : CrewWords.loading);
+      const fact = (label, ...value) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
+
+      const tally = (label, value) => [h("span", {}, label), h("span", {}), h("span", { class: "pixel" }, value)];
+      const named = (key, n) => upper((n === 1 && ONE[key]) || FIGURE[key]);
+
+      const career = (r, bars, about, lane) =>
+        h(
+          "section",
+          { class: "panel career", "aria-label": LABEL.timeline, "data-key": "career" },
+          h("h2", {}, LABEL.timeline, h("span", { class: "dim push" }, about)),
+          h("div", { class: "axis tiny" }, r.axis),
+          bars,
+          h("div", { class: "lane" }, lane),
+        );
+      // The filter is also for the page of an agent, as in the other designs. On that of a task, everything is about the task.
+      const notesPanel = (notes, about, found = about.agent ? notes.filter(foundNote) : notes) =>
+        panel(
+          LABEL.notes,
+          notes.length,
+          "own-notes",
+          h(
+            "ul",
+            { class: "scroll feed" },
+            found.map(n => noteRow(n, about)),
+            !found.length && h("li", { class: "empty" }, notes.length ? NONE.match : NONE.notes),
+          ),
+        );
+      const historyPanel = (past, about, found = about.agent ? past.events.filter(foundEvent) : past.events) =>
+        panel(
+          LABEL.history,
+          past.full ? count(past.events.length, "event") : null,
+          "history",
+          h(
+            "ul",
+            { class: "scroll feed" },
+            remark(past, past.events, NONE.activity),
+            found.map(e => eventRow(e, about, about.task)),
+            past.events.length > 0 && !found.length && h("li", { class: "empty" }, NONE.match),
+          ),
+          about.agent && "wide",
+        );
+
+      // The figures of an agent, which are compared with those of the others in its role.
+      function results(agent) {
+        const ended = (...outcomes) =>
+          data.claims.filter(c => c.agent === agent.name && outcomes.includes(c.outcome)).length;
+        const figures = figuresOf(agent);
+        return {
+          ...figures,
+          busy: Math.min(1, figures.busy),
+          expired: ended("expire"),
+          released: ended("release", "split"),
+        };
+      }
+
+      function agentPage(name) {
+        if (isBoss(name)) return commandPage(name);
+        const agent = data.agents.find(a => a.name === name);
+        if (!agent) return emptyPage(NONE.agent(name));
+        const s = status(agent),
+          own = results(agent),
+          review = isReviewer(agent),
+          team = data.agents.filter(a => isReviewer(a) === review).map(results),
+          mine = data.claims.filter(c => c.agent === name),
+          since = Math.min(agent.joined_at, ...mine.map(c => c.start)),
+          landed = data.landed.filter(l => [l.agent, l.reviewer].includes(name)),
+          wrote = landed.filter(l => l.agent === name),
+          notes = data.notes.filter(n => n.agent === agent.name);
+        const last = mine.filter(c => c.end).sort((a, b) => b.end - a.end)[0],
+          held = s.task && [taskLink(s.task)];
+        const claim = s.task && mine.findLast(c => c.task === s.task.id);
+        const freed =
+          s.stop &&
+          tasks.get(
+            data.notes.find(
+              n => n.task && Math.abs(n.at - s.stop.at) < 3 && n.body.startsWith(`${agent.name} was stopped; `),
+            )?.task,
+          );
+        const says = {
+            working: () => [`${LABEL.workingOn} `, held, " for ", ago(claim.start), "."],
+            review: () => [`${CrewWords.agent.reviewing} `, held, " by ", agentLink(s.task.author), "."],
+            expiring: () => [
+              `${LABEL.workingOn} `,
+              held,
+              " for ",
+              ago(claim.start),
+              h("span", { class: "bad" }, `. The claim expires in ${span(s.claim.left)}`),
+              s.task.waiting_for.length
+                ? [", then the task waits for ", ids(s.task.waiting_for), "."]
+                : ", then anyone can claim the task.",
+            ],
+            landing: () => [`${STATE.landing} `, held, ". Its check is running or the merge is under way."],
+            expired: () =>
+              wording(CrewWords.expired(s.task, now).map(([kind, value]) => [kind === "id" ? "task" : kind, value])),
+            idle: () => (last ? [wording(CrewWords.last(last, tasks, now)), "."] : [NONE.claims]),
+            stopped: () => [
+              wording(CrewWords.stopped(s.stop, stopper(s.stop), now), true),
+              ".",
+              held && [" Still holds ", held, s.claim.look === "expired" ? ", but its claim has expired." : "."],
+              freed && [
+                " It was on ",
+                taskLink(freed),
+                ", which was released.",
+                freed.branch && [" Unfinished work may be on branch ", branchLink(freed), "."],
+              ],
+            ],
+            left: () => [`Left the team. ${LABEL.seen} ${ago(agent.seen_at)} ago.`],
+          }[s.look](),
+          broke = s.task && CrewWords.failedLanding(s.task, data.events);
+        if (broke) says.push(h("span", { class: "bad" }, " ", wording(CrewWords.failed(broke, now), true), "."));
+        const spoils = [
+          ...[...wrote, ...mine.filter(c => c.outcome === "done")]
+            .map(x => goalOf(tasks.get(x.task)))
+            .filter(Boolean)
+            .reduce((sum, goal) => sum.set(goal, (sum.get(goal) || 0) + 1), new Map()),
+        ].sort((a, b) => b[1] - a[1]);
+        const row = (key, look, say = String, label = named(key, own[key])) => {
+          const all = team.map(a => a[key]).filter(v => v !== null),
+            top = Math.max(...all, key === "busy" ? 1 : 0),
+            mid = median(all);
+          return [
+            h("span", {}, label),
+            h(
+              "span",
+              { class: `gauge ${look}`, "data-tip": `Team median: ${say(mid)}` },
+              h("i", { style: { width: `${top && (own[key] / top) * 100}%` } }),
+              mid !== null && h("u", { style: { left: `calc(${top && (mid / top) * 100}% - 1px)` } }),
+            ),
+            h("span", { class: "pixel" }, say(own[key])),
+          ];
+        };
+
+        const r = ruler(since, Math.max(now, s.task?.lease_until || 0) + 60, 10);
+        const past = agentHistory(agent),
+          failed = past.events.filter(e => e.action === "land-failed").length,
+          orders = past.events.filter(e => [name, "team"].includes(targetOf(e)));
+        const halts = orders
+          .filter(e => e.action === "stop")
+          .map(e => ({
+            from: e.at,
+            to: Math.min(now, ...orders.filter(o => o.action === "resume" && o.id > e.id).map(o => o.at)),
+            text: e.detail,
+          }));
+
+        return [
+          h(
+            "section",
+            { class: `panel sheet ${s.look}`, "aria-label": agent.name, "data-key": `sheet-${agent.name}` },
+            back(),
+            stand(s.look, s.claim?.part || 0, figure(name, s.pose), review),
+            h(
+              "div",
+              { class: "who-am-i" },
+              // Stop and Resume belong at the end of this row, beside the state they change.
+              h(
+                "div",
+                { class: "orders" },
+                h("h2", { tabindex: "-1", "data-head": "" }, agent.name),
+                badge(s.look, s.word),
+                review && h("span", { class: "sign" }, CrewWords.roles[agent.role]),
+              ),
+              h("p", { class: "says" }, says),
+              s.claim &&
+                s.claim.look !== "expired" &&
+                h(
+                  "div",
+                  { class: "line" },
+                  hp(s.task, s.look),
+                  h("span", { class: s.claim.alarm ? "bad" : "dim", "data-tip": s.claim.tip }, s.claim.full),
+                ),
+              h(
+                "dl",
+                {},
+                agent.branch && fact(LABEL.branch, agent.branch),
+                fact(LABEL.joined, when(agent.joined_at)),
+                fact(LABEL.seen, `${ago(agent.seen_at)} ago`),
+                !review && fact(LABEL.assigned, agent.assigned ? taskLink(tasks.get(agent.assigned)) : NONE.assigned),
+                spoils.length > 0 &&
+                  fact(
+                    "Done for",
+                    h(
+                      "span",
+                      { class: "tally" },
+                      spoils.map(([goal, n]) =>
+                        h(
+                          "a",
+                          {
+                            href: taskHref(goal.id),
+                            "aria-label": `${goal.title}, ${count(n, "task")}`,
+                            "data-tip": `${count(n, "task")} done for #${goal.id} ${goal.title}`,
+                          },
+                          crest(goal),
+                          String(n),
+                        ),
+                      ),
+                    ),
+                  ),
+              ),
+            ),
+            h(
+              "div",
+              { class: "record" },
+              review
+                ? row("reviewed", "working")
+                : [row("done", "done"), row("median", "working", v => (v === null ? NONE.median : span(v)))],
+              row("busy", "working", v => `${Math.round(v * 100)}%`, LABEL.onTasks),
+              review ? tally(named("failed", failed), failed) : [row("expired", "expired"), row("released", "idle")],
+              h("p", { class: "dim" }, "A full bar is the highest on the team. The line marks the team median."),
+            ),
+          ),
+          career(r, track(mine, r, s.task, "agent"), `${span(now - since)} since ${when(since)}`, [
+            halts.map(x =>
+              h("span", {
+                class: "halt",
+                style: { left: `${r.at(x.from)}%`, width: `${r.at(x.to) - r.at(x.from)}%`, transform: "none" },
+                "data-tip": `${CrewWords.took(CrewWords.agent.stopped, x.to - x.from, when(x.from))}\n${x.text}`,
+              }),
+            ),
+            notes.map(n =>
+              h(
+                "span",
+                { class: "idle", style: { left: `${r.at(n.at)}%` }, "data-tip": `Note at ${when(n.at)}\n${n.body}` },
+                glyph("note"),
+              ),
+            ),
+            wrote.map(l =>
+              h(
+                "span",
+                {
+                  class: "done",
+                  style: { left: `${r.at(l.at)}%` },
+                  "data-tip": `${LABEL.landed} #${l.task} at ${when(l.at)}\n${l.summary}`,
+                },
+                glyph("done", "x2"),
+              ),
+            ),
+          ]),
+          h(
+            "div",
+            { class: "halves", "data-key": "halves" },
+            h(
+              "div",
+              {},
+              claimPanel([...mine].reverse(), "task"),
+              panel(
+                LABEL.landed,
+                landed.length,
+                "landed",
+                h(
+                  "div",
+                  { class: "scroll" },
+                  landed.some(foundLanding)
+                    ? h(
+                        "table",
+                        {},
+                        h(
+                          "thead",
+                          {},
+                          h(
+                            "tr",
+                            {},
+                            h("th", {}, LABEL.commit),
+                            h("th", {}, "Task and summary"),
+                            h("th", { class: "num" }, "When"),
+                          ),
+                        ),
+                        h(
+                          "tbody",
+                          {},
+                          landed
+                            .filter(foundLanding)
+                            .map(l =>
+                              h(
+                                "tr",
+                                { "data-key": `l${l.id}` },
+                                h("td", {}, commitLink(l)),
+                                h(
+                                  "td",
+                                  { class: "cut" },
+                                  taskLink(tasks.get(l.task)),
+                                  l.summary === tasks.get(l.task).title
+                                    ? null
+                                    : h("span", { class: "dim" }, `: ${l.summary}`),
+                                ),
+                                h("td", { class: "num" }, when(l.at)),
+                              ),
+                            ),
+                        ),
+                      )
+                    : h("p", { class: "empty" }, landed.length ? NONE.match : NONE.landed),
+                ),
+                "grow",
+              ),
+            ),
+            h("div", {}, notesPanel(notes, { agent: name }), historyPanel(past, { agent: name })),
+          ),
+        ];
+      }
+
+      // The lead and a human at the terminal give orders and never claim a task, so their page is their orders and reviews.
+      function commandPage(name) {
+        const lead = name === LEAD,
+          self = data.agents.find(a => a.name === name) || { name, active: true, role: "lead" },
+          reviews = data.claims.filter(c => c.agent === name),
+          s = taskOf(name) && status(self),
+          r = reviews.length > 0 && ruler(reviews[0].start - 60, now + 60, 10),
+          reviewed = figuresOf(self).reviewed;
+        const past = record("agent", name);
+        const said = past.events.filter(e => e.action === "announce"),
+          told = said.filter(e => foundOrder(e.detail));
+        // An incomplete record would give wrong numbers, so there are none until it is complete.
+        const given = action => past.full && past.events.filter(e => e.action === action).length;
+        return [
+          h(
+            "section",
+            { class: `panel sheet ${s?.look || "ready"}`, "aria-label": name, "data-key": `sheet-${name}` },
+            back(),
+            stand(s?.look || "ready", 0, figure(name, s?.pose || "plain"), true),
+            h(
+              "div",
+              { class: "who-am-i" },
+              h(
+                "div",
+                { class: "orders" },
+                h("h2", { tabindex: "-1", "data-head": "" }, name),
+                h("span", { class: "state ready" }, CrewWords.role[name]),
+                s && badge(s.look, s.word),
+              ),
+              s &&
+                h(
+                  "p",
+                  { class: "says" },
+                  reviewsText(name, t => [taskLink(t), " by ", agentLink(t.author)]),
+                  ".",
+                ),
+              h(
+                "p",
+                { class: "says" },
+                `${CrewWords.boss[name]} ${lead ? "Adds and assigns tasks, posts announcements and can stop an agent." : "Can do everything the lead can, and is the only one who can resume a stopped agent."}`,
+              ),
+            ),
+            h(
+              "div",
+              { class: "record" },
+              ["add", "announce", "stop"].map(action => tally(named(action, given(action)), given(action))),
+              tally("Agents assigned", given("assign")),
+              r && tally(named("reviewed", reviewed), reviewed),
+              !lead && tally("Resumed", given("resume")),
+            ),
+          ),
+          r && career(r, track(reviews, r, null, "agent")),
+          h(
+            "div",
+            { class: "halves", "data-key": "halves" },
+            h(
+              "div",
+              {},
+              r && claimPanel([...reviews].reverse(), "task"),
+              panel(
+                "Announcements",
+                past.full ? said.length : null,
+                "said",
+                h(
+                  "ul",
+                  { class: "scroll feed" },
+                  remark(past, said, "No announcements yet."),
+                  said.length > 0 && !told.length && h("li", { class: "empty" }, NONE.match),
+                  told.map(e =>
+                    h(
+                      "li",
+                      { "data-key": `a${e.id}` },
+                      h("div", {}, e.detail),
+                      h("span", { class: "age" }, when(e.at)),
+                    ),
+                  ),
+                ),
+              ),
+              notesPanel(
+                data.notes.filter(n => n.agent === name),
+                { agent: name },
+              ),
+            ),
+            h("div", {}, historyPanel(past, { agent: name })),
+          ),
+        ];
+      }
+
+      function claimPanel(claims, first) {
+        const found = first === "task" ? claims.filter(foundClaim) : claims;
+        const longest = Math.max(...claims.map(c => (c.end || now) - c.start), 1);
+        const table = () =>
+          h(
+            "table",
+            {},
+            h(
+              "thead",
+              {},
+              h(
+                "tr",
+                {},
+                h("th", {}, first === "task" ? LABEL.task : LABEL.agent),
+                h("th", {}, LABEL.outcome),
+                h("th", { class: "num" }, LABEL.started),
+                h("th", { class: "num" }, LABEL.took),
+                h("th", { class: "length" }),
+              ),
+            ),
+            h(
+              "tbody",
+              {},
+              found.map(c =>
+                h(
+                  "tr",
+                  { "data-key": `${c.agent}-${c.task}-${c.start}` },
+                  h(
+                    "td",
+                    { class: "cut" },
+                    first === "task" ? taskLink(tasks.get(c.task)) : agentLink(c.agent, face(c.agent), " ", c.agent),
+                  ),
+                  h("td", {}, h("span", { class: "outcome" }, mark(stretch(c), endOf(c)), outcome(c))),
+                  h("td", { class: "num" }, when(c.start)),
+                  h("td", { class: "num" }, span((c.end || now) - c.start)),
+                  h(
+                    "td",
+                    { class: "length", style: { width: "64px", "padding-left": 0 } },
+                    h(
+                      "div",
+                      { style: { width: "56px" } },
+                      h("div", {
+                        class: stretch(c),
+                        style: {
+                          background: "var(--check, var(--c))",
+                          height: "6px",
+                          "min-width": "2px",
+                          width: `${(((c.end || now) - c.start) / longest) * 100}%`,
+                        },
+                      }),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        return panel(
+          LABEL.claims,
+          claims.length,
+          "claims",
+          h(
+            "div",
+            { class: "scroll" },
+            found.length ? table() : h("p", { class: "empty" }, claims.length ? NONE.match : NONE.claims),
+          ),
+        );
+      }
+
+      function taskPage(t) {
+        const kids = children.get(t.id) || [],
+          claim = claimOf(t),
+          past = record("task", t.id),
+          notes = data.notes.filter(n => n.task === t.id);
+        const active = isActive(t),
+          claims = data.claims.filter(c => c.task === t.id);
+        const above = parentsOf(t);
+        const goal = goalOf(t),
+          tree = goal ? under(goal) : [],
+          look = lookOf(t),
+          r = ruler(t.created_at - 60, (t.state === "done" ? t.since : Math.max(now, t.lease_until)) + 60, 10);
+        const held = outside(t),
+          unfinished = kids.filter(k => k.state !== "done").length,
+          who = t.owner && agentLink(t.owner);
+        const says = {
+          claimed: () => [who, ` ${look === "stopped" ? "holds this but is stopped" : "is working on this"}.`],
+          review: () => pair(t),
+          landing: () => pair(t),
+          done: () => [`${LABEL.doneBy} `, who, ` ${ago(t.since)} ago.`],
+          expired: () => wording(CrewWords.expired(t, now)),
+          ready: () => ["Anyone can claim it."],
+          waiting: () => [
+            withLead(t) && `${stateWord(t)}. `,
+            (held.length > 0 || unfinished > 0) && `${LABEL.waiting} `,
+            held.length > 0 && ids(held),
+            held.length > 0 && unfinished > 0 && " and ",
+            unfinished > 0 && count(unfinished, "subtask"),
+            (held.length > 0 || unfinished > 0) && ".",
+          ],
+        }[t.state]();
+        // What it comes after itself, then what it inherits from the tasks above it, nearest first.
+        const comes = t.needs.map(n => ({ task: tasks.get(n) })),
+          needed = data.tasks.filter(o => o.needs.includes(t.id)).map(task => ({ task }));
+        for (const p of [...above].reverse())
+          for (const n of p.needs) if (!comes.some(c => c.task.id === n)) comes.push({ task: tasks.get(n), from: p });
+        const way = (title, list, count, none) =>
+          h(
+            "section",
+            { class: "panel", "aria-label": title },
+            h("h2", {}, title, h("span", { class: "dim push" }, count)),
+            h(
+              "ul",
+              { class: "scroll" },
+              list.map(({ task, from }) =>
+                h(
+                  "li",
+                  { class: "branch", "data-key": `w${task.id}` },
+                  mark(LOOK[task.state]),
+                  taskLink(task, { class: "cut" }),
+                  h(
+                    "span",
+                    { class: "dim push", style: { "white-space": "nowrap" } },
+                    from && [
+                      "because of ",
+                      h(
+                        "a",
+                        { href: taskHref(from.id), "data-tip": `#${from.id} ${from.title} comes after this` },
+                        id(from.id),
+                      ),
+                      ", ",
+                    ],
+                    STATE[task.state].toLowerCase(),
+                  ),
+                ),
+              ),
+              !list.length && h("li", { class: "empty" }, none),
+            ),
+          );
+        const branch = (k, depth) => [
+          h(
+            "li",
+            { class: "branch", "data-key": `b${k.id}`, style: { "padding-left": `${8 + depth * 18}px` } },
+            mark(LOOK[k.state]),
+            taskLink(k, { class: "cut" }),
+            h("span", { class: "dim push" }, k.owner && !withLead(k) ? agentLink(k.owner) : stateWord(k).toLowerCase()),
+          ),
+          (children.get(k.id) || []).map(c => branch(c, depth + 1)),
+        ];
+        return [
+          h(
+            "section",
+            {
+              class: `panel sheet ${LOOK[t.state]}${comes.length + needed.length ? " tight" : ""}`,
+              "aria-label": `Task ${t.id}`,
+              "data-key": `sheet-${t.id}`,
+            },
+            back(),
+            t.owner && !withLead(t)
+              ? stand(
+                  look,
+                  claim?.part || 0,
+                  figure(t.owner, t.state === "done" ? "plain" : poseOf(look, claim)),
+                  inReview(t),
+                  { href: agentHref(t.owner), "aria-label": t.owner },
+                )
+              : stand(look, 0, held.length ? door(true) : goals.has(t.id) ? castle(t) : glyph(look), inReview(t)),
+            h(
+              "div",
+              { class: "who-am-i" },
+              above.length > 0 &&
+                h(
+                  "div",
+                  { class: "cut" },
+                  h("span", { class: "dim" }, `${LABEL.partOf} `),
+                  crest(t, false),
+                  " ",
+                  above.map((p, i) => [i ? h("span", { class: "dim" }, " / ") : null, taskLink(p)]),
+                ),
+              h(
+                "div",
+                { class: "orders" },
+                h(
+                  "h2",
+                  { class: "words", tabindex: "-1", "data-head": "" },
+                  h("span", { class: "pixel" }, `#${t.id}`),
+                  ` ${t.title}`,
+                ),
+                badge(LOOK[t.state], stateWord(t)),
+              ),
+              h("div", { class: "says" }, says),
+              active &&
+                h(
+                  "div",
+                  { class: "line" },
+                  hp(t, look),
+                  h("span", { class: claim.alarm ? "bad" : "dim", "data-tip": claim.tip }, claim.full),
+                ),
+              h(
+                "dl",
+                {},
+                // Who has it, and how that stands, is said above.
+                taskFacts(t, name => [!inReview(t) && [face(name), " "], agentLink(name)])
+                  .filter(
+                    ([label]) => ![LABEL.agent, LABEL.wasWith, LABEL.doneBy, LABEL.claim, LABEL.review].includes(label),
+                  )
+                  .map(([label, value]) => fact(label, value)),
+                !comes.length && !needed.length && [fact(LABEL.after, "nothing"), fact(LABEL.neededBy, "nothing")],
+              ),
+            ),
+            goal &&
+              h(
+                "div",
+                { class: "keepsake" },
+                (t.owner || goal !== t) && castle(goal),
+                h(
+                  "div",
+                  {},
+                  h("p", {}, crest(goal), " ", goal === t ? "Goal" : taskLink(goal)),
+                  h(
+                    "p",
+                    { class: "pixel", style: { "white-space": "nowrap" } },
+                    CrewWords.share(tree.filter(k => k.state === "done").length, tree.length),
+                  ),
+                  h("p", { class: "dim" }, "subtasks done"),
+                  h(
+                    "p",
+                    { class: "dim" },
+                    goal.state === "done"
+                      ? "The goal is done."
+                      : tree.every(k => k.state === "done")
+                        ? "Only the goal itself is left."
+                        : `${
+                            ["claimed", "review", "landing"]
+                              .map(state => [tree.filter(k => k.state === state).length, state])
+                              .filter(([n]) => n)
+                              .map(([n, state]) => `${n} ${lower(STATE[state])}`)
+                              .join(", ") || `0 ${lower(STATE.claimed)}`
+                          } now.`,
+                  ),
+                ),
+              ),
+          ),
+          comes.length + needed.length > 0 &&
+            h(
+              "div",
+              { class: "ways", "data-key": "ways" },
+              way(
+                LABEL.after,
+                comes,
+                comes.length
+                  ? `${CrewWords.share(comes.filter(c => c.task.state === "done").length, comes.length)} done`
+                  : null,
+                "Nothing.",
+              ),
+              h(
+                "span",
+                {
+                  "data-tip": held.length
+                    ? `Shut until ${held.map(n => `#${n}`).join(", ")} ${held.length === 1 ? "is" : "are"} done`
+                    : "Everything this task comes after is done",
+                },
+                door(held.length > 0),
+              ),
+              way(LABEL.neededBy, needed, null, "No other task comes after this one."),
+            ),
+          claims.length + notes.length + under(t).filter(k => k.state === "done").length > 0 &&
+            career(
+              r,
+              track(claims, r, t, "task"),
+              t.state === "done"
+                ? `Done ${span(t.since - t.created_at)} after it was added`
+                : `Added ${span(now - t.created_at)} ago`,
+              [
+                notes.map(n =>
+                  h(
+                    "span",
+                    {
+                      class: "idle",
+                      style: { left: `${r.at(n.at)}%` },
+                      "data-tip": `Note by ${n.agent} at ${when(n.at)}\n${n.body}`,
+                    },
+                    glyph("note"),
+                  ),
+                ),
+                under(t)
+                  .filter(k => k.state === "done")
+                  .map(k =>
+                    h(
+                      "a",
+                      {
+                        href: taskHref(k.id),
+                        class: "done",
+                        "aria-label": `#${k.id} ${k.title} done`,
+                        style: { left: `${r.at(k.since)}%` },
+                        "data-tip": `#${k.id} ${k.title}\n${LABEL.doneBy} ${k.owner} at ${when(k.since)}`,
+                      },
+                      glyph("done", "x2"),
+                    ),
+                  ),
+              ],
+            ),
+          h(
+            "div",
+            { class: "halves", "data-key": "halves" },
+            h(
+              "div",
+              {},
+              t.body && panel(LABEL.description, null, "body", h("div", { class: "scroll body" }, t.body)),
+              panel(
+                LABEL.subtasks,
+                kids.length ? `${CrewWords.share(kids.length - unfinished, kids.length)} done` : null,
+                "kids",
+                h(
+                  "ul",
+                  { class: "scroll" },
+                  kids.map(k => branch(k, 0)),
+                  !kids.length && h("li", { class: "empty" }, NONE.subtasks),
+                ),
+                "",
+              ),
+              claimPanel([...claims].reverse(), "agent"),
+            ),
+            h("div", {}, notesPanel(notes, { task: t.id }), historyPanel(past, { task: t.id })),
+          ),
+        ];
+      }
+
+      $("filter").placeholder = LABEL.filter;
+      $("range").dataset.tip = LABEL.range;
+      $("crew").ariaLabel = LABEL.agents;
+      const legend = (look, words, extra = "") =>
+        h("span", { class: `key${extra}` }, h("span", { class: `span ${look}` }), h("span", {}, words));
+      $("range").before(
+        legend("land", lower(STATE.done), " push"),
+        legend("review", lower(STATE.review)),
+        legend("release", lower(OUTCOME.release)),
+        legend("expire", [more("claim "), "expired"]),
+        legend("live", lower(STATE.claimed), " legend"),
+      );
+
+      function showFresh(text) {
+        $("fresh").textContent = text;
+        $("fresh").className = failure ? "bad" : "";
+      }
+      startBoard({ design: "headquarters", draw, point, offline: drawAlerts, fresh: showFresh, every: 10 });
+    </script>
+    <!-- Sound only listens to the board. It loads last and on its own, so nothing that goes wrong with it can reach the board. -->
+    <script src="../sound.js" onerror="document.getElementById('sound').textContent = 'Sound unavailable'"></script>
+    <script>
+      CrewSound.mount("headquarters", document.getElementById("sound"));
+      addEventListener("crewstate", event => CrewSound.update(event.detail));
+    </script>
+  </body>
+</html>

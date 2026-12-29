@@ -1,0 +1,2038 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+<script src="../replay.js"></script>
+<script src="../board.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>crew</title>
+    <link rel="icon" href="data:," />
+    <script src="../theme.js" data-design="classic" data-looks="dark"></script>
+    <script src="../words.js"></script>
+    <script src="../time.js"></script>
+    <script src="../common.js"></script>
+    <style>
+      :root {
+        color-scheme: light;
+        --desk: #e6ebf0;
+        --panel: #f8fafb;
+        --card: #ffffff;
+        --line: #cfd8e0;
+        --line-soft: #e2e8ed;
+        --ink: #14212d;
+        --ink-2: #414f5c;
+        --hover: #edf3f9;
+        --lead: #e3e9ef;
+        --live: #1b6ac6;
+        --done: #007a61;
+        --back: #93a1ad;
+        --expired: #c4480f;
+        --alarm: #c4430f;
+        --late: #b83e0c;
+        --go: #1a66bd;
+        --mono: "Ubuntu Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+      /* Dark is black print: a true black page, ruled with thin lines like a printed form. Only live work (blue), done work (green)
+   and trouble (orange) have a colour. */
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        scrollbar-color: #6e6e6e #000000;
+        --desk: #000000;
+        --panel: #000000;
+        --card: #000000;
+        --line: #4a4a4a;
+        --line-soft: #2b2b2b;
+        --ink: #f5f5f5;
+        --ink-2: #a3a3a3;
+        --hover: #1f1f1f;
+        --lead: #171717;
+        --live: #1f6ae6;
+        --done: #0b7d46;
+        --back: #6e6e6e;
+        --expired: #f0561a;
+        --alarm: #f0561a;
+        --late: #ff6f38;
+        --go: #ffffff;
+      }
+      [data-theme="dark"] :focus-visible {
+        outline-color: #ffffff;
+      }
+      [data-theme="dark"] #top ::placeholder {
+        color: var(--ink-2);
+        opacity: 1;
+      }
+      [data-theme="dark"] #stops > .stopped {
+        color: #000000;
+      }
+      /* White rules head each part, and what is open is marked in white. */
+      [data-theme="dark"] :is(.col h2, .about h2, .row.head, .row.part) {
+        border-bottom-color: #f5f5f5;
+      }
+      [data-theme="dark"] .row.head {
+        color: var(--ink);
+      }
+      [data-theme="dark"] .row.open {
+        box-shadow: inset 4px 0 #ffffff;
+      }
+      [data-theme="dark"] .card.open {
+        border-color: #ffffff;
+        box-shadow: 0 0 0 1px #ffffff;
+        background: var(--hover);
+      }
+      [data-theme="dark"] .item.order {
+        background: #1f1f1f;
+      }
+      [data-theme="dark"] :is(.needs a, .close, a.go, a.out) {
+        text-decoration: underline;
+        text-decoration-color: #8c8c8c;
+        text-underline-offset: 2px;
+      }
+      /* Full squares are done, open ones are free to take, and what was given back is hollow. */
+      [data-theme="dark"] .dot.ready {
+        background: none;
+        border: 2px solid #ffffff;
+      }
+      [data-theme="dark"] .pips .dot.ready {
+        border-width: 1px;
+      }
+      [data-theme="dark"] #progress .ready {
+        background: #000000;
+        box-shadow: inset 0 0 0 1.5px #ffffff;
+      }
+      [data-theme="dark"] .bar {
+        font-weight: 600;
+      }
+      [data-theme="dark"] .bar.expired {
+        color: #000000;
+      }
+      [data-theme="dark"] .bar.back {
+        background: #000000;
+        box-shadow: inset 0 0 0 1px #7a7a7a;
+        color: #b0b0b0;
+      }
+      [data-theme="dark"] .bar:is(:hover, :focus-visible) {
+        filter: none;
+        box-shadow:
+          0 0 0 1px #000000,
+          0 0 0 3px #ffffff;
+      }
+      [data-theme="dark"] .bar.back:is(:hover, :focus-visible) {
+        box-shadow:
+          inset 0 0 0 1px #7a7a7a,
+          0 0 0 1px #000000,
+          0 0 0 3px #ffffff;
+      }
+      [data-theme="dark"] .key .back {
+        background: #000000;
+        box-shadow: inset 0 0 0 1px #7a7a7a;
+      }
+      [data-theme="dark"] .lease {
+        opacity: 1;
+      }
+      [data-theme="dark"] .now {
+        border-color: #ffffff;
+      }
+      [data-theme="dark"] .halt {
+        background: rgb(255 255 255 / 0.1);
+      }
+      [data-theme="dark"] #theme {
+        --crew-theme-on: #f5f5f5;
+        --crew-theme-on-ink: #000000;
+      }
+      [data-theme="dark"] #sound {
+        --crew-sound-accent: #ffffff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        gap: 6px;
+        padding: 6px;
+        background: var(--desk);
+        color: var(--ink);
+        font:
+          12px/1.35 "Ubuntu Sans",
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      :focus-visible {
+        outline: 2px solid var(--live);
+        outline-offset: 1px;
+      }
+      .id {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-2);
+      }
+      .dim {
+        color: var(--ink-2);
+      }
+      .late {
+        color: var(--late);
+        font-weight: 600;
+      }
+      .go,
+      a.out {
+        color: var(--go);
+      }
+      .who {
+        font-weight: 600;
+      }
+      .cut {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        min-height: 0;
+      }
+      .dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--c, var(--back));
+        flex: none;
+      }
+      .live {
+        --c: var(--live);
+      }
+      .done {
+        --c: var(--done);
+      }
+      .landing {
+        --c: var(--live);
+      }
+      .expired {
+        --c: var(--expired);
+      }
+      .ready {
+        --c: var(--ink);
+      }
+      .back,
+      .waiting {
+        --c: var(--back);
+      }
+
+      .dot.landing {
+        background: none;
+        border: 2px solid var(--c);
+      }
+      /* What is in review is open between two rules. */
+      :is(.dot, .bar, #progress i).review {
+        background: var(--card);
+        box-shadow:
+          inset 0 var(--rule, 3px) var(--c),
+          inset 0 calc(-1 * var(--rule, 3px)) var(--c);
+        border-radius: 0;
+        color: var(--ink);
+      }
+
+      /* Top bar */
+      #top {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 5px 10px;
+        flex-wrap: wrap;
+      }
+      #top h1 {
+        font-size: 14px;
+        margin: 0;
+        font-weight: 700;
+      }
+      #counts {
+        display: flex;
+        gap: 4px 12px;
+        flex-wrap: wrap;
+      }
+      #counts span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      #progress {
+        flex: 1;
+        min-width: 40px;
+        height: 8px;
+        display: flex;
+        gap: 2px;
+      }
+      #progress i {
+        background: var(--c);
+        border-radius: 2px;
+        min-width: 2px;
+      }
+      #progress .landing {
+        background: none;
+        box-shadow: inset 0 0 0 1.5px var(--c);
+      }
+      #top {
+        gap: 6px 14px;
+      }
+      #controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      #stops {
+        flex: 0 0 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      #stops:empty {
+        display: none;
+      }
+      #stops > * {
+        flex: 1 1 auto;
+        max-width: 100%;
+        padding: 2px 8px;
+        border: 1px solid var(--alarm);
+        border-radius: 3px;
+        color: var(--late);
+      }
+      #stops > .stopped {
+        background: var(--alarm);
+        color: #fff;
+      }
+      #stops .id {
+        color: inherit;
+      }
+      #top input,
+      #top select,
+      #range {
+        font: inherit;
+        color: inherit;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 3px 6px;
+      }
+      #range {
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      #range:hover {
+        background: var(--hover);
+      }
+      #range::after {
+        content: "";
+        display: inline-block;
+        width: 5px;
+        height: 5px;
+        margin: 0 3px 3px 9px;
+        border: solid currentColor;
+        border-width: 0 1.7px 1.7px 0;
+        transform: rotate(45deg);
+      }
+      #top input {
+        width: 100px;
+      }
+      #fresh.bad {
+        color: var(--late);
+        font-weight: 600;
+      }
+
+      /* Agents */
+      #agents {
+        max-height: 48vh;
+        overflow-y: auto;
+      }
+      .row {
+        display: grid;
+        align-items: center;
+        gap: 0 8px;
+        padding: 0 10px;
+        height: 23px;
+        border-top: 1px solid var(--line-soft);
+        grid-template-columns: 100px 92px 62px minmax(280px, 1fr) 112px minmax(240px, 2.4fr) 44px;
+      }
+      .row.head {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background: var(--panel);
+        border-top: 0;
+        border-bottom: 1px solid var(--line);
+        color: var(--ink-2);
+        font-size: 11px;
+        height: auto;
+        align-items: baseline;
+        padding-block: 3px 4px;
+      }
+      /* The key goes below the heading where there is no room beside it. */
+      .row.head > :nth-child(4) {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        margin-right: -54px; /* The next heading is short, and at the right of its column. */
+      }
+      .row.gone {
+        color: var(--ink-2);
+      }
+      .row.gone .name {
+        font-weight: 400;
+      }
+      .row:not(.head, .part):hover {
+        background: var(--hover);
+      }
+      .row.open {
+        background: var(--hover);
+        box-shadow: inset 3px 0 var(--live);
+      }
+      .row .name {
+        font-weight: 600;
+        line-height: 22px;
+      }
+      /* The reviewers are a part of their own, with a gap above and a heading like the one at the top. */
+      .row.part {
+        height: 32px;
+        padding-top: 8px;
+        border-top-color: var(--line);
+        border-bottom: 1px solid var(--line);
+        background: linear-gradient(var(--desk) 7px, var(--line) 7px 8px, transparent 8px);
+      }
+      /* The lead reviews too, but it runs the team. A rule sets its row apart, and its name is on a solid plate. */
+      .row.lead {
+        border-top-color: var(--ink);
+        background: var(--lead);
+      }
+      .row.lead .name {
+        justify-self: start;
+        margin-left: -5px;
+        padding: 0 5px;
+        border-radius: 2px;
+        background: var(--ink);
+        color: var(--panel);
+        line-height: 16px;
+      }
+      .row.lead .bar.review {
+        background: var(--lead);
+      }
+      .state {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .key {
+        display: flex;
+        gap: 8px;
+        white-space: nowrap;
+      }
+      .key span {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+      }
+      .num {
+        justify-self: end;
+        text-align: right;
+      }
+      .track {
+        position: relative;
+        height: 100%;
+      }
+      .head .track {
+        height: auto;
+        align-self: stretch;
+        margin-block: -3px -4px;
+      }
+      .track > * {
+        position: absolute;
+      }
+      .tick {
+        top: 0;
+        bottom: 0;
+        border-left: 1px solid var(--line-soft);
+      }
+      .head .tick {
+        padding-left: 3px;
+        border-color: var(--line);
+        white-space: nowrap;
+        display: flex;
+        align-items: center;
+      }
+      .now {
+        top: 0;
+        bottom: 0;
+        border-left: 1.5px solid var(--ink);
+      }
+      .bar {
+        top: 4px;
+        height: 14px;
+        background: var(--c);
+        border-radius: 2px;
+        min-width: 3px;
+        overflow: hidden;
+        white-space: nowrap;
+        color: #fff;
+        font: 600 11px/15px var(--mono);
+        padding-left: 3px;
+        box-shadow: 0 0 0 1px var(--panel);
+      }
+      .bar.back {
+        color: var(--ink);
+      }
+      .bar.narrow {
+        font-size: 0;
+        padding: 0;
+      }
+      .bar:hover,
+      .bar:focus-visible {
+        filter: brightness(1.15);
+        z-index: 2;
+        text-decoration: none;
+      }
+      /* Below a stretch of work, dots while it waits for a reviewer, and a rule during a review by someone without a row. */
+      .pass {
+        top: 18px;
+        height: 4px;
+        min-width: 4px;
+        border-top: 2px dotted var(--ink-2);
+      }
+      .pass.end {
+        border-top: 5px solid var(--c);
+      }
+      .pass.held {
+        border-top-style: solid;
+      }
+      .lease {
+        top: 4px;
+        bottom: 4px;
+        border: 1px solid var(--c);
+        border-left: 0;
+        border-radius: 0 2px 2px 0;
+        background: repeating-linear-gradient(135deg, var(--c) 0 1px, transparent 1px 5px);
+        opacity: 0.75;
+      }
+      .lease.beyond {
+        border-right: 0;
+        mask: linear-gradient(90deg, #000 60%, transparent);
+      }
+
+      /* Columns */
+      #work {
+        min-height: 0;
+        overflow-y: auto;
+      }
+      .board {
+        display: grid;
+        grid-template-columns: repeat(2, 0.92fr) 1.03fr 1.13fr 1fr minmax(260px, 1.2fr);
+        grid-template-rows: minmax(0, 1fr);
+        gap: 6px;
+        height: 100%;
+      }
+      .col {
+        display: flex;
+        flex-direction: column;
+      }
+      .col h2 {
+        margin: 0;
+        padding: 5px 8px;
+        font-size: 12px;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        border-bottom: 1px solid var(--line);
+      }
+      .col h2 .dim {
+        margin-left: auto;
+        font-weight: 400;
+      }
+      .list {
+        overflow-y: auto;
+        flex: 1;
+        padding: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      /* The title link covers the whole card. Other links sit above it. */
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line-soft);
+        border-radius: 3px;
+        padding: 4px 6px 4px;
+        flex: none;
+        position: relative;
+      }
+      .card:hover {
+        background: var(--hover);
+      }
+      .card.open {
+        border-color: var(--live);
+        box-shadow: 0 0 0 1px var(--live);
+      }
+      .card .title a::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 3px;
+      }
+      .card .title a:hover {
+        text-decoration: none;
+      }
+      .card .title a:focus-visible {
+        outline: none;
+      }
+      .card .title a:focus-visible::after {
+        outline: 2px solid var(--live);
+        outline-offset: 1px;
+      }
+      .card :is(.needs, .meta) a,
+      .pips {
+        position: relative;
+        z-index: 1;
+      }
+      .card .title {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 8px;
+        color: var(--ink-2);
+        font-size: 11px;
+        margin-top: 1px;
+      }
+      .meta a {
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .meta .to {
+        padding: 0 5px;
+        color: var(--go);
+      }
+      .meta .cut {
+        flex: 1 1 0;
+        min-width: 40px;
+      }
+      /* With no room for more than a letter or two of the parent's title, leave it to the task view. */
+      .list {
+        container-type: inline-size;
+      }
+      .flat .empty {
+        padding: 8px;
+      }
+      @container (max-width: 260px) {
+        .meta .pips ~ .cut {
+          display: none;
+        }
+      }
+      .needs {
+        margin-top: 1px;
+        font-weight: 500;
+      }
+      .needs a {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--go);
+      }
+      .meta .right {
+        margin-left: auto;
+        text-align: right;
+      }
+      .left {
+        height: 2px;
+        margin-top: 3px;
+        background: var(--line-soft);
+      }
+      .left i {
+        display: block;
+        height: 100%;
+        background: var(--c);
+      }
+      .pips {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+        align-self: center;
+        flex: none;
+      }
+      .pips .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 1px;
+      }
+      .pips .dot.landing {
+        border-width: 1px;
+      }
+      .pips .dot.review {
+        --rule: 2px;
+      }
+      .empty {
+        color: var(--ink-2);
+        padding: 6px;
+      }
+
+      /* Side panel */
+      .flat .list {
+        padding: 0;
+        gap: 0;
+      }
+      .item {
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--line-soft);
+        overflow-wrap: anywhere;
+        flex: none;
+      }
+      .item .right {
+        float: right;
+        margin-left: 6px;
+        color: var(--ink-2);
+        font-size: 11px;
+      }
+      .item.order {
+        background: var(--hover);
+      }
+      .block {
+        padding: 8px;
+        border-bottom: 1px solid var(--line-soft);
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        flex: none;
+      }
+      .block h3 {
+        font-size: 14px;
+        line-height: 1.3;
+        margin: 0 0 4px;
+      }
+      .sub {
+        padding: 6px 8px 2px;
+        margin: 0;
+        font-size: 12px;
+        font-weight: 700;
+        flex: none;
+      }
+      .link {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 2px 8px;
+        flex: none;
+      }
+      .link .right {
+        margin-left: auto;
+        white-space: nowrap;
+        color: var(--ink-2);
+        font-size: 11px;
+      }
+      .link:hover {
+        background: var(--hover);
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 70px minmax(0, 1fr);
+        gap: 1px 8px;
+        margin: 0;
+        white-space: normal;
+      }
+      dt {
+        color: var(--ink-2);
+      }
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .close {
+        margin-left: auto;
+        font-weight: 400;
+        color: var(--go);
+        white-space: nowrap;
+      }
+
+      [data-head] {
+        scroll-margin-top: 8px;
+      }
+      .row {
+        scroll-margin-top: 40px;
+      }
+      .item > .dot {
+        margin-right: 5px;
+      }
+
+      /* One agent */
+      .agent {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+        grid-template-rows: max-content max-content minmax(190px, 1fr);
+        gap: 6px;
+        height: 100%;
+      }
+      .about,
+      .life {
+        grid-column: 1 / -1;
+      }
+      .boss {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: max-content minmax(190px, 1fr);
+      }
+      .about p {
+        margin: 0;
+        align-self: center;
+      }
+      .about h2 {
+        margin: 0;
+        padding: 5px 10px;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        border-bottom: 1px solid var(--line);
+      }
+      .about h2 .state {
+        font-size: 12px;
+        font-weight: 400;
+        min-width: 0;
+      }
+      .about .body {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 40px;
+        padding: 6px 10px;
+      }
+      .about .stopped {
+        flex: 0 0 100%;
+        overflow-wrap: anywhere;
+      }
+      .about dl {
+        flex: 1 1 520px;
+        grid-template-columns: 70px minmax(0, 2fr) 60px minmax(0, 1fr);
+        align-content: center;
+      }
+      .about .figures {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        gap: 4px 28px;
+      }
+      .figures div {
+        display: flex;
+        flex-direction: column-reverse;
+      }
+      .figures dd {
+        font-size: 16px;
+        font-weight: bold;
+        line-height: 1.25;
+      }
+      .about .close {
+        font-size: 12px;
+      }
+      .life {
+        padding: 0 10px;
+      }
+      .life .axis {
+        height: 20px;
+        color: var(--ink-2);
+        font-size: 11px;
+        border-bottom: 1px solid var(--line-soft);
+      }
+      .life .claims {
+        height: 32px;
+      }
+      .life .bar {
+        font-size: 11px;
+        line-height: 20px;
+        top: 6px;
+        height: 20px;
+        padding: 0 5px;
+        text-overflow: ellipsis;
+      }
+      .life .bar.narrow {
+        font-size: 0;
+        padding: 0;
+      }
+      .life .lease {
+        top: 6px;
+        bottom: 6px;
+      }
+      .life .pass {
+        top: 27px;
+      }
+      .halt {
+        top: 0;
+        bottom: 0;
+        border-left: 2px solid var(--expired);
+        background: color-mix(in srgb, var(--expired) 10%, transparent);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--panel);
+        color: var(--ink-2);
+        font-weight: 400;
+        font-size: 11px;
+        text-align: left;
+        box-shadow: inset 0 -1px var(--line);
+      }
+      th,
+      td {
+        padding: 4px 8px;
+        vertical-align: top;
+      }
+      td {
+        border-bottom: 1px solid var(--line-soft);
+        overflow-wrap: anywhere;
+      }
+      tbody tr:hover {
+        background: var(--hover);
+      }
+      th:not(:nth-child(2)),
+      td:not(:nth-child(2)) {
+        white-space: nowrap;
+      }
+      td .dot {
+        margin-right: 5px;
+      }
+      code,
+      .commit {
+        font: 11px var(--mono);
+        color: var(--ink-2);
+      }
+
+      #tip {
+        position: fixed;
+        z-index: 10;
+        pointer-events: none;
+        max-width: 320px;
+        padding: 5px 8px;
+        border-radius: 3px;
+        background: var(--ink);
+        color: var(--panel);
+        white-space: pre-line;
+      }
+      #tip:empty {
+        display: none;
+      }
+
+      @media (max-width: 1520px) {
+        #stops {
+          order: 1;
+          flex: 1 1 calc(100% - 500px);
+        }
+        #controls {
+          order: 2;
+          margin-left: auto;
+        }
+      }
+      @media (max-width: 1000px) {
+        body {
+          height: auto;
+          display: block;
+        }
+        body > * {
+          margin-bottom: 6px;
+        }
+        .row {
+          grid-template-columns: 80px 90px minmax(90px, 1fr) 112px minmax(100px, 1.3fr);
+        }
+        .key {
+          display: none;
+        }
+        #fresh {
+          order: 1;
+          margin-left: auto;
+        }
+        #counts,
+        #progress {
+          order: 2;
+          flex: 0 0 100%;
+        }
+        #stops {
+          order: 3;
+          flex-basis: 100%;
+        }
+        #controls {
+          order: 4;
+          margin: 0;
+        }
+        .row > :nth-child(3),
+        .row > :nth-child(7) {
+          display: none;
+        }
+        #work {
+          overflow: visible;
+        }
+        .board {
+          grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+          grid-template-rows: none;
+          height: auto;
+        }
+        .col {
+          max-height: 70vh;
+        }
+        .board .task {
+          order: -1;
+          grid-column: 1 / -1;
+        }
+        .agent {
+          grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+          grid-template-rows: none;
+          height: auto;
+        }
+        .agent > :nth-child(3),
+        .agent > :last-child {
+          grid-column: 1 / -1;
+        }
+        /* One agent fills the page here, so the table of all agents gives way to it. */
+        .single #agents {
+          display: none;
+        }
+      }
+      @media (max-width: 560px) {
+        .row {
+          grid-template-columns: 62px 90px minmax(50px, 1fr) minmax(90px, 1.3fr);
+        }
+        .row > :nth-child(5) {
+          display: none;
+        }
+        .about dl {
+          grid-template-columns: 70px minmax(0, 1fr);
+          flex-basis: 100%;
+        }
+      }
+
+      /* Sound */
+      #theme {
+        --crew-theme-line: var(--line);
+        --crew-theme-paper: var(--card);
+        --crew-theme-on: var(--ink-2);
+        --crew-theme-on-ink: var(--card);
+        --crew-theme-radius: 3px;
+        display: flex;
+      }
+      #theme > button:hover {
+        background: var(--hover);
+      }
+      #sound,
+      .crew-time {
+        --crew-sound-paper: var(--panel);
+        --crew-sound-ink: var(--ink);
+        --crew-sound-dim: var(--ink-2);
+        --crew-sound-line: var(--line);
+        --crew-sound-hover: var(--hover);
+        --crew-sound-accent: var(--live);
+        --crew-sound-radius: 3px;
+      }
+      #sound > button {
+        padding: 3px 7px;
+        border-color: var(--line);
+        background: var(--card);
+      }
+      #sound > button:hover,
+      #sound > button[aria-expanded="true"] {
+        background: var(--hover);
+      }
+      #sound .crew-sound-panel {
+        padding: 10px;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+      .crew-sound-problem {
+        color: var(--late);
+      }
+      #sound .crew-sound-group {
+        --c: var(--live);
+        margin-top: 8px;
+        padding-top: 7px;
+        border-color: var(--line-soft);
+      }
+      #sound .crew-sound-group:nth-of-type(1) {
+        --c: var(--expired);
+      }
+      #sound .crew-sound-group:nth-of-type(2) {
+        --c: var(--done);
+      }
+      #sound .crew-sound-play .crew-sound-icon {
+        color: var(--c);
+      }
+      #sound input {
+        width: auto;
+        padding: 0;
+        border: 0;
+        background: none;
+      }
+      #sound input[type="range"] {
+        width: 100%;
+      }
+      @media (max-width: 1590px) {
+        .crew-sound-label {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        #sound[data-state="waiting"] .crew-sound-toggle::after,
+        #sound[data-state="unavailable"] .crew-sound-toggle::after {
+          content: "";
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: var(--expired);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header id="top" class="panel">
+      <h1 id="project">crew</h1>
+      <div id="counts"></div>
+      <div id="progress" aria-hidden="true"></div>
+      <div id="controls">
+        <input id="filter" type="search" placeholder="Filter" />
+        <button type="button" id="range" data-range="pick"></button>
+        <span id="sound"></span>
+        <select id="design" autocomplete="off"></select>
+        <span id="theme"></span>
+      </div>
+      <span id="fresh" class="dim" role="status"></span>
+      <div id="stops" role="status"></div>
+    </header>
+    <section id="agents" class="panel"></section>
+    <main id="work"></main>
+    <div id="tip" role="tooltip"></div>
+    <script>
+      "use strict";
+      const COLUMNS = ["waiting", "ready", "claimed", "review", "done"];
+      // The looks of a task by its state, of a claim by how it ended, and of an agent by how it is doing.
+      const LOOK = {
+        claimed: "live",
+        review: "review live",
+        landing: "landing",
+        done: "done",
+        expired: "expired",
+        ready: "ready",
+        waiting: "waiting",
+      };
+      const ENDED = {
+        live: "live",
+        review: "live",
+        return: "back",
+        landing: "live",
+        land: "done",
+        done: "done",
+        split: "back",
+        release: "back",
+        stop: "back",
+        expire: "expired",
+      };
+      const STANCE = {
+        working: "live",
+        reviewing: "review live",
+        landing: "landing",
+        idle: "back",
+        stopped: "expired",
+        expired: "expired",
+        left: "back",
+      };
+      const DONE_LIMIT = 100;
+
+      let trackWidth = 0; // How wide the timeline of all agents is, in pixels.
+
+      const ago = at => h("span", { class: "right", "data-tip": `${day(at)}, ${clock(at)}` }, span(now - at));
+      const dot = look => h("span", { class: `dot ${look}` });
+
+      // Links. A key keeps focus on a link when the page redraws, so it must be unique.
+      const idLink = (n, key) =>
+        h(
+          "a",
+          {
+            href: taskHref(n),
+            class: "id",
+            "data-key": key,
+            "data-tip": `#${n} ${tasks.get(n).title}\n${standing(tasks.get(n))}`,
+          },
+          `#${n}`,
+        );
+      const taskLink = (t, key) =>
+        h("a", { href: taskHref(t.id), "data-key": key }, h("span", { class: "id" }, `#${t.id}`), ` ${t.title}`);
+      const who = (name, key) =>
+        isKnown(name)
+          ? h("a", { href: agentHref(name), class: "who", "data-key": key }, name)
+          : h("span", { class: "who" }, name);
+      const idList = (ids, key) => listed(ids.map(n => idLink(n, `${key}-${n}`)));
+      const standing = t => stateText(t) + (t.owner && !withLead(t) ? `, ${t.owner}` : "");
+
+      // Facts about the team
+
+      const isBlocked = t => !isActive(t) && t.waiting_for.length > 0;
+      const columnOf = t =>
+        inReview(t) ? "review" : t.state !== "expired" ? t.state : isBlocked(t) ? "waiting" : "ready";
+      // The look and the words for how an agent is doing, and for how a claim ended.
+      const stateOf = agent => [STANCE[condition(agent)], CrewWords.agent[condition(agent)]];
+      const outcomeOf = c => [`${c.kind === "review" ? "review " : ""}${ENDED[resultOf(c)]}`, OUTCOME[endOf(c)]];
+      const said = (words, key) =>
+        words.map(([kind, value], i) =>
+          kind === "agent"
+            ? who(value, `${key}-${i}`)
+            : kind === "id"
+              ? idLink(value, `${key}-${i}`)
+              : kind === "quiet"
+                ? [": ", h("b", {}, value.slice(2))]
+                : i && kind !== "alarm"
+                  ? value
+                  : h("b", {}, value),
+        );
+      const stopWords = (stop, key) => said(CrewWords.stopped(stop, stopper(stop), now), key);
+
+      // Drawing
+
+      function draw() {
+        const { task, agent, missing } = route();
+        document.body.classList.toggle("single", Boolean(agent));
+        $("project").textContent = `${data.project} crew`;
+        if (!failure) $("fresh").classList.remove("bad");
+        fill(
+          $("stops"),
+          CrewWords.problems(data, stopper).map(({ key, kind, words }) =>
+            h("span", { class: `cut ${kind}`, "data-key": key, "data-tip": CrewWords.plain(words) }, said(words, key)),
+          ),
+        );
+        drawCounts();
+        drawAgents(agent);
+        // The time labels depend on how wide the timeline turned out to be.
+        const width = document.querySelector(".head .track").clientWidth;
+        if (width && width !== trackWidth) {
+          trackWidth = width;
+          drawAgents(agent);
+        }
+        fill($("work"), agent ? drawAgent(agent) : drawBoard(task, missing));
+      }
+
+      function drawBoard(task, missing) {
+        const shown = data.tasks.filter(foundTask);
+        return h(
+          "div",
+          { class: "board", "data-key": "board" },
+          COLUMNS.map(column => drawColumn(column, shown, task)),
+          task ? drawTask(task) : drawActivity(missing),
+        );
+      }
+
+      function drawCounts() {
+        const of = state => data.tasks.filter(t => t.state === state).length;
+        const parts = ["done", "landing", "review", "claimed", "ready", "expired", "waiting"].map(state => [
+          LOOK[state],
+          state === "expired" && of(state) !== 1 ? FIGURE.expired : STATE[state].toLowerCase(),
+          of(state),
+        ]);
+        const landed = data.landed.filter(l => l.at > now - range).length;
+        fill($("counts"), [
+          h("span", {}, h("b", {}, CrewWords.share(parts[0][2], data.tasks.length)), FIGURE.done),
+          ...parts.slice(1).map(([look, label, n]) => h("span", {}, dot(look), h("b", {}, String(n)), label)),
+          h("span", {}, h("b", {}, String(landed)), CrewTime.landed(data)),
+        ]);
+        $("range").textContent = CrewTime.last(data);
+        fill(
+          $("progress"),
+          parts.filter(p => p[2]).map(([look, , n]) => h("i", { class: look, style: { flex: String(n) } })),
+        );
+      }
+
+      // Places times on a timeline that is `width` pixels wide.
+      function scale(start, end, width) {
+        const at = t => ((Math.min(Math.max(t, start), end) - start) / (end - start)) * 100,
+          px = t => (at(t) / 100) * width;
+        const step = CrewTime.step(end - start, Math.max(1, width / 80)),
+          ticks = ticksOf(start, end, step);
+        const label = t => {
+          const text = CrewTime.mark(t, step),
+            right = px(t) + text.length * 6.4 + 4;
+          return right > width || (t < now && right > px(now)) ? "" : text;
+        };
+        return {
+          at,
+          px,
+          grid: labels => [
+            ...ticks.map(t => h("span", { class: "tick", style: { left: `${at(t)}%` } }, labels && label(t))),
+            h("span", { class: "now", style: { left: `${at(now)}%` } }),
+          ],
+        };
+      }
+      function bar(c, { at, px }, key, titled) {
+        const end = c.end || now,
+          room = px(end) - px(c.start);
+        return h(
+          "a",
+          {
+            class: `bar ${outcomeOf(c)[0]}${room < (titled ? 24 + 7 * `#${c.task}`.length : 5 + 6.2 * `#${c.task}`.length) ? " narrow" : ""}`,
+            // The lead can hold several reviews at once, one below the other.
+            style: { left: `${at(c.start)}%`, width: `${at(end) - at(c.start)}%`, "margin-top": (c.track || 0) * 17 },
+            href: taskHref(c.task),
+            "data-key": key,
+            "data-task": c.task,
+            "aria-label": `${titled ? "" : `${c.agent}, `}${claimText(c, ", ")}`,
+            "data-tip": claimText(c),
+          },
+          `#${c.task}${titled ? ` ${tasks.get(c.task).title}` : ""}`,
+        );
+      }
+      const claimLeft = (task, { at }) =>
+        task && task.lease_until > now
+          ? h("span", {
+              class: `lease live${at(task.lease_until) > 99.9 ? " beyond" : ""}`,
+              style: { left: `${at(now)}%`, width: `${at(task.lease_until) - at(now)}%` },
+              "data-tip": CrewWords.claim(task, data).tip,
+            })
+          : null;
+
+      // Where the work of `name` waited for a reviewer, and a block where a review ended. A review by someone who is not one of
+      // `rows`, the names that have a place in this timeline, is a rule below the work.
+      function passes(name, { at }, rows) {
+        const strip = (x, look, start, end, block) =>
+          at(end) > 0 &&
+          h("a", {
+            ...linkTo(x),
+            class: look,
+            "data-key": `${look}-${x.task}-${x.start}`,
+            style: { left: `${at(start)}%`, width: `${at(end) - at(start)}%`, ...block },
+          });
+        return passed.map(x =>
+          x.kind !== "review"
+            ? x.from === name
+              ? strip(x, `bar narrow ${ENDED[x.kind]}`, x.end, x.end, {
+                  width: 5,
+                  "margin-top": (x.before.track || 0) * 17,
+                })
+              : x.author === name &&
+                !rows.includes(x.from) &&
+                strip(x, `pass end ${ENDED[x.kind]}`, x.end, x.end, { width: 5 })
+            : x.author === name && [
+                strip(x, "pass", x.start, x.end || now),
+                x.after && !rows.includes(x.to) && strip(x, "pass held", x.end, x.after.end || now),
+              ],
+        );
+      }
+
+      // What an agent without a task did last.
+      function lastWords(name) {
+        const last = lastClaim(name);
+        return last
+          ? CrewWords.last(last, tasks, now).map(([kind, value]) =>
+              kind === "task" ? idLink(value, `last-${name}`) : value,
+            )
+          : NONE.claims;
+      }
+
+      function drawAgents(open) {
+        const start = now - range,
+          line = scale(start, now + CrewWords.ahead(data, range), trackWidth || innerWidth / 2);
+        const claimsOf = agent => data.claims.filter(c => c.agent === agent.name && (c.end || now) > start),
+          team = data.agents.filter(a => (a.active || claimsOf(a).length || open === a.name) && foundAgent(a)),
+          names = team.map(a => a.name),
+          helpers = [],
+          reviewers = [];
+        for (const agent of team) {
+          const claims = claimsOf(agent),
+            held = tasksOf(agent.name),
+            [look, word] = stateOf(agent),
+            claim = held[0] && CrewWords.claim(held[0], data);
+          (isReviewer(agent) ? reviewers : helpers).push(
+            h(
+              "div",
+              {
+                class: `row${agent.role === "lead" ? " lead" : ""}${agent.active ? "" : " gone"}${open === agent.name ? " open" : ""}`,
+                "data-key": `row-${agent.name}`,
+                style: { height: 6 + 17 * layTracks(claims) },
+              },
+              h(
+                "a",
+                {
+                  class: "name cut",
+                  href: open === agent.name ? "#board" : agentHref(agent.name),
+                  "data-key": `name-${agent.name}`,
+                  "aria-current": open === agent.name && "true",
+                  "data-tip": `${agent.name}\n${CrewWords.member(agent, now)}`,
+                },
+                agent.name,
+              ),
+              h("span", { class: "state" }, dot(look), word),
+              agent.assigned
+                ? h(
+                    "a",
+                    {
+                      class: "id",
+                      href: taskHref(agent.assigned),
+                      "data-key": `a-${agent.name}`,
+                      "data-tip": `${LABEL.assigned} #${agent.assigned} ${tasks.get(agent.assigned).title}`,
+                    },
+                    `#${agent.assigned}`,
+                  )
+                : h("span"),
+              h(
+                "span",
+                { class: "cut" },
+                held.length
+                  ? listed(held.map(t => taskLink(t, `t-${agent.name}-${t.id}`)))
+                  : h("span", { class: "dim" }, lastWords(agent.name)),
+              ),
+              h(
+                "span",
+                { class: `num${claim?.alarm ? " late" : claim ? "" : " dim"}`, "data-tip": claim?.tip },
+                lifeText(agent),
+              ),
+              h(
+                "div",
+                { class: "track" },
+                line.grid(false),
+                claims.map(c => bar(c, line, `c-${c.task}-${c.start}`)),
+                passes(agent.name, line, names),
+                claimLeft(held[0], line),
+              ),
+              h("span", { class: "num" }, scoreOf(agent)),
+            ),
+          );
+        }
+        const queue = queueText(t => idLink(t.id, `queue-${t.id}`));
+        fill($("agents"), [
+          h(
+            "div",
+            { class: "row head", "data-key": "head" },
+            h("span", {}, LABEL.agent),
+            h("span", {}, LABEL.state),
+            h("span", {}, LABEL.assigned),
+            h(
+              "span",
+              {},
+              LABEL.workingOn,
+              h(
+                "span",
+                { class: "key" },
+                h("span", {}, dot("back"), `${lower(OUTCOME.release)} or ${lower(OUTCOME.return)}`),
+                // What the counts at the top have a colour for is only here when there is room.
+                innerWidth > 1900 &&
+                  ["review", "done", "expired"].map(state => h("span", {}, dot(LOOK[state]), lower(STATE[state]))),
+                h("span", {}, h("i", { class: "pass", style: { width: 12 } }), lower(CrewWords.noReviewer)),
+                h(
+                  "span",
+                  {},
+                  h("i", { class: "lease live", style: { width: 12, height: 8 } }),
+                  innerWidth > 2300 ? LABEL.timeLeft : `time ${LABEL.left}`,
+                ),
+              ),
+            ),
+            h("span", { class: "num" }, LABEL.life),
+            h("div", { class: "track" }, line.grid(true)),
+            h("span", { class: "num" }, LABEL.landed),
+          ),
+          helpers,
+          (reviewers.length || queue) &&
+            h(
+              "div",
+              { class: "row part", "data-key": "group" },
+              h("b", {}, LABEL.reviewers),
+              h("span"),
+              h("span"),
+              h("span", { class: "cut dim" }, queue),
+              h("span"),
+              h("div", { class: "track" }, line.grid(false)),
+              h("span", { class: "num dim" }, LABEL.reviewed),
+            ),
+          reviewers,
+          helpers.length + reviewers.length
+            ? null
+            : h("div", { class: "empty" }, filterText() ? NONE.match : NONE.agents),
+        ]);
+      }
+
+      function drawColumn(state, shown, open) {
+        const all = shown.filter(t => columnOf(t) === state).sort(byUrgency),
+          total = all.length,
+          list = state === "done" ? all.slice(0, DONE_LIMIT) : all;
+        return h(
+          "section",
+          { class: "panel col", "aria-label": STATE[state], "data-key": state },
+          h("h2", {}, dot(LOOK[state]), STATE[state], h("span", { class: "dim" }, String(total))),
+          h(
+            "div",
+            { class: "list", "data-scroll": state },
+            list.map(t => drawCard(t, t === open)),
+            total > list.length ? h("div", { class: "empty" }, CrewWords.hidden(total - list.length)) : null,
+            total
+              ? null
+              : h(
+                  "div",
+                  { class: "empty" },
+                  filterText() ? NONE.match : !data.tasks.length && state === "ready" ? NONE.tasks : NONE[state],
+                ),
+          ),
+        );
+      }
+
+      function drawCard(t, open) {
+        const kids = children.get(t.id) || [],
+          claim = isActive(t) && CrewWords.claim(t, data),
+          waits = isBlocked(t) ? outside(t) : [],
+          returned = returnedLink(t, { "data-key": `back-${t.id}` });
+        return h(
+          "div",
+          { class: `card${open ? " open" : ""}`, "data-key": `card-${t.id}` },
+          h(
+            "div",
+            { class: "title" },
+            h(
+              "a",
+              { href: open ? "#board" : taskHref(t.id), "aria-current": open && "true", "data-key": `k-${t.id}` },
+              h("span", { class: "id" }, `#${t.id}`),
+              ` ${t.title}`,
+            ),
+          ),
+          withLead(t) ? h("div", { class: "needs" }, stateWord(t)) : null,
+          waits.length ? h("div", { class: "needs" }, `${LABEL.waiting} `, idList(waits, `w-${t.id}`)) : null,
+          h(
+            "div",
+            { class: "meta" },
+            t.state === "expired"
+              ? h(
+                  "span",
+                  { class: "late" },
+                  who(t.owner, `o-${t.id}`),
+                  `'s claim ${CrewWords.expiredAgo(now - t.lease_until)}`,
+                )
+              : inReview(t)
+                ? h(
+                    "span",
+                    {},
+                    who(t.author, `by-${t.id}`),
+                    h("a", { ...linkTo(sentOver(t)), class: "to", "data-key": `to-${t.id}` }, "→"),
+                    t.owner ? who(t.owner, `o-${t.id}`) : CrewWords.noReviewer,
+                  )
+                : t.owner && !withLead(t) && who(t.owner, `o-${t.id}`),
+            returned,
+            t.state === "landing" ? h("span", { class: "state" }, dot("landing"), STATE.landing.toLowerCase()) : null,
+            kids.length
+              ? h(
+                  "span",
+                  {
+                    class: "pips",
+                    "data-tip": kids.map(k => `#${k.id} ${k.title}: ${STATE[k.state].toLowerCase()}`).join("\n"),
+                  },
+                  kids.slice(0, 24).map(k => dot(LOOK[k.state])),
+                )
+              : null,
+            t.parent ? h("span", { class: "cut" }, `in #${t.parent} ${tasks.get(t.parent).title}`) : null,
+            h(
+              "span",
+              { class: "right" },
+              [
+                kids.length
+                  ? CrewWords.share(kids.filter(k => k.state === "done").length, count(kids.length, "subtask"))
+                  : null,
+                t.notes ? count(t.notes, "note") : null,
+                claim && t.owner !== "human"
+                  ? h("span", { class: claim.alarm ? "late" : null, "data-tip": claim.tip }, claim.text)
+                  : t.state === "expired" || returned
+                    ? null
+                    : span(now - t.since),
+              ]
+                .filter(Boolean)
+                .flatMap((part, i) => (i ? [" · ", part] : [part])),
+            ),
+          ),
+          t.state === "claimed"
+            ? h("div", { class: "left live" }, h("i", { style: { width: `${claim.part * 100}%` } }))
+            : null,
+        );
+      }
+
+      // The words come from words.js, the same for every design. Here they get their looks.
+      const describe = (e, about) =>
+        CrewWords.event(e, tasks, about).map(([kind, value], i) => {
+          const key = `e-${e.id}-${i}`;
+          return kind === "agent"
+            ? who(value, key)
+            : kind === "task"
+              ? taskLink(tasks.get(value), key)
+              : kind === "id"
+                ? tasks.has(value)
+                  ? idLink(value, key)
+                  : `#${value}`
+                : kind === "quiet"
+                  ? h("span", { class: "dim" }, value)
+                  : value;
+        });
+      const eventRow = (e, about) =>
+        h("div", { class: "item", "data-key": `e-${e.id}` }, ago(e.at), describe(e, about));
+      const orderRow = a =>
+        h(
+          "div",
+          { class: "item order", "data-key": `order-${a.id}` },
+          ago(a.at),
+          h("b", {}, `${LABEL.everyone}: `),
+          a.body,
+        );
+      const pastRows = (past, rows) => [
+        past.error ? h("div", { class: "empty late" }, CrewWords.noHistory(past.error)) : null,
+        rows,
+      ];
+
+      function drawActivity(missing) {
+        const pinned = data.announcements.slice(0, 3).filter(a => foundOrder(a.body));
+        // Notes and announcements carry their text in their own tables, so they replace the bare events here.
+        const feed = [
+          ...data.events
+            .filter(e => e.action !== "note" && e.action !== "announce" && foundEvent(e))
+            .map(e => [e.at, e.id, () => eventRow(e)]),
+          ...freshNotes()
+            .filter(foundNote)
+            .slice(0, 300)
+            .map(n => [
+              n.at,
+              1e9 + n.id,
+              () =>
+                h(
+                  "div",
+                  { class: "item", "data-key": `n-${n.id}` },
+                  ago(n.at),
+                  who(n.agent, `n-${n.id}-a`),
+                  n.task ? [" on ", idLink(n.task, `n-${n.id}-t`)] : null,
+                  `: ${n.body}`,
+                ),
+            ]),
+          ...data.announcements
+            .slice(3)
+            .filter(a => foundOrder(a.body))
+            .map(a => [a.at, 2e9 + a.id, () => orderRow(a)]),
+        ]
+          .sort((a, b) => b[0] - a[0] || b[1] - a[1])
+          .slice(0, 300);
+        return h(
+          "aside",
+          { class: "panel col flat", "aria-label": LABEL.activity, "data-key": "activity" },
+          h("h2", {}, LABEL.activity),
+          h(
+            "div",
+            { class: "list", "data-scroll": "activity" },
+            missing ? h("div", { class: "item late" }, missing) : null,
+            pinned.map(orderRow),
+            feed.map(f => f[2]()),
+            feed.length || (filterText() && pinned.length)
+              ? null
+              : h("div", { class: "empty" }, filterText() ? NONE.match : NONE.activity),
+          ),
+        );
+      }
+
+      function drawTask(t) {
+        const row = (k, list) =>
+          h(
+            "div",
+            { class: "link", "data-key": `${list}-${k.id}` },
+            dot(LOOK[k.state]),
+            h("span", { class: "cut", "data-tip": k.title }, taskLink(k, `${list}-${k.id}-t`)),
+            h(
+              "span",
+              { class: "right" },
+              stateWord(k),
+              k.owner && !withLead(k) ? [" ", who(k.owner, `${list}-${k.id}-a`)] : null,
+            ),
+          );
+        const section = (title, ...rows) => (rows.flat().length ? [h("h3", { class: "sub" }, title), rows] : null);
+        const above = parentsOf(t);
+        const kids = children.get(t.id) || [],
+          past = record("task", t.id);
+        const claims = data.claims.filter(c => c.task === t.id).reverse(),
+          waits = isBlocked(t) ? outside(t) : [],
+          kidsLeft = t.waiting_for.length - outside(t).length;
+        // A subtask also waits for whatever the tasks above it come after, which its own list would not explain.
+        const inherited = [...above]
+          .reverse()
+          .map(p => [p, p.needs.filter(n => t.waiting_for.includes(n) && !t.needs.includes(n))])
+          .filter(x => x[1].length);
+        const waiting = isBlocked(t)
+          ? [
+              waits.length ? idList(waits, "state") : null,
+              waits.length && kidsLeft ? " and " : "",
+              kidsLeft ? count(kidsLeft, "subtask") : "",
+            ]
+          : null;
+        const facts = [
+          [
+            LABEL.state,
+            t.state === "waiting" && !withLead(t)
+              ? [`${LABEL.waiting} `, waiting]
+              : t.state === "expired"
+                ? h("span", { class: "late" }, STATE.expired)
+                : stateWord(t),
+          ],
+          [LABEL.waiting, (t.state === "expired" || withLead(t)) && waiting],
+          ...taskFacts(t, who, "late"),
+        ];
+        return h(
+          "aside",
+          { class: "panel col flat task", "aria-label": `Task ${t.id}`, "data-key": `task-${t.id}` },
+          h(
+            "h2",
+            { tabindex: -1, "data-head": "" },
+            dot(LOOK[t.state]),
+            `Task #${t.id}`,
+            h("a", { class: "close", href: "#board", "data-key": "close" }, LABEL.back),
+          ),
+          h(
+            "div",
+            { class: "list", "data-scroll": `task-${t.id}` },
+            h(
+              "div",
+              { class: "block" },
+              h("h3", {}, t.title),
+              h(
+                "dl",
+                {},
+                facts.filter(f => f[1]).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]),
+              ),
+            ),
+            t.body ? h("div", { class: "block" }, t.body) : null,
+            section(
+              LABEL.after,
+              t.needs.map(n => row(tasks.get(n), "need")),
+            ),
+            inherited.map(([p, ids]) =>
+              section(
+                [
+                  `${LABEL.waiting}. `,
+                  CrewWords.inherited(p, isActive(t) && t.owner).map(([kind, value]) =>
+                    kind === "task" ? idLink(p.id, `because-${p.id}`) : value,
+                  ),
+                ],
+                ids.map(n => row(tasks.get(n), `from-${p.id}`)),
+              ),
+            ),
+            section(
+              LABEL.neededBy,
+              data.tasks.filter(k => k.needs.includes(t.id)).map(k => row(k, "next")),
+            ),
+            section(
+              LABEL.partOf,
+              above.map(k => row(k, "above")),
+            ),
+            section(
+              `${LABEL.subtasks}, ${CrewWords.share(kids.filter(k => k.state === "done").length, kids.length)} done`,
+              kids.map(k => row(k, "kid")),
+            ),
+            section(
+              LABEL.claims,
+              claims.map(c =>
+                h(
+                  "div",
+                  { class: "item", "data-key": `tc-${c.start}` },
+                  h("span", { class: "right" }, when(c.start)),
+                  dot(outcomeOf(c)[0]),
+                  " ",
+                  who(c.agent, `tc-${c.start}-a`),
+                  ` ${outcomeOf(c)[1].toLowerCase()} ${c.end ? "after" : "for"} ${span((c.end || now) - c.start)}`,
+                ),
+              ),
+            ),
+            section(
+              LABEL.notes,
+              past.notes.map(n =>
+                h(
+                  "div",
+                  { class: "item", "data-key": `n-${n.id}` },
+                  ago(n.at),
+                  who(n.agent, `n-${n.id}-a`),
+                  `: ${n.body}`,
+                ),
+              ),
+            ),
+            section(
+              LABEL.history,
+              pastRows(
+                past,
+                past.events.filter(e => e.action !== "note").map(e => eventRow(e, { task: t.id })),
+              ),
+            ),
+          ),
+        );
+      }
+
+      const sheet = (name, title, key, rows, total, none, extra) =>
+        h(
+          "section",
+          { class: "panel col flat", "aria-label": title, "data-key": key },
+          h("h2", {}, title, h("span", { class: "dim" }, String(rows.length))),
+          h(
+            "div",
+            { class: "list", "data-scroll": `${name}-${key}` },
+            extra,
+            rows.length
+              ? key === "claims"
+                ? h(
+                    "table",
+                    {},
+                    h(
+                      "thead",
+                      {},
+                      h(
+                        "tr",
+                        {},
+                        [LABEL.started, LABEL.task, LABEL.outcome, LABEL.took].map(x => h("th", { scope: "col" }, x)),
+                      ),
+                    ),
+                    h("tbody", {}, rows),
+                  )
+                : rows
+              : h("div", { class: "empty" }, total ? NONE.match : none),
+          ),
+        );
+      const notesOf = past =>
+        past.notes
+          .filter(foundNote)
+          .map(n =>
+            h(
+              "div",
+              { class: "item", "data-key": `n-${n.id}` },
+              ago(n.at),
+              n.task ? h("div", { class: "dim" }, taskLink(tasks.get(n.task), `n-${n.id}-t`)) : null,
+              n.body,
+            ),
+          );
+      const historyOf = (events, name) => events.filter(foundEvent).map(e => eventRow(e, { agent: name }));
+
+      function drawBoss(name) {
+        const past = record("agent", name);
+        return h(
+          "div",
+          { class: "agent boss", "data-key": `agent-${name}` },
+          h(
+            "section",
+            { class: "panel about", "aria-label": name },
+            h(
+              "h2",
+              { tabindex: -1, "data-head": "" },
+              name,
+              h("a", { class: "close", href: "#board", "data-key": "close" }, LABEL.back),
+            ),
+            h(
+              "div",
+              { class: "body" },
+              h(
+                "p",
+                {},
+                CrewWords.boss[name],
+                h("br"),
+                reviewsText(name, t => taskLink(t, `held-${t.id}`)),
+              ),
+              figures(name, past.events),
+            ),
+          ),
+          sheet(name, LABEL.notes, "notes", notesOf(past), past.notes.length, NONE.notes),
+          sheet(
+            name,
+            LABEL.history,
+            "history",
+            historyOf(past.events, name),
+            past.events.length,
+            NONE.activity,
+            pastRows(past),
+          ),
+        );
+      }
+
+      function drawAgent(name) {
+        const agent = data.agents.find(a => a.name === name);
+        if (isBoss(name)) return drawBoss(name);
+        if (!agent)
+          return h(
+            "div",
+            { class: "panel empty", "data-key": "nobody" },
+            h("span", { tabindex: -1, "data-head": "" }, `${NONE.agent(name)} `),
+            h("a", { class: "go", href: "#board" }, LABEL.back),
+          );
+        const task = taskOf(name),
+          helper = !isReviewer(agent),
+          claim = task && CrewWords.claim(task, data),
+          [look, word] = stateOf(agent),
+          area = agent.assigned && tasks.get(agent.assigned);
+        // An agent can be stopped on its own and with the whole team.
+        const stops = agent.active ? data.stops.filter(x => x.target === name || x.target === "*") : [];
+        const past = agentHistory(agent);
+        const claims = data.claims.filter(c => c.agent === name).reverse(),
+          landed = data.landed.filter(l => [l.agent, l.reviewer].includes(name)),
+          length = c => (c.end || now) - c.start;
+        const fact = (term, value) => value && [h("dt", {}, term), h("dd", {}, value)];
+
+        // Its whole time on the team, whatever range the table above shows.
+        const start = Math.min(agent.joined_at, ...claims.map(c => c.start)),
+          length0 = Math.max(600, now - start);
+        const line = scale(
+          now - length0,
+          Math.max(now + length0 * 0.03, task?.lease_until || 0),
+          $("work").clientWidth - 22,
+        );
+        const list = (...rest) => sheet(name, ...rest);
+
+        return h(
+          "div",
+          { class: "agent", "data-key": `agent-${name}` },
+          h(
+            "section",
+            { class: "panel about", "aria-label": `Agent ${name}` },
+            h(
+              "h2",
+              { tabindex: -1, "data-head": "" },
+              name,
+              helper ? null : h("span", { class: "state dim" }, CrewWords.roles[agent.role]),
+              h(
+                "span",
+                { class: "state" },
+                dot(look),
+                h(
+                  "span",
+                  {},
+                  word,
+                  task ? [stops.length ? ", holding " : inReview(task) ? " " : " on ", taskLink(task, "now")] : null,
+                  claim
+                    ? [". ", h("span", { class: claim.alarm ? "late" : "dim", "data-tip": claim.tip }, claim.full)]
+                    : null,
+                ),
+              ),
+              h("a", { class: "close", href: "#board", "data-key": "close" }, LABEL.back),
+            ),
+            h(
+              "div",
+              { class: "body" },
+              stops.map(s =>
+                h("div", { class: "stopped", "data-key": `why-${s.target}` }, stopWords(s, `why-by-${s.target}`)),
+              ),
+              h(
+                "dl",
+                {},
+                fact(LABEL.assigned, helper && (area ? taskLink(area, "area") : NONE.assigned)),
+                fact(LABEL.joined, `${when(agent.joined_at)}, ${span(now - agent.joined_at)} ago`),
+                fact(LABEL.branch, agent.branch),
+                fact(LABEL.seen, `${span(now - agent.seen_at)} ago`),
+              ),
+              figures(name, past.events),
+            ),
+          ),
+          h(
+            "section",
+            { class: "panel life", "aria-label": `${LABEL.timeline} of ${name}'s claims` },
+            h("div", { class: "track axis head" }, line.grid(true)),
+            h(
+              "div",
+              { class: "track claims" },
+              line.grid(false),
+              stops.map(s =>
+                h("span", {
+                  class: "halt",
+                  style: { left: `${line.at(s.at)}%`, width: `${line.at(now) - line.at(s.at)}%` },
+                  "data-tip": `${CrewWords.agent.stopped} for ${span(now - s.at)}`,
+                }),
+              ),
+              [...claims].reverse().map(c => bar(c, line, `l-${c.task}-${c.start}`, true)),
+              passes(name, line, [name]),
+              claimLeft(task, line),
+            ),
+          ),
+          list(
+            LABEL.claims,
+            "claims",
+            claims
+              .filter(foundClaim)
+              .map(c =>
+                h(
+                  "tr",
+                  { "data-key": `r-${c.task}-${c.start}` },
+                  h("td", {}, when(c.start)),
+                  h("td", {}, taskLink(tasks.get(c.task), `r-${c.task}-${c.start}-t`)),
+                  h("td", {}, dot(outcomeOf(c)[0]), outcomeOf(c)[1]),
+                  h("td", {}, span(length(c))),
+                ),
+              ),
+            claims.length,
+            NONE.claims,
+          ),
+          list(
+            LABEL.landed,
+            "landed",
+            landed
+              .filter(foundLanding)
+              .map(l =>
+                h(
+                  "div",
+                  { class: "item", "data-key": `land-${l.id}` },
+                  ago(l.at),
+                  taskLink(tasks.get(l.task), `land-${l.id}-t`),
+                  l.summary === tasks.get(l.task).title ? null : h("div", { class: "dim" }, l.summary),
+                  h("div", {}, commitLink(l)),
+                ),
+              ),
+            landed.length,
+            NONE.landed,
+          ),
+          list(LABEL.notes, "notes", notesOf(past), past.notes.length, NONE.notes),
+          list(
+            LABEL.history,
+            "history",
+            historyOf(past.events, name),
+            past.events.length,
+            NONE.activity,
+            pastRows(past),
+          ),
+        );
+      }
+
+      $("range").dataset.tip = LABEL.range;
+      $("agents").ariaLabel = LABEL.agents;
+
+      function offline() {
+        $("fresh").textContent = CrewWords.offline(failure, data?.now);
+        $("fresh").classList.add("bad");
+      }
+      // Shows what was opened: its row and card in their lists, or on a narrow screen, where the whole page scrolls, its heading.
+      function arrive() {
+        const show = (selector, block) => document.querySelector(selector)?.scrollIntoView({ block });
+        show(".row.open", "nearest");
+        if (innerWidth > 1000) show(".card.open", "nearest");
+        else show("[data-head]", "start");
+      }
+
+      // Pointing at a stretch of a task, or at its wait for a reviewer, marks all of them. A rule outlasts a redraw.
+      const lit = document.head.appendChild(h("style"));
+      function follow(target) {
+        const id = target?.closest?.("[data-task]")?.dataset.task;
+        lit.textContent = `.track [data-task="${id}"] { outline: 2px solid var(--ink); }`;
+      }
+      startBoard({ design: "classic", draw, point: follow, offline, arrive, narrow: 0 });
+    </script>
+    <!-- Sound only listens to the board. It loads last and on its own, so nothing that goes wrong with it can reach the board. -->
+    <script src="../sound.js" onerror="document.getElementById('sound').textContent = 'Sound unavailable'"></script>
+    <script>
+      CrewSound.mount("classic", document.getElementById("sound"));
+      addEventListener("crewstate", event => CrewSound.update(event.detail));
+    </script>
+  </body>
+</html>

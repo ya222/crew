@@ -12,6 +12,7 @@ installs into other projects, for the agents of a team. Don't follow it here.
 | `template/` | The guide, installed into projects as `.crew/AGENTS.md` and `.crew/roles/` |
 | `tools/` | The live demo (`demo.py`, `build_demo.py`), the browser check of the boards, and the pixel font for Headquarters |
 | `tools/fake_github/` | Stands in for `gh` and GitHub in the tests, with real merges in a local bare repo |
+| `video/` | The launch video, which its own [README](video/README.md) explains. Nothing else depends on it |
 | `test_crew.py`, `test_demo.py` | End-to-end tests of crew and of the demo |
 
 `crew install` copies `crew`, `boards/`, and the template into a project, so everything there must work without
@@ -84,4 +85,4 @@ node tools/check_boards.mjs
 ```
 
 GitHub runs all of these for every pull request and every push to main, and also checks the formatting. It skips
-changes that are only to the README or `docs/`.
+changes that are only to the README, `docs/`, or `video/`.

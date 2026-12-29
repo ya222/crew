@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layers, crew live demo</title>
+<meta name="description" content="Work that can start now is on top. Blocked work lies beneath whatever it waits for. One of the six live boards of crew, which coordinates a team of coding agents in one GitHub repo.">
+<link rel="canonical" href="https://ya222.github.io/crew/layers/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="crew">
+<meta property="og:title" content="Layers, crew live demo">
+<meta property="og:description" content="Work that can start now is on top. Blocked work lies beneath whatever it waits for. One of the six live boards of crew, which coordinates a team of coding agents in one GitHub repo.">
+<meta property="og:url" content="https://ya222.github.io/crew/layers/">
+<meta property="og:image" content="https://ya222.github.io/crew/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The transit map board of crew: agents as coloured lines, whose work goes to a reviewer’s line and from there to main.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314172b'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M4 16H28' stroke='white' stroke-width='4.5'/%3E%3C/svg%3E">
+<style>
+/* The frame and the bar belong to the demo, not to crew, so they look like the case around a screen. */
+:root { color-scheme: dark; --case: #0a0a0a; --key: #1f1f1f; --edge: #3d3d3d; --text: #f4f4f4; --soft: #a8a8a8; --lit: #ffcf33; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--case); color: var(--text); font: 12.5px/1.3 ui-monospace, "Ubuntu Sans Mono", "SF Mono", Menlo, Consolas, monospace; display: flex; flex-direction: column; overflow: hidden; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; border-radius: 3px; }
+#stage { flex: 1; min-height: 0; }
+/* Without its own color-scheme, the board would take this page's dark one instead of the visitor's. */
+#stage iframe { color-scheme: light dark; display: block; width: 100%; height: 100%; border: 0; border-radius: 0 0 9px 9px; background: #0a0a0a; }
+#bar { flex: none; height: 54px; padding: 0 14px; display: flex; align-items: center; gap: 14px; }
+#bar > a { text-decoration: none; white-space: nowrap; } #bar > a:hover { text-decoration: underline; text-underline-offset: 3px; }
+#home { font-weight: 700; } #home span { font-weight: 400; color: var(--soft); }
+#play { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--lit); color: #0a0a0a; cursor: pointer; padding: 0; display: grid; place-items: center; }
+#play:hover { background: #ffe07a; } #play svg { width: 16px; height: 16px; fill: currentColor; }
+#time { flex: none; width: 118px; white-space: nowrap; } #time b { font-size: 15px; font-variant-numeric: tabular-nums; } #time span { color: var(--soft); }
+#track { flex: 1; min-width: 120px; position: relative; height: 40px; --r: 7px; }
+#at { appearance: none; position: absolute; left: 0; top: 2px; width: 100%; height: 18px; margin: 0; background: none; cursor: pointer; }
+#at::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--lit) var(--part, 0%), var(--edge) var(--part, 0%)); }
+#at::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--lit) var(--part, 0%), var(--edge) var(--part, 0%)); }
+#at::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--text); border: 0; box-shadow: 0 0 0 3px var(--case); }
+#at::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 0; box-shadow: 0 0 0 3px var(--case); }
+#moments { list-style: none; margin: 0; padding: 0; position: absolute; left: var(--r); right: var(--r); top: 0; height: 100%; pointer-events: none; }
+#moments li { position: absolute; top: 16px; }
+#moments button { pointer-events: auto; font: inherit; font-size: 11px; color: var(--soft); background: none; border: 0; padding: 7px 4px 1px 0; margin-left: -1px; cursor: pointer; white-space: nowrap; text-align: left; position: relative; min-width: 10px; height: 23px; }
+#moments button::before { content: ""; position: absolute; left: 0; top: 0; width: 2px; height: 7px; background: var(--soft); }
+#moments .end button { padding: 7px 0 1px 4px; } #moments .end { right: 0; } #moments .end button::before { left: auto; right: 0; }
+#moments .bare button { color: transparent; width: 10px; overflow: hidden; padding-right: 0; }
+#moments .past button::before { background: var(--lit); } #moments button:hover, #moments .on button { color: var(--text); } #moments .bare button { color: transparent; }
+#moments button:hover::before, #moments .on button::before { background: var(--text); height: 9px; }
+#about { position: absolute; bottom: 47px; width: max-content; max-width: 330px; padding: 8px 11px; border-radius: 6px; background: var(--case); border: 1px solid var(--edge); box-shadow: 0 6px 22px #0007; pointer-events: none; opacity: 0; transition: opacity .2s; }
+#about.on { opacity: 1; } #about b { display: block; color: var(--lit); } #about time { color: var(--soft); font-weight: 400; }
+#speed { font: inherit; color: var(--text); background: var(--key); border: 1px solid var(--edge); border-radius: 5px; padding: 6px 4px; cursor: pointer; flex: none; } #speed:hover { border-color: var(--soft); }
+#small { display: none; }
+@media (max-width: 1100px) { #home span { display: none; } #time span { display: none; } #time { width: auto; } #moments li:not(.end) button { color: transparent; width: 10px; overflow: hidden; padding-right: 0; } #moments .end { visibility: hidden; } #moments li.on button, #moments li:not(.end) button:hover { color: transparent; } }
+@media (prefers-reduced-motion: reduce) { #about { transition: none; } }
+/* Narrower than a board can be */
+@media (max-width: 699px) {
+  html, body { height: auto; } body { overflow: auto; display: block; font: 16px/1.5 "Helvetica Neue", Helvetica, "Nimbus Sans", Arial, sans-serif; }
+  #stage, #bar { display: none; }
+  #small { display: block; padding: 20px 18px 40px; } #small h1 { font-size: 34px; line-height: 1.05; letter-spacing: -.03em; margin: 26px 0 10px; } #small p { margin: 0 0 16px; color: #cccccc; }
+  #small .picture { overflow: auto hidden; margin: 0 -18px 6px; } #small img { display: block; height: 62vh; width: auto; max-width: none; }
+  #small ul { list-style: none; margin: 0 0 24px; padding: 0; } #small li a { display: block; padding: 11px 0; border-top: 1px solid var(--edge); font-weight: 700; } #small li:last-child a { border-bottom: 1px solid var(--edge); }
+  #small .back { font-weight: 700; }
+}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<footer id="bar" aria-label="Replay">
+  <a id="home" href="../">crew <span>live demo</span></a>
+  <button id="play" type="button"></button>
+  <div id="time"><b></b> <span></span></div>
+  <div id="track"><input id="at" type="range" min="0" step="60" value="0" aria-label="Position in the run"><ol id="moments" aria-label="Key moments"></ol><div id="about"></div></div>
+  <select id="speed" aria-label="Speed" title="How much faster than real time">
+    <option value="10">10× speed</option><option value="30">30× speed</option><option value="60">60× speed</option><option value="120">120× speed</option>
+  </select>
+  <a href="https://github.com/ya222/crew">GitHub</a>
+</footer>
+<section id="small">
+  <a class="back" href="../">crew live demo</a>
+  <h1>Layers needs more room</h1>
+  <p>The boards are made for screens at least 700 pixels wide. Open this page on a computer or tablet, or turn your phone sideways. Meanwhile, here is a picture. You can scroll it.</p>
+  <div class="picture" tabindex="0" role="region" aria-label="Picture of the board"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/layers-dark.webp"><img src="../images/layers-light.webp" width="1600" height="1000" loading="lazy" alt="Work that can start now is on top. Blocked work lies beneath whatever it waits for."></picture></div>
+  <p>Work that can start now is on top. Blocked work lies beneath whatever it waits for.</p>
+  <ul><li><a href="../transit/">Transit</a></li><li><a href="../classic/">Classic</a></li><li><a href="../lineage/">Lineage</a></li><li><a href="../tower/">Control tower</a></li><li><a href="../headquarters/">Headquarters</a></li></ul>
+  <a class="back" href="https://github.com/ya222/crew">See the code on GitHub</a>
+</section>
+<script src="../replay.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), STORE = "crew-demo", wide = matchMedia("(min-width: 700px)");
+const ICONS = { play: "M3 1.5v13l11.5-6.5z", pause: "M2.5 1.5h4v13h-4zM9.5 1.5h4v13h-4z", again: "M8 2.2V0L3.6 3.4 8 6.8V4.4a4.3 4.3 0 1 1-4.3 4.3H1.5A6.5 6.5 0 1 0 8 2.2z" };
+const elapsed = s => `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}m`;
+let player = null, frame = null, passed = null, hiding = 0, dragging = false, held = false;
+
+// The frame reads this. Going to another design keeps the place, the speed, and whether it plays.
+var crewPlayer = Replay.load("../replay.json").then(run => {
+  const saved = JSON.parse(sessionStorage.getItem(STORE) || "{}"), asked = new URLSearchParams(location.search).get("at");
+  return player = new Player(run, { at: asked ? Replay.seconds(asked) : saved.at ?? run.open, speed: saved.speed ?? 30, playing: saved.playing ?? true });
+});
+const save = () => player && sessionStorage.setItem(STORE, JSON.stringify({ at: player.at, speed: player.speed, playing: player.playing }));
+
+// The board, and the task or agent open in it, which is also in this page's address.
+function mount() {
+  if (frame || !wide.matches) return;
+  frame = document.createElement("iframe");
+  frame.title = "Layers board";
+  frame.allow = "autoplay";
+  frame.src = `board.html?bar&range=3600${location.hash}`;
+  frame.addEventListener("load", () => {
+    const board = frame.contentWindow, copy = () => { if (location.hash !== board.location.hash) history.replaceState(history.state, "", location.pathname + board.location.hash); };
+    board.addEventListener("hashchange", copy);
+    copy();
+  });
+  $("stage").append(frame);
+}
+addEventListener("hashchange", () => { const board = frame?.contentWindow; if (board && board.location.hash !== location.hash) board.location.replace(`board.html${board.location.search}${location.hash || "#board"}`); });
+
+function drawButton() {
+  const [icon, label] = player.over ? ["again", "Play from the start"] : player.playing ? ["pause", "Pause"] : ["play", "Play"];
+  if ($("play").title === label) return;
+  $("play").innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>`;
+  $("play").title = label;
+  $("play").setAttribute("aria-label", label);
+}
+function draw() {
+  const at = player.at, { run } = player, clock = new Date((run.start + at) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  $("time").firstChild.textContent = clock;
+  $("time").lastChild.textContent = `${elapsed(at)} in`;
+  if (!dragging) $("at").value = at;
+  $("at").setAttribute("aria-valuetext", `${elapsed(at)} in`);
+  $("at").style.setProperty("--part", `${at / run.length * 100}%`);
+  drawButton();
+  const last = run.moments.findLastIndex(m => m.at <= at);
+  for (const [i, item] of [...$("moments").children].entries()) { item.classList.toggle("past", i <= last); item.classList.toggle("on", i === last); }
+  // The note under a moment shows by itself when the replay gets there.
+  if (passed !== null && last === passed + 1 && player.playing) { tell(last); hiding = setTimeout(hush, 7000); }
+  passed = last;
+}
+function tell(i) {
+  clearTimeout(hiding);
+  const moment = player.run.moments[i], box = $("about"), name = document.createElement("b"), time = document.createElement("time"), room = $("track").clientWidth;
+  time.textContent = `, ${elapsed(moment.at)} in`;
+  name.append(moment.name, time);
+  box.replaceChildren(name, moment.about);
+  box.classList.add("on");
+  box.style.left = `${Math.max(-60, Math.min(moment.at / player.run.length * room - 40, room - box.offsetWidth))}px`;
+}
+const hush = () => $("about").classList.remove("on");
+
+function drawMoments() {
+  const { run } = player;
+  $("moments").replaceChildren(...run.moments.map((moment, i) => {
+    const item = document.createElement("li"), button = document.createElement("button");
+    if (i === run.moments.length - 1) item.className = "end"; else item.style.left = `${moment.at / run.length * 100}%`;
+    button.type = "button";
+    button.textContent = moment.name;
+    button.setAttribute("aria-label", `Go to: ${moment.name}, ${elapsed(moment.at)} in. ${moment.about}`);
+    // Playing starts a little before, so that you see it happen.
+    button.addEventListener("click", () => { player.set({ at: moment.at - (player.playing ? 2.5 * player.speed : 0) }); passed = null; draw(); hush(); });
+    for (const type of ["pointerenter", "focus"]) button.addEventListener(type, () => tell(i));
+    for (const type of ["pointerleave", "blur"]) button.addEventListener(type, hush);
+    item.append(button);
+    return item;
+  }));
+  fit();
+}
+// Names the moments that have room. The others show their name when pointed at.
+function fit() {
+  const items = [...$("moments").children], end = items.at(-1);
+  if (!end) return;
+  items.forEach(item => item.classList.remove("bare"));
+  let free = 0;
+  const limit = end.offsetLeft, starts = items.map(item => item.offsetLeft), widths = items.map(item => item.offsetWidth);
+  items.slice(0, -1).forEach((item, i) => {
+    if (starts[i] < free || starts[i] + widths[i] > limit) item.classList.add("bare"); else free = starts[i] + widths[i] + 4;
+  });
+}
+
+const toggle = () => player.set(player.over ? { at: 0, playing: true } : { playing: !player.playing });
+$("play").addEventListener("click", () => { toggle(); passed = null; draw(); });
+$("at").addEventListener("input", () => { passed = null; hush(); player.set({ at: Number($("at").value) }); draw(); });
+$("at").addEventListener("pointerdown", () => { dragging = true; });
+addEventListener("pointerup", () => { dragging = false; });
+$("speed").addEventListener("change", () => player.set({ speed: Number($("speed").value) }));
+addEventListener("keydown", event => { if (event.key === " " && event.target === document.body && player) { event.preventDefault(); toggle(); draw(); } });
+// Nobody is watching a hidden tab, so the run waits.
+document.addEventListener("visibilitychange", () => {
+  if (!player) return;
+  if (document.hidden && player.playing) { held = true; player.set({ playing: false }); }
+  else if (!document.hidden && held) { held = false; player.set({ playing: true }); }
+});
+// Coming back with the back button continues from where the other design was.
+addEventListener("pageshow", event => { if (event.persisted && player) { const { at, speed, playing } = JSON.parse(sessionStorage.getItem(STORE)); held = false; passed = null; player.set({ at, speed, playing }); $("speed").value = speed; } });
+addEventListener("resize", () => player && fit());
+wide.addEventListener("change", mount);
+
+mount();
+crewPlayer.then(() => {
+  $("at").max = player.run.length;
+  $("speed").value = player.speed;
+  drawMoments();
+  draw();
+  setInterval(() => { if (wide.matches && !document.hidden) { draw(); save(); } }, 200);
+});
+</script>
+</body>
+</html>
