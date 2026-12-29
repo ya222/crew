@@ -976,6 +976,8 @@ def stop_target(crew, agent):
 def cmd_resume(crew, args):
     if not sys.stdin.isatty():
         raise CrewError("resume must be run by a person in a terminal")
+    if any(os.environ.get(name) for name in AGENT_ENV):  # An agent can get itself a terminal.
+        raise CrewError("only a person can resume, and this terminal belongs to an agent. Run it in a terminal of your own")
     with transaction(crew.db):
         target = stop_target(crew, args.agent)
         if not crew.db.execute("DELETE FROM stops WHERE target = ?", (target,)).rowcount:

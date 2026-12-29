@@ -1593,6 +1593,9 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         master, terminal = pty.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, terminal)
+        for name in ("CLAUDECODE", "AI_AGENT"):  # An agent can get itself a terminal, but not lift the stop from there.
+            self.assertIn("in a terminal of your own", self.crew("resume", stdin=terminal, env={name: "1"}, ok=False))
+        self.assertIn("the team is stopped", self.crew("submit", number, cwd=grace, ok=False))
         self.crew("resume", stdin=terminal)
         self.crew("submit", number, cwd=grace)
         self.crew("claim", cwd=ada, ok=False)

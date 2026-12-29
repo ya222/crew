@@ -143,7 +143,7 @@ To stop agents, or start them again, use the following commands:
 ```bash
 .crew/crew stop "Wrong approach"                 # whole team
 .crew/crew stop "Off task" --agent ada           # one agent
-.crew/crew resume                                # needs a terminal, so agents cannot run it
+.crew/crew resume                                # only for you, in a terminal that no agent runs in
 .crew/crew leave ada                             # release a dead agent's task or review
 ```
 
