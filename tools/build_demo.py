@@ -38,16 +38,19 @@ POST = "https://claude.dev/blog/safely-scaling-multi-agent-teams-with-fable-5-2/
 URL = "https://ya222.github.io/crew/"  # Previews on other sites need full addresses.
 PICTURED = "1:49:30"  # The moment in the pictures: one agent stopped, and reviews waiting, going on and landing.
 PICTURED_SMALL = "2:13:00"  # The moment in the picture for other sites.
+DARK_LOOKS = {"lineage": "negative"}  # Which dark look a design has in the pictures, if not its first.
 RANGE = 3600  # A board shows four hours at first, more than twice as long as the run is old where the demo opens.
-SENTENCE = "crew keeps a team of coding agents on track in one GitHub repo."
+CREW = '<span class="crew">crew</span>'  # The name, wherever the front page says it. Set like the command that it is, in the colour of the first line on the map.
+CREW_CSS = """.crew { font: 400 1.14em/0 "Nimbus Mono PS", Courier, "Courier New", monospace; letter-spacing: -.08em; color: var(--name, #4d8dff); }"""
+SENTENCE = f"Give one agent a goal. Get a whole {CREW}."
 
-DESIGNS = {  # What the front page says about each, and its line colour on the map.
+DESIGNS = {  # In the order of the picker in crew. What the front page says about each, and its line colour on the map.
     "transit": ("Main is the trunk and every agent is a line. Work goes from its author’s line to a reviewer’s, and from there to main.", 1),
+    "classic": ("The most on one page: every agent with its timeline, and a column for each state.", 7),
     "lineage": ("One line from each goal, through its subtasks, to the agent that is working on it and the one that reviews it.", 6),
     "layers": ("Work that can start now is on top. Blocked work lies beneath whatever it waits for.", 3),
-    "headquarters": ("Every agent is a pixel-art character with a task in hand, next to a tree of all the work.", 8),
     "tower": ("Flight strips move from bay to bay, and planes show who is short of time or has gone quiet.", 4),
-    "classic": ("A plain board, with a timeline of every claim and a column for each state.", 7),
+    "headquarters": ("Every agent is a pixel-art character with a task in hand, next to a tree of all the work.", 8),
 }
 
 # Exchanges that a static site needs, as (text in the file, its replacement). First those for every page.
@@ -447,7 +450,7 @@ crewPlayer.then(() => {
 """
 
 HOME_HTML = HEAD + r"""<style>
-/* The page is a line on the map: main runs down the side, every design is a station, and installing is the end of the line.
+/* The page is a line on the map: main runs down the side, installing is the first station, and every design is one after it.
    Colours, type and shapes come from boards/transit.html. */
 :root {
   color-scheme: light;
@@ -472,27 +475,29 @@ a { color: inherit; } h1, h2, h3, p, ol, figure { margin: 0; } h1, h2, h3 { text
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 3px; }
 code, pre { font-family: "Ubuntu Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .soft { color: var(--ink-2); }
+{{crew_css}}
+@media (prefers-color-scheme: light) { main { --name: var(--l1); } }
 
 header { background: var(--sign); color: var(--on-sign); display: flex; align-items: center; gap: 6px 26px; padding: 13px var(--side); }
 header a { text-decoration: none; } header a:hover { text-decoration: underline; text-underline-offset: 4px; } header :focus-visible { outline-color: var(--on-sign); }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 25px; font-weight: 700; letter-spacing: -.02em; line-height: 1; margin-right: auto; } .logo { width: 30px; height: 30px; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 25px; font-weight: 700; letter-spacing: -.02em; line-height: 1; margin-right: auto; } .logo { width: 30px; height: 30px; } .brand .crew { line-height: 1; margin-top: 5px; }
 header nav { display: flex; gap: 26px; font-size: 16px; }
 
 .intro { padding: clamp(34px, 5.4vw, 84px) var(--side) clamp(28px, 3.2vw, 48px); }
 h1 { font-size: clamp(43px, 6.35vw, 124px); line-height: .96; letter-spacing: -.05em; font-weight: 700; max-width: 20em; }
-.lead { display: flex; flex-wrap: wrap; gap: 24px 56px; align-items: center; margin-top: clamp(22px, 2.6vw, 38px); }
-.lead p { font-size: clamp(18px, 1.5vw, 23px); line-height: 1.4; max-width: 35em; flex: 1 1 26em; text-wrap: pretty; }
+.lead { margin-top: clamp(22px, 2.6vw, 38px); }
+.lead p { font-size: clamp(18px, 1.5vw, 23px); line-height: 1.4; max-width: 35em; text-wrap: pretty; }
 /* A button is a train. Its nose points where it goes. */
 .train { display: inline-block; background: var(--l, var(--l1)); color: var(--t, var(--t1)); font-weight: 700; text-decoration: none; letter-spacing: -.01em; white-space: nowrap; position: relative;
   font-size: var(--size, 22px); line-height: 1; padding: .62em 2.2em .68em .8em; border-radius: .2em 1.5em .3em .2em / .2em 1.7em .3em .2em; }
 .train::after { content: ""; position: absolute; right: .36em; top: .36em; width: .82em; height: .72em; border-radius: .1em .85em .12em .12em / .1em .75em .12em .12em; background: currentColor; opacity: .9; transition: transform .2s; }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 26px; } .small { display: none; } .actions .plain { white-space: nowrap; font-weight: 700; text-underline-offset: 5px; text-decoration-thickness: 2px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; margin-top: clamp(22px, 2.2vw, 32px); } .small { display: none; }
 a.train:hover { box-shadow: 0 0 0 3px var(--ground), 0 0 0 6px var(--l, var(--l1)); }
 
 /* The map at the top is drawn from the same run that the boards play. */
 #map { position: relative; height: var(--high, 470px); overflow: hidden; border-block: 1px solid var(--rule); background: var(--ground); }
 #past { position: absolute; left: 0; top: 0; height: 100%; width: var(--now); overflow: hidden; } #past svg { position: absolute; left: 0; top: 0; will-change: transform; }
-#map .trunk { position: absolute; left: 0; right: 0; height: 13px; background: var(--ink); }
+#map .trunk { position: absolute; left: 0; right: 0; height: 14px; background: var(--ink); }
 #map .edge { position: absolute; left: var(--now); top: 0; bottom: 0; width: 2px; background: var(--ink); }
 #map svg .z { fill: var(--zone); } #map svg text { font-size: 12px; fill: var(--ink); } #map svg .ax { fill: var(--ink-2); } #map svg .n { font-weight: 700; }
 #map svg .case { stroke: var(--ground); } #map svg .rail { stroke: var(--l); } #map svg .core { stroke: var(--ground); } #map svg path { fill: none; }
@@ -510,6 +515,7 @@ a.train:hover { box-shadow: 0 0 0 3px var(--ground), 0 0 0 6px var(--l, var(--l1
 #pause { position: absolute; right: 14px; bottom: 12px; font: inherit; font-size: 14px; font-weight: 700; color: var(--on-sign); background: var(--sign); border: 0; border-radius: 3px; padding: 6px 11px; cursor: pointer; }
 #map noscript img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 
+.terms { padding: clamp(40px, 5vw, 78px) var(--side) 0; } .terms p { font-size: clamp(18px, 1.5vw, 23px); line-height: 1.4; max-width: 46em; text-wrap: pretty; }
 .key { padding: clamp(40px, 5vw, 78px) var(--side) clamp(44px, 6vw, 96px); }
 h2 { font-size: clamp(34px, 4.6vw, 76px); line-height: 1; letter-spacing: -.045em; }
 .key ul { list-style: none; margin: clamp(24px, 3vw, 44px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 38px clamp(24px, 3vw, 52px); }
@@ -533,8 +539,9 @@ h2 { font-size: clamp(34px, 4.6vw, 76px); line-height: 1; letter-spacing: -.045e
 .shot span { position: absolute; right: 0; bottom: 0; background: var(--sign); color: var(--on-sign); font-weight: 700; font-size: 16px; padding: 9px 16px 10px; border-radius: 6px 0 0 0; }
 .note { font-size: 16px; color: var(--ink-2); margin-top: 16px; display: none; }
 
-.last { padding-bottom: 40px; } .last::before { bottom: auto; height: 60px; } .last .stop::before { width: 58px; height: 16px; border-radius: 3px; border: 0; background: var(--ink); left: calc(-1 * clamp(46px, 7vw, 116px) - 22px); top: 52px; } .last .stop { padding-bottom: 30px; }
-.last ol { list-style: none; counter-reset: n; padding: 0; margin-top: clamp(24px, 3vw, 44px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; max-width: 900px; } .last li { counter-increment: n; } .last li > p { margin-bottom: 10px; } .last li > p b::before { content: counter(n) ". "; }
+.first .stop::before { top: calc(clamp(34px, 4.6vw, 76px) / 2 - 15px); }
+.last { padding-bottom: 50px; } .last::before { bottom: 40px; } .last::after { content: ""; position: absolute; left: calc(var(--side) - 22px); bottom: 40px; width: 58px; height: 16px; border-radius: 3px; background: var(--ink); }
+.first ol { list-style: none; counter-reset: n; padding: 0; margin-top: clamp(24px, 3vw, 44px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; max-width: 900px; } .first li { counter-increment: n; } .first li > p { margin-bottom: 10px; } .first li > p b::before { content: counter(n) ". "; }
 pre { margin: 0; background: var(--sign); color: var(--on-sign); padding: 16px 20px 17px; border-radius: 5px; font-size: clamp(13.5px, 1.2vw, 17px); line-height: 1.6; overflow-x: auto; } .say { white-space: pre-wrap; }
 .needs { margin-top: 14px; font-size: clamp(18px, 1.5vw, 22px); color: var(--ink-2); max-width: 36em; }
 footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; color: var(--ink-2); font-size: 16px; display: flex; flex-wrap: wrap; gap: 10px 44px; } footer p { max-width: 46em; flex: 1 1 24em; } footer nav { display: flex; gap: 24px; }
@@ -544,7 +551,7 @@ footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; colo
   body { font-size: 17px; } header nav { gap: 17px; font-size: 15px; } header .wide { display: none; } .brand { font-size: 22px; } .logo { width: 26px; height: 26px; }
   .key ul { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .seat .train, .seat.main span:first-child { width: 92px; } .seat .what { display: none; } #pause { font-size: 13px; padding: 5px 9px; right: auto; left: 12px; }
-  .large { display: none; } .train.small { display: inline-block; } .small { display: inline; } .note { display: block; } .line { padding-left: calc(var(--side) + 36px); } .stop::before { left: -44px; width: 28px; height: 28px; } .stop > i { left: -16px; width: 16px; } .last .stop::before { left: -53px; width: 46px; height: 14px; border-radius: 3px; top: 44px; } .last::before { height: 50px; }
+  .large { display: none; } .train.small { display: inline-block; } .small { display: inline; } .note { display: block; } .line { padding-left: calc(var(--side) + 36px); } .stop::before { left: -44px; width: 28px; height: 28px; } .stop > i { left: -16px; width: 16px; } .last::after { left: calc(var(--side) - 16px); width: 46px; height: 14px; }
   .shot { aspect-ratio: 5 / 4; } .shot img { width: 215%; max-width: none; } .stop .name { gap: 10px; } .stop .name p { flex-basis: 100%; } .shot span { font-size: 14px; padding: 7px 11px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .train::after { transition: none; } }
@@ -552,18 +559,20 @@ footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; colo
 </head>
 <body>
 <header>
-  <a class="brand" href="./">{{logo}}crew</a>
-  <nav><a href="#designs">Designs</a><a href="#install">Install</a><a class="wide" href="{{post}}">Background</a><a href="{{repo}}">GitHub</a></nav>
+  <a class="brand" href="./">{{logo}}{{crew}}</a>
+  <nav><a href="#install">Install</a><a href="#designs">Designs</a><a class="wide" href="{{post}}">Background</a><a href="{{repo}}">GitHub</a></nav>
 </header>
 <main>
 <section class="intro">
   <h1>{{sentence}}</h1>
   <div class="lead">
-    <p>Agents claim tasks from a shared list, so no two do the same work. Another agent or you review each pull request, and it lands on main only if your check passes. You watch on a live board, and can stop any agent. crew is copied into your project, with no packages to install.</p>
-    <div class="actions"><a class="train large" href="transit/">Open the live demo</a><a class="train small" href="#designs">See the six boards</a><a class="plain" href="#install">Install it</a></div>
+    <p>{{crew}} is a full swarm orchestration framework in one lightweight tool. The lead agent scopes the work, subagents build in parallel, reviewers check every PR, and the guardrails hold: one agent per task, and nothing on main until it’s reviewed and your tests pass. Watch the {{crew}} live, and correct or step in whenever you like.</p>
+    <div class="actions"><a class="train large" href="transit/">Open the live demo</a><a class="train small" href="#designs">See the six boards</a><a class="train" href="#install" style="--l: var(--l6); --t: var(--t6)">Install Crew</a></div>
   </div>
 </section>
 <section id="map" aria-label="Map of the team in the live demo"><noscript><picture><source media="(prefers-color-scheme: dark)" srcset="images/transit-dark.webp"><img src="images/transit-light.webp" alt="The transit map board of crew"></picture></noscript></section>
+
+<section class="terms"><p><b>Call it a swarm if you like.</b> What others call an orchestrator is the <em>lead</em> here, and its workers or subagents are <em>helpers</em> and <em>reviewers</em>. Whatever you call them, {{crew}} gets them working as one: a single agent plans, many work at the same time without getting in each other’s way, and only what’s reviewed and passes your tests lands on main.</p></section>
 
 <section class="key" aria-labelledby="how">
   <h2 id="how">How to read the map</h2>
@@ -575,29 +584,29 @@ footer { border-top: 1px solid var(--rule); padding: 26px var(--side) 44px; colo
     <li style="--l: var(--l3)"><svg aria-hidden="true"><path d="M0 24H174"/><path class="thin" d="M170 24L188 8H900M170 24L188 40H900"/></svg><h3>Split</h3><p>A task that is too big becomes smaller ones. It is ready again when they are done.</p></li>
     <li style="--l: var(--l4)"><svg aria-hidden="true"><path style="--l: var(--l2)" d="M0 10H180"/><path class="later" d="M180 38H900"/><path class="m" d="M180 10V38"/><circle class="s" cx="180" cy="10" r="8"/><circle class="s" cx="180" cy="38" r="8"/><path class="g" d="M180 10V38"/></svg><h3>Wait</h3><p>A task can come after others. No one can claim it until they are done.</p></li>
     <li style="--l: var(--l8)"><svg aria-hidden="true"><path stroke-dasharray="14 6" d="M0 24H174"/><path class="x" d="M180 15l18 18m0-18l-18 18"/></svg><h3>Expire</h3><p>The lead decides how long an agent gets. After that its claim expires, and anyone can claim the task.</p></li>
-    <li style="--l: var(--l7)"><svg aria-hidden="true"><path d="M0 24H168"/><circle class="h" cx="196" cy="24" r="17"/><path class="hb" d="M186 24H206"/></svg><h3>Stop</h3><p>You can stop one agent or everyone. They cannot claim or land until a person resumes them.</p></li>
+    <li style="--l: var(--l7)"><svg aria-hidden="true"><path d="M0 24H168"/><circle class="h" cx="196" cy="24" r="17"/><path class="hb" d="M186 24H206"/></svg><h3>Stop</h3><p>You can stop one agent or everyone. They cannot claim or land until a human resumes them.</p></li>
   </ul>
 </section>
 
-<section class="line first" id="designs">
-  <div class="top"><h2>One team, six boards</h2><p>All six show the same data and do the same things. The demo plays an example project with {{helpers}} helpers, {{reviewers}} reviewers, {{tasks}} tasks and about four hours of work. That project isn’t on GitHub, so its pull requests aren’t links. Open any board, move through time, and switch designs as you go. Each has its own sounds, which stay off until you turn them on.</p><p class="note">The boards need a screen at least 700 pixels wide. On this one you can look at pictures of them.</p></div>
-  {{stops}}
-</section>
-
-<section class="line last" id="install">
+<section class="line first" id="install">
   <div class="stop"><h2>Install</h2>
-  <p class="needs">You need Python 3.9 or later, Git, and a project on GitHub, on Linux or macOS. You also need the <a href="https://cli.github.com">GitHub CLI</a>, signed in to your account. There are no packages to install.</p>
+  <p class="needs">You need Python 3.9 or later and <a href="https://cli.github.com">GitHub CLI</a>.</p>
   <ol>
-    <li><p><b>Copy crew into your project.</b> The check is the command that must pass before anything lands on main.</p><pre>git clone --depth 1 {{repo}}
+    <li><p><b>Copy {{crew}} into your project.</b> The check is the command that must pass before anything lands on main.</p><pre>git clone --depth 1 {{repo}}
 cd crew
 ./crew install ~/workspace/my-project --check "npm test"</pre></li>
-    <li><p><b>Commit and push the new files, then start an agent in the project and tell it:</b></p><pre class="say">Read .crew/AGENTS.md. You are the lead. The goal is ...</pre></li>
+    <li><p><b>Commit and push the new files, then start an agent in the project and tell it:</b></p><pre class="say">Read .crew/AGENTS.md. You are the lead. The goal is version 2.0: invoices, search that forgives typos, and an import for catalogs of 200,000 products, all with tests.</pre></li>
     <li><p><b>Watch the board.</b> It runs on your own machine and can only be reached from there.</p><pre>.crew/crew board</pre></li>
   </ol></div>
 </section>
+
+<section class="line last" id="designs">
+  <div class="top"><h2>One team, six boards</h2><p>All six show the same data and do the same things. The demo plays an example project with {{helpers}} helpers, {{reviewers}} reviewers, {{tasks}} tasks and about four hours of work. Each has its own sounds, which stay off until you turn them on.</p><p class="note">The boards need a screen at least 700 pixels wide. On this one you can look at pictures of them.</p></div>
+  {{stops}}
+</section>
 </main>
 <footer>
-  <p>Inspired by Anthropic’s post <a href="{{post}}">Safely scaling multi-agent teams with Claude Fable 5.2</a>. crew is not affiliated with Anthropic.</p>
+  <p>Inspired by Anthropic’s post <a href="{{post}}">Safely scaling multi-agent teams with Claude Fable 5.2</a>.</p>
   <nav><a href="{{repo}}">GitHub</a><a href="{{repo}}/blob/main/README.md">Read me</a><a href="{{repo}}/blob/main/LICENSE">MIT license</a></nav>
 </footer>
 <script src="replay.js"></script>
@@ -641,7 +650,7 @@ cd crew
     }
     tracks.push(s("g", { style: isHelper(agent) ? lineOf(agent.name).style : "" }, ...body));
   }
-  // The work waits beside its author's line, then goes over to the reviewer's, and from there into main or back. A person has no line, so theirs stays beside the author's.
+  // The work waits beside its author's line, then goes over to the reviewer's, and from there into main or back. A human has no line, so theirs stays beside the author's.
   for (const c of end.claims.filter(c => c.kind === "review")) {
     const from = work(c), { style, cored } = lineOf(from.agent), a = X(c.start), b = X(c.end), sent = X(from.end) - 4, home = laneOf.get(from.agent), side = home + SIDE, y = laneOf.get(c.agent) ?? side, bend = 10;
     joins.push(s("g", { style }, s("path", { class: "over wait", d: `M${sent} ${home}V${side}H${a}` }), ...y === side ? [] : over(`M${a} ${side}V${y}`)));
@@ -654,7 +663,7 @@ cd crew
   }
   const groups = [];
   for (const x of stations.sort((a, b) => a - b)) { const last = groups.at(-1); if (last && x - last[1] < 10) last[1] = x; else groups.push([x, x]); }
-  const svg = s("svg", { width, height: high, "aria-hidden": "true" }, ...ground, ...joins, s("path", { class: "main", d: `M0 ${trunkY}H${width}`, style: "stroke: var(--ink); stroke-width: 13" }), ...groups.map(([a, b]) => s("rect", { class: "station", x: a - 7, y: trunkY - 7, width: b - a + 14, height: 14, rx: 7 })), ...tracks);
+  const svg = s("svg", { width, height: high, "aria-hidden": "true" }, ...ground, ...joins, s("path", { class: "main", d: `M0 ${trunkY}H${width}`, style: "stroke: var(--ink); stroke-width: 14" }), ...groups.map(([a, b]) => s("rect", { class: "station", x: a - 7, y: trunkY - 7, width: b - a + 14, height: 14, rx: 7 })), ...tracks);
 
   const seats = agents.map((agent, i) => {
     const line = isHelper(agent) && lineOf(agent.name), what = d("span", "what"), seat = d("div", "seat", d("span", "train", agent.name), what);
@@ -663,7 +672,7 @@ cd crew
   });
   const heading = d("div", "seat group", "Reviewers"); heading.style.top = `${laneY(order.length) - DESKS - 13}px`;
   const landed = d("span", "what"), main = d("div", "seat main", d("span", "", "main"), landed), trunk = d("div", "trunk"), past = d("div", "", svg), pause = d("button", "", "Pause");
-  main.style.top = `${trunkY - 13}px`; trunk.style.top = `${trunkY - 6.5}px`; past.id = "past"; pause.id = "pause"; pause.type = "button";
+  main.style.top = `${trunkY - 13}px`; trunk.style.top = `${trunkY - 7}px`; past.id = "past"; pause.id = "pause"; pause.type = "button";
   box.style.setProperty("--high", `${high}px`);
   box.replaceChildren(trunk, past, d("div", "edge"), ...seats.map(x => x.seat), heading, main, pause);
 
@@ -681,7 +690,7 @@ cd crew
       const task = held.get(name), stopped = state.stops.some(x => x.target === name), lost = task?.state === "expired";
       if (desk) seat.style.setProperty("--l", task ? `var(--l${order.indexOf(task.author) % 8 + 1})` : "");
       seat.className = `seat${kind}${stopped || lost ? " halt" : task ? " busy" : " quiet"}${lost ? " lost" : ""}`;
-      what.textContent = stopped ? "Stopped by a person" : lost ? `Claim on #${task.id} expired` : task ? `${doing[task.state] ?? ""}${titles.get(task.id)}` : rest;
+      what.textContent = stopped ? "Stopped by a human" : lost ? `Claim on #${task.id} expired` : task ? `${doing[task.state] ?? ""}${titles.get(task.id)}` : rest;
     }
     landed.textContent = `${state.landed.length} landed`;
   }
@@ -706,13 +715,14 @@ cd crew
 
 STOP_HTML = """<article class="stop{{core}}" style="--l: var(--l{{line}}); --t: var(--t{{line}})"><i></i>
     <div class="name"><h3><a class="train" href="{{name}}/">{{label}}</a></h3><p>{{about}}</p></div>
-    <a class="shot" href="{{name}}/" aria-label="Open the {{label}} board"><picture><source media="(prefers-color-scheme: dark)" srcset="images/{{name}}-dark.webp"><img src="images/{{name}}-light.webp" width="1600" height="1000" loading="lazy" alt="The {{label}} board. {{about}}"></picture><span><b class="large">Open {{label}}</b><b class="small">See {{label}}</b></span></a>
+    <a class="shot" href="{{name}}/" aria-label="Open the {{label}} board"><picture><source media="(prefers-color-scheme: dark)" srcset="images/{{name}}-{{dark}}.webp"><img src="images/{{name}}-light.webp" width="1600" height="1000" loading="lazy" alt="The {{label}} board. {{about}}"></picture><span><b class="large">Open {{label}}</b><b class="small">See {{label}}</b></span></a>
   </article>"""
 
 # Only used to take the picture that other sites show. The map in it is the real board.
 SOCIAL_HTML = """<!DOCTYPE html><meta charset="utf-8"><style>
-body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #14172b; color: #fff; font: 700 54px/1.02 "Helvetica Neue", Helvetica, "Nimbus Sans", Arial, sans-serif; letter-spacing: -.045em; }
-div { padding: 30px 40px 0; display: flex; gap: 26px; height: 176px; } .logo { width: 104px; height: 104px; flex: none; margin-top: 2px; } p { margin: 0; }
+{{crew_css}}
+body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #14172b; color: #fff; font: 700 70px/1.02 "Helvetica Neue", Helvetica, "Nimbus Sans", Arial, sans-serif; letter-spacing: -.045em; }
+div { padding: 18px 40px 0; display: flex; gap: 26px; height: 176px; } .logo { width: 104px; height: 104px; flex: none; margin-top: 18px; } p { margin: 0; max-width: 740px; }
 section { position: relative; height: 454px; overflow: hidden; } iframe { border: 0; width: 1290px; height: 900px; position: absolute; left: 0; top: 0; transform: scale(.9303); transform-origin: 0 0; }
 </style><div>{{logo}}<p>{{sentence}}</p></div><section><iframe src="transit/board.html?at={{at}}&range=7200"></iframe></section>
 <script>
@@ -769,15 +779,16 @@ def write_pages(run):
             PLAYER_HTML, **common, range=RANGE, name=name, label=labels[name], about=about, address=f"{URL}{name}/",
             title=f"{labels[name]}, crew live demo", description=f"{about} One of the six live boards of crew, which coordinates a team of coding agents in one GitHub repo.",
             others="".join(f'<li><a href="../{other}/">{labels[other]}</a></li>' for other in DESIGNS if other != name)))
-        stops.append(fill(STOP_HTML, name=name, label=labels[name], about=about, line=line, core=""))
+        dark = "light" if name == "classic" else "dark"  # Classic is always shown in light, for a change among the others.
+        stops.append(fill(STOP_HTML, name=name, dark=dark, label=labels[name], about=about, line=line, core=""))
     tables = [change for _, change in run["steps"]]
     roles = [agent["role"] for change in tables for agent in change.get("agents", {}).values() if "role" in agent]
     (SITE / "index.html").write_text(fill(
-        HOME_HTML, **common, post=POST, logo=LOGO, sentence=SENTENCE, address=URL, stops="\n  ".join(stops),
+        HOME_HTML, **common, post=POST, logo=LOGO, crew=CREW, crew_css=CREW_CSS, sentence=SENTENCE, address=URL, stops="\n  ".join(stops),
         helpers=roles.count("helper"), reviewers=roles.count("reviewer"),
         tasks=len({key for change in tables for key in change.get("tasks", {})}),
         title="crew: a team of coding agents in one GitHub repo",
-        description="A shared task database, a command line and a live board for a team of coding agents. Try the six boards in your browser."))
+        description="Give one coding agent a goal, and crew turns it into the lead of a whole team. Watch one at work on six live boards, in your browser."))
 
 
 def take_pictures(chrome):
@@ -791,21 +802,23 @@ def take_pictures(chrome):
     images, social = SITE / "images", SITE / "social.html"
     images.mkdir()
 
-    def picture(path, file, width, height, dark=False):
+    def picture(path, file, width, height, dark=False, scale=1):
         with tempfile.TemporaryDirectory() as profile:
             subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars", f"--user-data-dir={profile}",
-                            f"--blink-settings=preferredColorScheme={0 if dark else 1}", f"--window-size={width},{height}", "--virtual-time-budget=4000",
+                            f"--blink-settings=preferredColorScheme={0 if dark else 1}", f"--window-size={width},{height}", f"--force-device-scale-factor={scale}", "--virtual-time-budget=4000",
                             f"--screenshot={images / file}", f"http://127.0.0.1:{server.server_port}/{path}"],
                            check=True, capture_output=True, timeout=60)
         if not (images / file).exists():
             raise SystemExit(f"Chrome did not make {file}")
 
-    social.write_text(fill(SOCIAL_HTML, logo=LOGO, sentence=SENTENCE, at=PICTURED_SMALL))
+    social.write_text(fill(SOCIAL_HTML, logo=LOGO, sentence=SENTENCE, crew_css=CREW_CSS, at=PICTURED_SMALL))
     picture("social.html", "social.png", 1200, 630)
     social.unlink()
     for name in DESIGNS:
         for theme in ("light", "dark"):
-            picture(f"{name}/board.html?at={PICTURED}&range={RANGE}", f"{name}-{theme}.webp", 1600, 1000, theme == "dark")
+            # The front page shows them this wide, also on screens with twice the pixels.
+            look = f"&look={DARK_LOOKS[name]}" if theme == "dark" and name in DARK_LOOKS else ""
+            picture(f"{name}/board.html?at={PICTURED}&range={RANGE}{look}", f"{name}-{theme}.webp", 1600, 1000, theme == "dark", scale=2)
     server.shutdown()
 
 

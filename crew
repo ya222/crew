@@ -111,9 +111,9 @@ CHANGED = "This task changed while "  # Begins the note that an edit leaves for 
 SNAPSHOT = ".crew/crew.db"
 LEAD_WORKTREE = ".crew/worktrees/lead"  # Where the lead reviews.
 GITHUB = re.compile(r"[/@.]github\.com(?::\d+)?[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
-DESIGNS = {  # The first is the default.
-    "transit": "Transit", "lineage": "Lineage", "layers": "Layers",
-    "headquarters": "Headquarters", "tower": "Control tower", "classic": "Classic"}
+DESIGNS = {  # In the order of the picker. The first is the default.
+    "transit": "Transit", "classic": "Classic", "lineage": "Lineage",
+    "layers": "Layers", "tower": "Control tower", "headquarters": "Headquarters"}
 DEFAULT_DESIGN = next(iter(DESIGNS))
 # Names for agents that join without one, handed out in this order. The first set is the default.
 NAMES = {
