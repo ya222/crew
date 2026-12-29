@@ -107,6 +107,7 @@ UNCOMMITTED, STRAY = "changes that are not committed", "commits that are on no b
 REVIEWER = "reviewer"
 FOR_PERSON = ", for a person"  # Ends the detail of a review event when the lead gave the review to a person.
 TEAM = "*"
+CHANGED = "This task changed while "  # Begins the note that an edit leaves for whoever has the task.
 SNAPSHOT = ".crew/crew.db"
 LEAD_WORKTREE = ".crew/worktrees/lead"  # Where the lead reviews.
 GITHUB = re.compile(r"[/@.]github\.com(?::\d+)?[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
@@ -1152,9 +1153,10 @@ def cmd_edit(crew, args):
             crew.db.execute(f"UPDATE subtasks SET {key} = ? WHERE id = ?", (value, task["id"]))
         log(crew.db, crew.actor, "edit", task["id"], "; ".join(old))
         if task["owner"] and (task["state"] == "review" or task["state"] == "claimed" and task["lease_until"] > time.time()):
-            add_note(crew, task["id"], f"This task changed while {task['owner']} was working on it."
+            add_note(crew, task["id"], f"{CHANGED}{task['owner']} was working on it."
                                        f" Read it again with `.crew/crew show {task['id']}`.")
-            print(f"{task['owner']} is working on this. A note on the task says that it changed.")
+            print(f"{task['owner']} is working on this. A note on the task says that it changed, and in Claude Code crew"
+                  " tells it after its current step.")
         say_with_lead(task)
     print(f"Edited #{task['id']}")
 
@@ -1615,6 +1617,7 @@ def agent_news(db, folder, name, finishing):
         if finishing and task["owner"] == name:
             news.append((f"reviewing {task['asked']}", f"you still hold the review of #{task['id']} {task['title']}. Before you"
                          " finish, `land` it, `return` it, or `release` it with a reason."))
+    news += announcements(db, name) + task_news(db, name)
     last = db.execute("SELECT * FROM events WHERE agent = ? AND action IN ('claim', 'expire', 'release',"
                       " 'done', 'submit', 'land', 'split') ORDER BY id DESC", (name,)).fetchone()
     if last and last["action"] == "expire":
@@ -1629,6 +1632,43 @@ def agent_news(db, folder, name, finishing):
         if any((folder / "runs/told").glob(f"{name}_expired_{renewed['task']}_*")):
             news.append((f"renewed {renewed['id']}", f"the lead wants you to go on with #{renewed['task']}. If you left its"
                          f" branch, run `.crew/crew claim {renewed['task']}`."))
+    return news
+
+
+def who_said(name):
+    return {LEAD: "the lead", PERSON: "a person"}.get(name, name)
+
+
+def announcements(db, name):
+    """What was announced to everyone since this agent joined, which is when it reads the ones before."""
+    return [(f"announce {event['id']}", f"{who_said(event['agent'])} announced to everyone:"
+             f" {json.dumps(event['detail'], ensure_ascii=False)}") for event in db.execute(
+                 "SELECT * FROM events WHERE action = 'announce' AND id >"
+                 " (SELECT MAX(id) FROM events WHERE action = 'join' AND agent = ?) ORDER BY id", (name,))]
+
+
+def task_news(db, name):
+    """What others said about the tasks and reviews that an agent holds, or changed about them, since it took them. Before
+    that, it was shown all of it."""
+    news = []
+    for task in db.execute("SELECT * FROM subtasks WHERE owner = ? AND state IN ('claimed', 'review')", (name,)):
+        yours = f"your {'review' if task['state'] == 'review' else 'task'} #{task['id']}"
+        taken = db.execute("SELECT * FROM events WHERE task = ? AND agent = ? AND action IN ('claim', 'review')"
+                           " ORDER BY id DESC", (task["id"], name)).fetchone()
+        for note in db.execute("SELECT * FROM notes WHERE task = ? AND agent <> ? AND at >= ? ORDER BY id",
+                               (task["id"], name, taken["at"])):
+            if not note["body"].startswith((CHANGED, "Released: ", "Returned: ")):  # Those that crew posts itself.
+                news.append((f"note {note['id']}", f"{who_said(note['agent'])} posted a note on {yours}"
+                             f" {task['title']}: {json.dumps(note['body'], ensure_ascii=False)}"))
+        # An edit only keeps what was there before, so of several, the last one gives the task as it is now. One that is only
+        # about the time is left out, because helpers are not told how much they have.
+        edit = db.execute("SELECT * FROM events WHERE task = ? AND id > ? AND action = 'edit' AND detail NOT LIKE 'the time was %'"
+                          " ORDER BY id DESC", (task["id"], taken["id"])).fetchone()
+        if edit:
+            news.append((f"edit {edit['id']}", f"{who_said(edit['agent'])} changed {yours}. It is now"
+                         f" {json.dumps(task['title'], ensure_ascii=False)}"
+                         + (f": {json.dumps(task['body'], ensure_ascii=False)}" if task["body"] else ", without a description")
+                         + ". Go by that from here on"))
     return news
 
 

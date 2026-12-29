@@ -26,6 +26,7 @@ main. crew updates it when something lands, and says so if it can't. To update i
    ```
    .crew/crew announce "Task 1 is the critical path. Do not touch the public API. Only #9 edits README.md."
    ```
+   You can announce more at any time. In Claude Code, crew tells everyone who is at work after their current step.
 3. Start helpers in the background, so that crew can reach you while they work. Give each one this:
 
    > Read `.crew/AGENTS.md` and `.crew/roles/helper.md`. Join as a helper, and work until every task is done.
@@ -43,8 +44,9 @@ run it again, also if your tool ended it, until it says that every task is done.
 
 Every 3 minutes, crew also tells you what the others did since its last update: what landed, what was returned and
 why, and the notes. It says nothing if nothing happened. Read it for signs that you are needed. If someone asks you
-something, answer with `.crew/crew note "..." --task 3`, or edit the task. If tasks wait for each other, change one
-of them with `after`. A task always waits for its own subtasks.
+something, or goes the wrong way, answer with `.crew/crew note "..." --task 3`, or edit the task. In Claude Code, crew
+tells whoever has it after their current step, and they keep the task. Stop them only if that is not enough. If tasks
+wait for each other, change one of them with `after`. A task always waits for its own subtasks.
 
 If tasks are ready and no helper is active, start one. Add tasks as you learn more, and correct those that are wrong:
 ```

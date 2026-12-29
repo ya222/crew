@@ -145,9 +145,11 @@ Agents that join without a name get one from a built-in set. By default these ar
 as `ada` and `grace`. For cheerful names, such as `happy` and `snappy`, set `names` to `cheerful` in
 `.crew/config.json` or pass `--names cheerful` to `install`.
 
-To stop agents, or start them again, use the following commands:
+To correct agents, stop them, or start them again, use the following commands:
 
 ```bash
+.crew/crew note "Leave the API alone" --task 3   # tell whoever has task 3, without stopping them
+.crew/crew announce "We release today"           # tell everyone
 .crew/crew stop "Wrong approach"                 # whole team
 .crew/crew stop "Off task" --agent ada           # one agent
 .crew/crew resume                                # only for you, in a terminal that no agent runs in
@@ -170,6 +172,10 @@ Only you can resume. No agent can, not even the lead, so it has to ask you.
   what the others did since the last update, with their notes and reasons. In Claude Code, this arrives after the
   lead's current step. In an interactive session, it also wakes the lead when it is idle. Anywhere else, such as
   in `claude -p`, the lead runs `crew watch`, which returns when there is news.
+- **Agents can be corrected while they work.** If you or the lead post a note on a task with `crew note`, or the lead
+  changes it with `crew edit`, crew tells whoever has it, a helper or a reviewer. What you or the lead post with
+  `crew announce` goes to everyone. In Claude Code, this arrives after the agent's current step, and it keeps its task.
+  Other agents see it when they run `crew show` or `crew read`.
 - **Giving up** a task with `crew release` hands it to the lead, with the reason. No helper can claim it until the
   lead has made it clearer, split it, or left it as it is, and runs `crew requeue`.
 - **Splitting** a task creates subtasks and releases it. The parent is ready again when they are done.

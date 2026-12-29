@@ -1629,6 +1629,62 @@ exec {shutil.which(program, path=ENV["PATH"])} "$@"
         self.crew("leave", cwd=ada)
         self.assertFalse((self.root / ".crew/runs").exists())
 
+    def test_whoever_has_a_task_hears_what_others_say_about_it(self):
+        self.crew("add", "one", "--body", "All of it")
+        self.crew("add", "two")
+        self.lead("note", "From before", "--task", "1")
+        time.sleep(1)  # The claim shows that one.
+        ada, grace = self.join("ada"), self.join("grace")
+        self.assertIn("From before", self.crew("claim", cwd=ada))
+        self.crew("claim", cwd=grace)
+        hears = lambda name, ok=False, event="PostToolUse": self.pulse(event, f"r-{name}", cwd=str(self.root / ".crew/worktrees" / name), ok=ok)
+        self.assertEqual(hears("ada", ok=True), "")
+
+        self.crew("note", "Half done", cwd=ada)
+        self.lead("note", "Only for the team")
+        self.assertEqual(hears("ada", ok=True), "")  # Its own, and one that is about no task.
+        self.lead("note", 'Leave the "errors" to #2', "--task", "1")
+        self.crew("note", "I changed read()", "--task", "1", cwd=grace)
+        heard = hears("ada")
+        self.assertIn(r'the lead posted a note on your task #1 one: "Leave the \"errors\" to #2"', heard)
+        self.assertIn('grace posted a note on your task #1 one: "I changed read()"', heard)
+        self.assertEqual((hears("ada", ok=True), hears("grace", ok=True)), ("", ""))
+
+        # What has changed about the task comes with the news. How much time it has does not, because helpers are not told.
+        self.lead("edit", "1", "--minutes", "50")
+        self.assertEqual(hears("ada", ok=True), "")
+        self.lead("edit", "1", "--body", "Too much")
+        self.lead("edit", "1", "--title", "first", "--body", "Only the parser", "--minutes", "60")
+        heard = hears("ada", event="SubagentStop")
+        self.assertIn('the lead changed your task #1. It is now "first": "Only the parser". Go by that from here on', heard)
+        self.assertNotIn("Too much", heard)
+        self.assertNotIn("60", heard)
+        self.assertEqual(hears("ada", ok=True), "")
+
+        # A reviewer hears it too, and the author no longer does.
+        self.submit(ada)
+        lin = self.join("lin", "--reviewer")
+        self.crew("review", "1", cwd=lin)
+        self.crew("note", "Please hurry", "--task", "1", env={})
+        self.assertIn('a person posted a note on your review #1 first: "Please hurry"', hears("lin"))
+        self.assertEqual(hears("ada", ok=True), "")
+
+    def test_everyone_at_work_hears_an_announcement(self):
+        self.lead("announce", "Written before they joined")
+        ada, lin = self.join("ada"), self.join("lin", "--reviewer")
+        hears = lambda name, ok=False: self.pulse("PostToolUse", f"r-{name}", cwd=str(self.root / ".crew/worktrees" / name), ok=ok)
+        self.assertEqual((hears("ada", ok=True), hears("lin", ok=True)), ("", ""))  # `read` shows that one.
+        self.lead("announce", 'Do not touch the "public" API')
+        for name in ("ada", "lin"):  # One without a task, and a reviewer.
+            self.assertIn(r'the lead announced to everyone: "Do not touch the \"public\" API"', hears(name))
+            self.assertEqual(hears(name, ok=True), "")
+        # One that comes back later has read what was said meanwhile.
+        self.crew("leave", cwd=ada)
+        self.crew("announce", "Release today")
+        self.assertIn('a person announced to everyone: "Release today"', hears("lin"))
+        self.crew("join", cwd=ada)
+        self.assertEqual(hears("ada", ok=True), "")
+
     def test_agent_hooks_join_existing_settings(self):
         settings = self.root / ".claude/settings.json"
         ours = json.loads(settings.read_text())
