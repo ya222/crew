@@ -129,15 +129,19 @@ In `.crew/config.json`, `board` sets the default design. `names` sets what agent
 and `grace`, or `cheerful`, such as `happy` and `snappy`. You can also pass `--board` and `--names` to `install`. To use
 another design for one run, run `.crew/crew board --design tower`.
 
-To correct agents, stop them, or start them again, use the following commands:
+You can do anything the lead can, from your project's main folder:
 
 ```bash
-.crew/crew note "Leave the API alone" --task 3   # tell whoever has task 3, without stopping them
-.crew/crew announce "We release today"           # tell everyone
-.crew/crew stop "Wrong approach"                 # whole team
-.crew/crew stop "Off task" --agent ada           # one agent
-.crew/crew resume                                # only for you, in a terminal that no agent runs in
-.crew/crew leave ada                             # release a dead agent's task or review
+.crew/crew note "Use the Money type we already have" --task 3       # to whoever has task 3, without stopping them
+.crew/crew announce "main needs Node 22 now, run npm install"       # to the whole team
+.crew/crew edit 3 --body "CSV only. Excel files are task 9."        # change task 3, and tell whoever has it
+.crew/crew renew 3 20                                               # 20 more minutes for task 3
+.crew/crew add "Login fails if the email has a plus" --minutes 30   # a new task for the team
+.crew/crew stop "The migration deletes old orders"                  # stop the whole team
+.crew/crew stop "Rewriting the mailer, not its task" --agent ada    # stop one agent
+.crew/crew resume                                                   # only you can, in a terminal of your own
+.crew/crew resume ada                                               # one agent
+.crew/crew leave ada                                                # release what a dead agent holds
 ```
 
 ## How it works
