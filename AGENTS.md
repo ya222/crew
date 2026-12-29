@@ -84,5 +84,5 @@ draw it with `madeUp`.
 node tools/check_boards.mjs
 ```
 
-GitHub runs all of these for every pull request and every push to main, and also checks the formatting. It skips
-changes that are only to the README, `docs/`, or `video/`.
+GitHub runs all of these for every pull request of the owner and every push to main, and also checks the
+formatting. It skips changes that are only to the README, `docs/`, or `video/`.

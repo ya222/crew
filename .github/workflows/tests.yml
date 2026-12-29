@@ -10,8 +10,11 @@ on:
 permissions:
   contents: read
 
+# Only the owner's pull requests are tested. A pull request can change this file, so the setting for outside contributors
+# in Settings > Actions > General has to ask for approval too.
 jobs:
   test:
+    if: github.event_name == 'push' || github.event.pull_request.user.login == github.repository_owner
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -30,6 +33,7 @@ jobs:
         run: grep -o 'def test_[a-z_0-9]*' test_crew.py | cut -c5- | xargs -P 4 -I{} python3 test_crew.py CrewTest.{}
 
   boards:
+    if: github.event_name == 'push' || github.event.pull_request.user.login == github.repository_owner
     runs-on: ubuntu-latest  # Has the Chrome that the check of the boards opens.
     timeout-minutes: 15
     steps:
