@@ -80,9 +80,10 @@ Every design shows the same information, in light and in one to three dark looks
 | ![Lineage: a line runs from each goal, through its subtasks, to the agent working on it and the time left on its claim](docs/images/lineage-light.webp) | ![Layers in Yellow dial, one of its three dark looks: tasks as boxes, bigger when more work depends on them, with blocked tasks beneath what they wait for](docs/images/layers-dark.webp) |
 | **Headquarters** | **Control tower** |
 | ![Headquarters: each agent is a pixel-art character, beside a tree of the project's tasks](docs/images/headquarters-light.webp) | ![Control tower, dark: tasks as flight strips in bays, with a chart of who is short of time or has gone quiet](docs/images/tower-dark.webp) |
+| **Transit** | **Classic** |
+| ![Transit in Subway black, one of its two dark looks: each agent is a colored line, and work goes from there to a reviewer's line and to main](docs/images/transit-dark.webp) | ![Classic: a plain board, with a timeline of every claim and a column for each state](docs/images/classic-light.webp) |
 
-The other two are Transit, which is the default, and
-[Classic](docs/images/classic-light.webp), a plain board.
+Transit is the default, and Classic is a plain board.
 
 ## What the installer adds
 
